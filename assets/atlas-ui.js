@@ -8,6 +8,9 @@ const candidates=[...new Set([stateUrl.href,new URL("./atlas_state.jev.json",loc
 const NATIVE_STATE_URL=null;
 let pending=null, checked=0;
 function fresh(t,ms){const age=Date.now()-Date.parse(t);return Number.isFinite(age)&&age>=-300000&&age<=ms}
+// Snapshot validity and closed-candle validity are different clocks.
+function currentClosed4h(t,now=Date.now()){const ms=Date.parse(t);return Number.isFinite(ms)&&ms===Math.floor(now/14400000)*14400000}
+window.atlasCurrentClosed4h=currentClosed4h;
 async function state(){
  if(navigator.onLine===false){pending=null;throw Error("Offline — market snapshot not refreshed");}
  if(pending&&Date.now()-checked<60000)return pending;
@@ -68,7 +71,7 @@ window.atlasDeskPublic=async(path)=>{
   }
   if(key==="/api/opportunity-lab")return reply({checked_at:s.ts_utc,crypto:{items:[]},iran_stocks:{items:iran.map(x=>({...x,at:x.captured_at}))},fixed_income:{items:[]},relative_value:{items:[]},status:"RESEARCH_ONLY"});
   if(key==="/api/overview"){
-   const mtf=(s.assets||[]).filter(a=>Number.isFinite(a.price)&&Number.isFinite(a.ema200)&&fresh(a.candle_closed_at,5*3600000)).map(a=>({symbol:a.symbol,h4:a.price>a.ema200?"BULLISH":a.price<a.ema200?"BEARISH":"NEUTRAL",h1:a.h1_trend==="UNKNOWN"?null:a.h1_trend,d1:a.d1_trend==="UNKNOWN"?null:a.d1_trend,timestamp:a.candle_closed_at,timeframes:a.timeframes||{},source:a.source,market:"PERPETUAL_4H",rsi:a.rsi,ema200:a.ema200,mtf_aligned:a.mtf_aligned??null,fr_pct:a.fr_pct??null,oi_usd:a.oi_usd??null,oi_usdt:a.oi_usdt??null,crowding:a.crowding||"UNKNOWN"}));
+   const mtf=(s.assets||[]).filter(a=>Number.isFinite(a.price)&&Number.isFinite(a.ema200)&&currentClosed4h(a.candle_closed_at)).map(a=>({symbol:a.symbol,h4:a.price>a.ema200?"BULLISH":a.price<a.ema200?"BEARISH":"NEUTRAL",h1:a.h1_trend==="UNKNOWN"?null:a.h1_trend,d1:a.d1_trend==="UNKNOWN"?null:a.d1_trend,timestamp:a.candle_closed_at,timeframes:a.timeframes||{},source:a.source,market:"PERPETUAL_4H",rsi:a.rsi,ema200:a.ema200,mtf_aligned:a.mtf_aligned??null,fr_pct:a.fr_pct??null,oi_usd:a.oi_usd??null,oi_usdt:a.oi_usdt??null,crowding:a.crowding||"UNKNOWN"}));
    const deep=(s.reports?.DEEP4H?.rows||[]).map(a=>({...a,asset_group:"PERPETUAL_4H_RESEARCH",confidence:null,decision_state:"RESEARCH_ONLY"}));
    return reply({status:unavailable.length?"DEGRADED":"OK",unavailable_sources:unavailable,checked_at:s.ts_utc,cycles,alerts:[],research_alerts:observations,perp_count:(s.assets||[]).length,spot_count:spot.length,top50_count:s.top50?.items?.length||0,observations:obs,snapshot_status:s.status,crypto:spot,iran,iran_status:ir.status,iran_source:ir.source,iran_bourse_coverage:ir.bourse_coverage,iran_fx:fx,iran_funds:ir.funds||[],metals:[...metals,...fx],mtf,deep,opportunities:[]});
   }
@@ -85,7 +88,7 @@ window.atlasDeskPublic=async(path)=>{
    const items=(s.news.items||[]).filter(x=>typeof x.title==="string"&&typeof x.link==="string"&&x.link.startsWith("https://")&&(!symbol||terms.some(t=>x.title.toLowerCase().split(/[^a-z0-9]+/).includes(t))));
    return reply({...s.news,items});
   }
-  if(key==="/api/futures")return reply({mode:"paper_only",signals:(s.assets||[]).filter(x=>["LONG","SHORT"].includes(x.side)).map(x=>({...x,updated_at:x.candle_closed_at,lifecycle_state:"RESEARCH_ONLY",confidence:null})),warning:"JEV research only; no confirmed production signals"});
+  if(key==="/api/futures")return reply({mode:"paper_only",signals:(s.assets||[]).filter(x=>currentClosed4h(x.candle_closed_at)&&["LONG","SHORT"].includes(x.side)).map(x=>({...x,updated_at:x.candle_closed_at,lifecycle_state:"RESEARCH_ONLY",confidence:null})),warning:"JEV research only; no confirmed production signals"});
   if(key==="/api/reports"){const v=s.reports?.[url.searchParams.get("cycle")];return reply(v?{...v,cycle:url.searchParams.get("cycle"),source:"JEV research snapshot",run:{completed_at:null,status:v.status},rows:v.rows||[]}: {status:"NO_DATA",rows:[],summary:"No JEV report generated"});}
   if(key==="/api/intelligence")return reply({radar:s.radar?.risk_radar||[],coverage:s.radar?.coverage||{},method:s.radar?.method,performance:{evaluated:null,hit_rate:null},signals:[],oos:s.oos_baseline});
   if(key==="/api/quant-risk")return missing("risk history not included in JEV");
@@ -116,13 +119,13 @@ function render(data){
  const body=document.createElement("tbody");
  for(const a of data.assets){
    const row=document.createElement("tr");
-   const valid=fresh(a.candle_closed_at,5*3600000)&&["LONG","SHORT"].includes(a.side)&&[a.entry,a.sl,a.tp1,a.tp2,a.rr].every(v=>Number.isFinite(v)&&v>0)&&a.rr>=2;
-   for(const v of [a.symbol,a.price,valid?a.side:"WAIT",a.d1_trend||"UNKNOWN",a.h4_trend||"UNKNOWN",a.h1_trend||"UNKNOWN",a.mtf_aligned===true?"ALIGNED":a.mtf_aligned===false?"AGAINST":"—",a.fr_pct,a.oi_usd,a.crowding||"UNKNOWN",...(valid?[a.entry,a.sl,a.tp1,a.tp2,a.rr]:[null,null,null,null,null])]){
+   const valid=currentClosed4h(a.candle_closed_at)&&["LONG","SHORT"].includes(a.side)&&[a.entry,a.sl,a.tp1,a.tp2,a.rr].every(v=>Number.isFinite(v)&&v>0)&&a.rr>=2;
+   for(const v of [a.symbol,a.price,valid?a.side:currentClosed4h(a.candle_closed_at)?"WAIT":"EXPIRED",a.d1_trend||"UNKNOWN",a.h4_trend||"UNKNOWN",a.h1_trend||"UNKNOWN",a.mtf_aligned===true?"ALIGNED":a.mtf_aligned===false?"AGAINST":"—",a.fr_pct,a.oi_usd,a.crowding||"UNKNOWN",...(valid?[a.entry,a.sl,a.tp1,a.tp2,a.rr]:[null,null,null,null,null])]){
      const td=document.createElement("td");td.textContent=v==null?"—":typeof v==="number"?String(Number(v.toPrecision(8))):String(v);row.append(td)
    }
    if(document.getElementById("jev-status")){
      const td=document.createElement("td"),btn=document.createElement("button");btn.type="button";btn.textContent="Chart / Calc";
-     btn.onclick=()=>{const stillValid=valid&&fresh(a.candle_closed_at,5*3600000);window.atlasJevSelect((({OKX_SWAP:"OKX",BYBIT_LINEAR:"BYBIT",GATE_USDT:"GATEIO",BINANCE_FAPI:"BINANCE"})[a.source]||"OKX")+":"+a.symbol+"USDT.P",stillValid?a.side:"WAIT",a.entry,a.sl,a.tp2)};
+     btn.onclick=()=>{const stillValid=valid&&currentClosed4h(a.candle_closed_at);window.atlasJevSelect((({OKX_SWAP:"OKX",BYBIT_LINEAR:"BYBIT",GATE_USDT:"GATEIO",BINANCE_FAPI:"BINANCE"})[a.source]||"OKX")+":"+a.symbol+"USDT.P",stillValid?a.side:"WAIT",stillValid?a.entry:null,stillValid?a.sl:null,stillValid?a.tp2:null)};
      td.append(btn);row.append(td)
    }
    body.append(row);

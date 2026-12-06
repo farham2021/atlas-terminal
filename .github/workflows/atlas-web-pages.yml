@@ -96,6 +96,13 @@ jobs:
               state=validate_snapshot(response.read(2_000_001))
           age=(utc_now()-dt.datetime.fromisoformat(state["ts_utc"].replace("Z","+00:00"))).total_seconds()
           if age>4500:raise SystemExit("Snapshot older than 75-minute rescue threshold")
+          now=utc_now(); expected=int(now.timestamp())//14400*14400
+          def current(row):
+              try:return dt.datetime.fromisoformat(row["candle_closed_at"].replace("Z","+00:00")).timestamp()==expected
+              except (KeyError,TypeError,ValueError,AttributeError):return False
+          assets=state.get("assets",[])
+          if not any(current(row) for row in assets):raise SystemExit("No current closed 4H research candles; rescue required")
+          print("Current 4H coverage:",sum(current(row) for row in assets),"/",len(assets))
           print("Snapshot healthy; rescue not required")
           PY
           then echo "refresh=false" >> "$GITHUB_OUTPUT"

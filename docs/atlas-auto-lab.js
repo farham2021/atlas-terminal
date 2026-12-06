@@ -63,9 +63,9 @@ function chart(points){
 function render(){
   refresh.textContent=t("بروزرسانی آزمایشگاه","Refresh laboratory");link.textContent=t("داشبورد مستقل ↗","Independent dashboard ↗");
   if(!snapshot){status.textContent=error?t("داده معتبر آزمایشگاه در دسترس نیست: ","Verified lab data unavailable: ")+error:t("در انتظار دفتر معتبر…","Waiting for verified journal…");body.replaceChildren();return}
-  const {s,events}=snapshot,now=Date.now()/1000,age=s.observed?now-s.observed:Infinity,late=age>2700&&s.status==="ACTIVE";
+  const {s,events}=snapshot,now=Date.now()/1000,age=s.observed?now-s.observed:Infinity,cursorAge=s.cursor?now-s.cursor:Infinity,late=(age>2700||cursorAge>2700)&&s.status==="ACTIVE";
   const label={READY:t("آماده، هنوز شروع نشده","Ready, not started"),ACTIVE:t("فعال در دفتر ثبت‌شده","Active in recorded ledger"),HALTED:t("متوقف شده","Halted"),COMPLETED:t("پایان یافته","Completed")}[s.status];
-  status.textContent=label+" | "+t("آخرین مشاهده: ","Last observation: ")+when(s.observed)+(late?" | "+t("هشدار: تأخیر در ثبت چرخه","WARNING: delayed cycle"):"")+(error?" | "+t("بروزرسانی ناموفق؛ آخرین دفتر معتبر نمایش داده می‌شود","Refresh failed; showing last verified ledger"):"");
+  status.textContent=label+" | "+t("آخرین مشاهده: ","Last observation: ")+when(s.observed)+(late?" | "+t("هشدار: تأخیر در ثبت یا پردازش چرخه","WARNING: delayed observation or processing"):"")+(error?" | "+t("بروزرسانی ناموفق؛ آخرین دفتر معتبر نمایش داده می‌شود","Refresh failed; showing last verified ledger"):"");
   status.className=late||error?"warn":"";
   const closed=events.filter(x=>x.type==="EXIT"&&Number.isFinite(x.pnl)),wins=closed.filter(x=>x.pnl>0).length;
   const pnl=s.equity-4000,realized=closed.reduce((v,x)=>v+x.pnl,0),remaining=s.status==="ACTIVE"?Math.max(0,s.end-now):null;
