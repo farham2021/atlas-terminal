@@ -5,7 +5,7 @@ on:
     - cron: '7,37 * * * *'
   push:
     branches: [main]
-    paths: ['research/atlas-liquidity.cjs','atlas/research/liquidity_*.py','atlas/research/backup_alert_delivery.py','.github/workflows/atlas-liquidity.yml']
+    paths: ['research/atlas-liquidity.cjs','atlas/research/liquidity_*.py','atlas/research/backup_alert_delivery.py','atlas/research/restore_liquidity_storage.py','.github/workflows/atlas-liquidity.yml']
 permissions:
   contents: write
 concurrency:
@@ -47,7 +47,17 @@ jobs:
           git diff --cached --quiet && exit 0
           git -c user.name=ATLAS -c user.email=github-actions[bot]@users.noreply.github.com commit -m "Update public closed-bar market observations"
           git push origin "HEAD:refs/heads/$branch"
+      - name: Restore idempotent Supabase research storage (no duplicate delivery)
+        id: persist
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/atlas-storage" "$GITHUB_SHA"
+          cd "$RUNNER_TEMP/atlas-storage"
+          python3 -m atlas.research.restore_liquidity_storage "$RUNNER_TEMP/market.json"
       - name: Deliver claimed warnings from the backup feed
+        if: always() && !cancelled() && steps.persist.outcome != 'skipped'
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
