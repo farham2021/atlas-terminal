@@ -97,6 +97,9 @@ else (async()=>{
   assert.match(await page.locator('#fResult').innerText(),/Required margin/);
   await page.locator('#fLeverage').selectOption('3');await page.locator('#fSl').fill('60');await page.locator('#fTp1').fill('180');await page.locator('#fTp2').fill('190');
   assert.match(await page.locator('#fResult').innerText(),/LIQUIDATION BEFORE SL/);assert(await page.locator('#fPaper').isDisabled());assert.match(await page.locator('#fSetupStatus').innerText(),/MANUAL EDIT/);
+  // A deliberately overlapping explicit selection must also respect a newer manual edit.
+  await page.evaluate(async()=>{const pending=window.atlasSelectPaperResearch('BTC');const sl=document.querySelector('#fSl');sl.value='60';sl.dispatchEvent(new Event('input',{bubbles:true}));await pending;});
+  assert.equal(await page.locator('#fSl').inputValue(),'60');
   // Asynchronous research refresh must not overwrite a manually entered risk scenario.
   await page.evaluate(()=>loadFutures());
   assert.equal(await page.locator('#fSl').inputValue(),'60');assert.equal(await page.locator('#fTp1').inputValue(),'180');assert.equal(await page.locator('#fTp2').inputValue(),'190');assert.match(await page.locator('#fResult').innerText(),/LIQUIDATION BEFORE SL/);assert(await page.locator('#fPaper').isDisabled());

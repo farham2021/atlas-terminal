@@ -380,12 +380,18 @@ jobs:
             echo "HF_HTTP path=$path status=$code"
             [[ "$code" == "200" ]] && grep -q "$marker" "$file"
           }
+          verify_parity() {
+            local canonical="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/atlas_state.jev.json"
+            curl -fsSL --max-time 15 -H 'Cache-Control: no-cache' "$canonical" -o /tmp/pages-parity.json &&
+            curl -fsSL --max-time 15 -H 'Cache-Control: no-cache' "$base/atlas_state.jev.json" -o /tmp/hf-parity.json &&
+            python -c 'import json; from pathlib import Path; a,b=[json.loads(Path(p).read_bytes()) for p in ("/tmp/pages-parity.json","/tmp/hf-parity.json")]; assert a==b,"Published JEV mismatch"; print("CROSS_HOST_JEV_PARITY_VERIFIED:",a["sha256"])'
+          }
           for attempt in $(seq 1 12); do
             echo "HF live check attempt $attempt"
             if probe / /tmp/hf-root.html atlas-brand-footer &&
                probe /desk/index.html /tmp/hf-desk.html atlas-brand-footer &&
                probe /assets/atlas-ui.js /tmp/hf-ui.js atlasJevState &&
-               python atlas_core.py --validate-live "$base"; then
+               python atlas_core.py --validate-live "$base" && verify_parity; then
               echo 'HF_LIVE_VERIFIED: root, desk, JS and JEV paths'
               exit 0
             fi

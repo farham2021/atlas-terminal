@@ -54,7 +54,7 @@ html[lang="en"] #atlas-brand-footer span.atlas-footer-en{display:inline}
       <p class="atlas-footer-en" lang="en">© 2026 ATLAS AI Development Team — Farham. Rights in original design, JEV quantitative engine and interface are reserved subject to applicable licenses. Third-party data, trademarks and software remain subject to their respective owners' rights.</p>
     </div>
   </div>
-</footer></main><script src="../assets/atlas-ui.js?v=jev38-gram"></script><script src="./atlas-local-journal.js?v=1"></script><script src="./atlas-local-alerts.js?v=2" defer></script><script>
+</footer></main><script src="../assets/atlas-ui.js?v=p0-closed4h"></script><script src="./atlas-local-journal.js?v=1"></script><script src="./atlas-local-alerts.js?v=2" defer></script><script>
 const BASE='https://onnyytvtfcvlzkagijzz.supabase.co/functions/v1/atlas-web',tabs=[['home','🏠 خانه'],['operations','🩺 وضعیت سامانه'],['portfolio','💼 دارایی‌ها'],['crypto','📈 کریپتو'],['iran','🇮🇷 بورس ایران'],['metals','🥇 فلزات'],['radar','🧠 رادار ریسک'],['futures','📊 بروکر و فیوچرز'],['auto-lab','🧪 آزمایشگاه خودکار'],['us','🇺🇸 بازار آمریکا'],['news','📰 اخبار کریپتو'],['charts','📉 چارت‌ها'],['alerts','🔔 هشدارها'],['reports','🗓 گزارش‌ها'],['opportunities','🎯 فرصت‌ها']];
 const $=id=>document.getElementById(id),state={};const fmt=x=>{if(!x)return currentLang==='en'?'Unavailable':'ناموجود';const d=new Date(x);if(Number.isNaN(d.getTime()))return currentLang==='en'?'Invalid date':'تاریخ نامعتبر';return currentLang==='en'?new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(d)+' UTC':new Intl.DateTimeFormat('fa-IR-u-ca-persian',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(d)+' تهران'};const num=x=>Number.isFinite(Number(x))&&x!==null?Number(x).toLocaleString('en-US',{maximumFractionDigits:7}):'—';
 function node(tag,txt,cls){const n=document.createElement(tag);n.textContent=txt;if(cls)n.className=cls;return n}
@@ -405,7 +405,7 @@ function renderIntelligence(){
 }
 $('radarFilter').onchange=renderIntelligence;$('radarRefresh').onclick=loadIntelligence;loadIntelligence();
 
-let futuresSignals=[],futuresResearch=[],paperDraftSymbol=null;
+let futuresSignals=[],futuresResearch=[],paperDraftSymbol=null,paperEditEpoch=0;
 function clearPaperLevels(){for(const id of ['fEntry','fSl','fTp1','fTp2','fSide'])$(id).value='';$('fResult').textContent='';$('fPaper').disabled=true;}
 function researchGeometry(x){const values=[x.entry,x.sl,x.tp1,x.tp2];if(!values.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>0))return false;const {entry,sl,tp1,tp2,side}=x;const current=window.atlasCurrentClosed4h(x.candle_closed_at);return current&&(side==='LONG'?sl<entry&&entry<tp1&&tp1<tp2:side==='SHORT'?tp2<tp1&&tp1<entry&&entry<sl:false)&&Math.abs(tp2-entry)/Math.abs(entry-sl)>=2;}
 function selectPaperResearch(symbol){paperDraftSymbol=null;clearPaperLevels();const x=futuresResearch.find(r=>r.symbol===symbol);if(!x||!researchGeometry(x)){$('fSetupStatus').textContent=currentLang==='en'?'WAIT: no fresh research setup; levels cleared.':'WAIT — ستاپ پژوهشی تازه و معتبر موجود نیست؛ سطوح پاک شدند.';return false}for(const [id,val] of Object.entries({fSide:x.side,fEntry:x.entry,fSl:x.sl,fTp1:x.tp1,fTp2:x.tp2}))$(id).value=val;$('fSetupStatus').textContent='RESEARCH_ONLY · '+x.source+' · '+fmt(x.candle_closed_at||x.updated_at)+' | '+(currentLang==='en'?'Not a confirmed signal':'ستاپ پژوهشی، نه سیگنال تأییدشده');paperCalc();return true;}
@@ -436,7 +436,7 @@ function openPaperChart(symbol,force=false){
  if(!force&&target.dataset.chartSymbol===ticker&&target.dataset.chartInterval===interval&&['loading','ready'].includes(target.dataset.chartState))return;
  tvWidget('paperChart',ticker,interval);
 }
-window.atlasSelectPaperResearch=async symbol=>{await loadFutures();if([...$('fSymbol').options].some(o=>o.value===symbol)){$('fSymbol').value=symbol;const valid=selectPaperResearch(symbol);openPaperChart(symbol);return valid}return false};
+window.atlasSelectPaperResearch=async symbol=>{const epoch=++paperEditEpoch;await loadFutures();if(epoch!==paperEditEpoch)return false;if([...$('fSymbol').options].some(o=>o.value===symbol)){$('fSymbol').value=symbol;const valid=selectPaperResearch(symbol);openPaperChart(symbol);return valid}return false};
 let futuresPending=null;
 function loadFutures(){if(!futuresPending)futuresPending=loadFuturesData().finally(()=>{futuresPending=null});return futuresPending;}
 async function loadFuturesData(){
@@ -483,10 +483,10 @@ async function loadFuturesData(){
   sel.disabled=!symbols.length;
   if(symbols.includes(previous))sel.value=previous;
   else if(symbols.includes('BTC'))sel.value='BTC';
-  sel.onchange=()=>{selectPaperResearch(sel.value);openPaperChart(sel.value)};
+  sel.onchange=()=>{paperEditEpoch++;selectPaperResearch(sel.value);openPaperChart(sel.value)};
   if(paperDraftSymbol===sel.value){paperCalc();}else{selectPaperResearch(sel.value);}syncPaperChartSymbols();
   openPaperChart($('paperChartSymbol').value||'BTC');translateUI();
- }catch(e){futuresResearch=[];const manual=paperDraftSymbol&&paperDraftSymbol===$('fSymbol').value;if(!manual){paperDraftSymbol=null;clearPaperLevels();}const fallbackSymbols=[...new Set([...coins,...(manual?[paperDraftSymbol]:[])])];$('fSymbol').replaceChildren(...fallbackSymbols.map(s=>{const o=node('option',s);o.value=s;return o}));$('fSymbol').disabled=false;if(manual){$('fSymbol').value=paperDraftSymbol;$('fSetupStatus').textContent='MANUAL EDIT — JEV unavailable; manual paper only';paperCalc();}else{$('fSetupStatus').textContent='JEV unavailable — manual paper only';}$('futuresSignals').replaceChildren(node('div',String(e.message),'warn'));$('fSymbol').onchange=()=>{selectPaperResearch($('fSymbol').value);openPaperChart($('fSymbol').value)};syncPaperChartSymbols();openPaperChart($('paperChartSymbol').value||'BTC')}
+ }catch(e){futuresResearch=[];const manual=paperDraftSymbol&&paperDraftSymbol===$('fSymbol').value;if(!manual){paperDraftSymbol=null;clearPaperLevels();}const fallbackSymbols=[...new Set([...coins,...(manual?[paperDraftSymbol]:[])])];$('fSymbol').replaceChildren(...fallbackSymbols.map(s=>{const o=node('option',s);o.value=s;return o}));$('fSymbol').disabled=false;if(manual){$('fSymbol').value=paperDraftSymbol;$('fSetupStatus').textContent='MANUAL EDIT — JEV unavailable; manual paper only';paperCalc();}else{$('fSetupStatus').textContent='JEV unavailable — manual paper only';}$('futuresSignals').replaceChildren(node('div',String(e.message),'warn'));$('fSymbol').onchange=()=>{paperEditEpoch++;selectPaperResearch($('fSymbol').value);openPaperChart($('fSymbol').value)};syncPaperChartSymbols();openPaperChart($('paperChartSymbol').value||'BTC')}
 }
 function paperData(){return {action:'paper_order',symbol:$('fSymbol').value,side:$('fSide').value,
  entry:Number($('fEntry').value),sl:Number($('fSl').value),tp1:Number($('fTp1').value),
@@ -526,7 +526,7 @@ function paperCalc(){
  return r.canSave&&validSymbol?x:null;
 }
 $('fCalc').onclick=paperCalc;
-for(const id of ['fSide','fEntry','fSl','fTp1','fTp2','fEquity','fRisk','fLeverage','fMmr','fFee'])$(id).addEventListener('input',()=>{if(['fSide','fEntry','fSl','fTp1','fTp2'].includes(id)){paperDraftSymbol=$('fSymbol').value;$('fSetupStatus').textContent='MANUAL EDIT — Paper scenario, not the original JEV levels';}paperCalc()});
+for(const id of ['fSide','fEntry','fSl','fTp1','fTp2','fEquity','fRisk','fLeverage','fMmr','fFee'])$(id).addEventListener('input',()=>{if(['fSide','fEntry','fSl','fTp1','fTp2'].includes(id)){paperEditEpoch++;paperDraftSymbol=$('fSymbol').value;$('fSetupStatus').textContent='MANUAL EDIT — Paper scenario, not the original JEV levels';}paperCalc()});
 $('fPaper').onclick=()=>{const x=paperCalc();if(!x)return;const mmr=Number($('fMmr').value),fee=Number($('fFee').value),r=modelPaperRisk(x,mmr,fee);if(!r.canSave)return;const saved=localAdd({type:'paper',symbol:x.symbol,side:x.side,entry:x.entry,sl:x.sl,tp1:x.tp1,tp2:x.tp2,equity_usdt:x.equity_usdt,risk_pct:x.risk_pct,leverage:x.leverage,qty:r.qty,planned_risk:r.stopRisk,mmr_pct:mmr,fee_pct:fee,status:'OPEN',source:'LOCAL_PAPER',note:$('fSetupStatus').textContent.slice(0,2000)});$('fResult').append(node('p',saved?'Paper saved locally — no live order':'Paper save failed — '+$('journalStatus').textContent,saved?'muted':'warn'));};
 loadFutures();
 
