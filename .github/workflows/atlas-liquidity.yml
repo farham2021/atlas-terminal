@@ -63,6 +63,14 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/atlas-analysis" "$GITHUB_SHA"
           cd "$RUNNER_TEMP/atlas-analysis"
           python3 -m atlas.research.backup_alert_delivery
+      - name: One-time P0 Telegram delivery acceptance test
+        if: github.event_name == 'push'
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_GROUP_CHAT_ID: ${{ secrets.TELEGRAM_GROUP_CHAT_ID }}
+        run: |
+          cd "$RUNNER_TEMP/atlas-analysis"
+          python3 -m atlas.research.telegram_p0_probe
 
   persist-research:
     needs: scan

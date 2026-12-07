@@ -3,6 +3,7 @@ No claims, Telegram sends, trading actions or schema changes.
 """
 import json
 import os
+import re
 import sys
 import urllib.error
 from pathlib import Path
@@ -23,6 +24,10 @@ def main(path):
         confirmed=database("atlas_liquidity_signals?"+query,method="GET")
         if not confirmed:raise RuntimeError("SUPABASE_STORAGE_READBACK_MISSING")
     except urllib.error.HTTPError as exc:
+        # Only expose recognized restriction identifiers, never raw API responses.
+        detail=exc.read(16384).decode("utf-8",errors="replace")
+        known=sorted(set(re.findall(r"\b(?:exceed(?:ed)?_(?:egress|db_size|storage|compute|functions|realtime|database_size)_quota|overdue_payment)\b",detail,re.I)))
+        print("SUPABASE_RESTRICTION_REASON:",",".join(known) if known else "UNVERIFIED",flush=True)
         raise RuntimeError("SUPABASE_STORAGE_HTTP_"+str(exc.code)) from None
     except (OSError,ValueError,TypeError,KeyError) as exc:
         raise RuntimeError("SUPABASE_STORAGE_FAILED_"+type(exc).__name__) from None
