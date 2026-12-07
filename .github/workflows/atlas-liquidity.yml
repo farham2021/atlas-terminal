@@ -47,17 +47,14 @@ jobs:
           git diff --cached --quiet && exit 0
           git -c user.name=ATLAS -c user.email=github-actions[bot]@users.noreply.github.com commit -m "Update public closed-bar market observations"
           git push origin "HEAD:refs/heads/$branch"
-      - name: Restore idempotent Supabase research storage (no duplicate delivery)
-        id: persist
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: |
-          git worktree add --detach "$RUNNER_TEMP/atlas-storage" "$GITHUB_SHA"
-          cd "$RUNNER_TEMP/atlas-storage"
-          python3 -m atlas.research.restore_liquidity_storage "$RUNNER_TEMP/market.json"
+      - name: Preserve exact public research scan for isolated storage
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-liquidity-scan
+          path: ${{ runner.temp }}/market.json
+          retention-days: 1
+          if-no-files-found: error
       - name: Deliver claimed warnings from the backup feed
-        if: always() && !cancelled() && steps.persist.outcome != 'skipped'
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -66,3 +63,21 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/atlas-analysis" "$GITHUB_SHA"
           cd "$RUNNER_TEMP/atlas-analysis"
           python3 -m atlas.research.backup_alert_delivery
+
+  persist-research:
+    needs: scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: atlas-liquidity-scan
+          path: ${{ runner.temp }}/atlas-liquidity-input
+      - name: Verify storage independently of public feed and Telegram
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 -m atlas.research.restore_liquidity_storage "$RUNNER_TEMP/atlas-liquidity-input/market.json"

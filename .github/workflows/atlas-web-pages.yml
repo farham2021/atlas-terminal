@@ -82,10 +82,9 @@ jobs:
             echo "refresh=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [[ "$TRIGGER_WORKFLOW" == "ATLAS Liquidity Research" && "$TRIGGER_CONCLUSION" != "success" && "$TRIGGER_SCHEDULE" != "47 * * * *" ]]; then
-            echo "refresh=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          # Storage may be independently blocked while the public scan succeeds.
+          # Evaluate canonical freshness rather than skipping rescue on a failed DB job.
+          # The build itself verifies the public liquidity snapshot and its timestamps.
           if python - <<'PY'
           import datetime as dt, os, urllib.request
           from atlas_core import validate_snapshot, utc_now
