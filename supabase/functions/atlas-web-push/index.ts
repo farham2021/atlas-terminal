@@ -48,7 +48,15 @@ Deno.serve(async(req)=>{
   const raw=await req.text();if(raw.length>10000)fail(413,"request too large");
   const b=JSON.parse(raw),c=await config(),op=b.action;
   if(op==="dispatch"){
-   if(req.headers.get("authorization")!=="Bearer "+KEY)fail(403,"dispatcher denied");
+   // A valid caller must possess the privileged key for this project.
+   // Legacy service-role and rotated secret keys need not match runtime env bytes.
+   const supplied=req.headers.get("x-atlas-dispatch-key")||"";
+   if(!supplied||supplied.length>2048)fail(403,"dispatcher denied");
+   if(supplied!==KEY){
+    const proof=await fetch(BASE+"/rest/v1/atlas_push_config?id=eq.1&select=id",{headers:{apikey:supplied,Authorization:"Bearer "+supplied},signal:AbortSignal.timeout(10000)});
+    if(!proof.ok)fail(403,"dispatcher permission denied");
+    const rows=await proof.json();if(!Array.isArray(rows)||rows.length!==1||rows[0].id!==1)fail(403,"dispatcher permission denied");
+   }
    const r=await fetch(FEED+"?v="+Date.now(),{cache:"no-store",signal:AbortSignal.timeout(10000),redirect:"error"});
    if(!r.ok)fail(503,"feed unavailable");const rows=await r.json();if(!Array.isArray(rows)||rows.length>200)fail(503,"feed invalid");
    const now=Date.now(),fresh=rows.filter((x:any)=>x.alert===true&&["LONG","SHORT"].includes(x.direction)&&["1h","4h"].includes(x.timeframe)&&/^[A-Z0-9]{2,24}$/.test(x.symbol)&&/^[A-Z0-9_]{2,24}$/.test(x.venue)&&Number.isFinite(x.quant_score)&&now-Date.parse(x.candle_close)>=0&&now-Date.parse(x.candle_close)<3300000);

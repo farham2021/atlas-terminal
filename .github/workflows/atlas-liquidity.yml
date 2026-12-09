@@ -107,10 +107,14 @@ jobs:
           import os,json,urllib.request,urllib.error
           url=os.environ['SUPABASE_URL'].rstrip('/')+'/functions/v1/atlas-web-push'
           key=os.environ['SUPABASE_SERVICE_ROLE_KEY']
-          req=urllib.request.Request(url,data=b'{"action":"dispatch"}',headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'},method='POST')
+          req=urllib.request.Request(url,data=b'{"action":"dispatch"}',headers={'Authorization':'Bearer '+key,'apikey':key,'X-Atlas-Dispatch-Key':key,'Content-Type':'application/json'},method='POST')
           try:
               with urllib.request.urlopen(req,timeout=90) as r: result=json.load(r)
-          except urllib.error.HTTPError as e: raise SystemExit('WEB_PUSH_HTTP_'+str(e.code)) from None
+          except urllib.error.HTTPError as e:
+              try: reason=json.loads(e.read(4096)).get('error','')
+              except Exception: reason=''
+              if reason not in ('dispatcher denied','dispatcher permission denied','registry HTTP 402','registry HTTP 403','registry not initialized','VAPID unavailable','push service unavailable','feed unavailable','feed invalid'): reason='unclassified'
+              raise SystemExit('WEB_PUSH_HTTP_'+str(e.code)+' '+reason) from None
           print('WEB_PUSH_DISPATCH:',json.dumps(result))
           if result.get('status')!='DISPATCH_CHECKED':raise SystemExit('WEB_PUSH_PARTIAL')
           PY
