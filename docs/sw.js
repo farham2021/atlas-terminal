@@ -36,3 +36,11 @@ self.addEventListener("fetch",event=>{
  })());
 });
 self.addEventListener("notificationclick",event=>{event.notification.close();event.waitUntil(self.clients.matchAll({type:"window",includeUncontrolled:true}).then(list=>{const client=list.find(c=>c.url.startsWith(self.registration.scope));return client?client.focus():self.clients.openWindow(self.registration.scope)}))});
+
+/* User-consented server push. Never treat a push as an order or execute code. */
+self.addEventListener("push",event=>event.waitUntil((async()=>{
+ let p={};try{p=event.data?.json()||{}}catch{}
+ const title=typeof p.title==="string"?p.title.slice(0,120):"ATLAS AI";
+ const body=typeof p.body==="string"?p.body.slice(0,300):"هشدار جدید پژوهشی ATLAS؛ برای مشاهده جزئیات برنامه را باز کنید.";
+ await self.registration.showNotification(title,{body,tag:typeof p.tag==="string"?p.tag.slice(0,128):"atlas-push",icon:new URL("icon-192.png",self.registration.scope).href,data:{type:"atlas-research"}});
+})()));

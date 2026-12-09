@@ -89,3 +89,28 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python3 -m atlas.research.restore_liquidity_storage "$RUNNER_TEMP/atlas-liquidity-input/market.json"
+
+  web-push:
+    needs: scan
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Dispatch fresh engine warnings to private Web Push subscribers
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error
+          url=os.environ['SUPABASE_URL'].rstrip('/')+'/functions/v1/atlas-web-push'
+          key=os.environ['SUPABASE_SERVICE_ROLE_KEY']
+          req=urllib.request.Request(url,data=b'{"action":"dispatch"}',headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'},method='POST')
+          try:
+              with urllib.request.urlopen(req,timeout=90) as r: result=json.load(r)
+          except urllib.error.HTTPError as e: raise SystemExit('WEB_PUSH_HTTP_'+str(e.code)) from None
+          print('WEB_PUSH_DISPATCH:',json.dumps(result))
+          if result.get('status')!='DISPATCH_CHECKED':raise SystemExit('WEB_PUSH_PARTIAL')
+          PY
