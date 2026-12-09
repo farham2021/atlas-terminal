@@ -21,6 +21,7 @@ on:
       - 'server.py'
       - 'Dockerfile'
       - 'scripts/hf_prepare_static.py'
+      - 'scripts/publish_trading_lab.py'
       - '.github/workflows/atlas-web-pages.yml'
   push:
     branches: [main]
@@ -34,6 +35,7 @@ on:
       - 'server.py'
       - 'Dockerfile'
       - 'scripts/hf_prepare_static.py'
+      - 'scripts/publish_trading_lab.py'
       - 'assets/**'
       - 'atlas-dashboard.html'
       - 'atlas_macro_events.py'
@@ -202,6 +204,8 @@ jobs:
           COINGLASS_API_KEY: ${{ secrets.COINGLASS_API_KEY }}
         run: python atlas_coinglass_snapshot.py _site/coinglass_snapshot.json
 
+      - name: Publish independently verified paper laboratory mirror
+        run: python scripts/publish_trading_lab.py --site _site
       - name: Validate generated site
         run: test -s _site/index.html && test -s _site/desk/index.html && test -s _site/docs/index.html && test -s _site/docs/trading-lab.html && test -s _site/jev/index.html
       - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_run' || inputs.deploy == true)
@@ -238,7 +242,8 @@ jobs:
                curl -fsSL --max-time 20 "$expected/desk/" -o /tmp/atlas-desk.html &&
                grep -q 'data-atlas-url-cleanup' /tmp/atlas-root.html &&
                grep -q 'data-atlas-url-cleanup' /tmp/atlas-desk.html &&
-               python atlas_core.py --validate-live "$expected"; then
+               python atlas_core.py --validate-live "$expected" &&
+               python scripts/publish_trading_lab.py --verify-live "$expected"; then
               echo "Canonical ATLAS site verified: $expected/"
               exit 0
             fi
@@ -320,7 +325,7 @@ jobs:
           cd "$space"
           git lfs install --local
           git lfs track "*.png"
-          git add -- .gitattributes index.html 404.html atlas-dashboard.html atlas_state.jev.json coinglass_snapshot.json assets desk docs jev
+          git add -- .gitattributes index.html 404.html atlas-dashboard.html atlas_state.jev.json atlas_trading_lab.json coinglass_snapshot.json assets desk docs jev
           # Stage only explicitly generated root shell files; never copy repository source.
           for f in "$ATLAS_HF_PUBLIC"/desk/*; do
             [[ -f "$f" ]] || continue
@@ -391,7 +396,8 @@ jobs:
             if probe / /tmp/hf-root.html atlas-brand-footer &&
                probe /desk/index.html /tmp/hf-desk.html atlas-brand-footer &&
                probe /assets/atlas-ui.js /tmp/hf-ui.js atlasJevState &&
-               python atlas_core.py --validate-live "$base" && verify_parity; then
+               python atlas_core.py --validate-live "$base" && verify_parity &&
+               python scripts/publish_trading_lab.py --verify-live "$base"; then
               echo 'HF_LIVE_VERIFIED: root, desk, JS and JEV paths'
               exit 0
             fi

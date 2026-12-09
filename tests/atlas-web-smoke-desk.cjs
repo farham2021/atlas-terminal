@@ -80,6 +80,13 @@ else (async()=>{
   await page.waitForFunction(()=>document.querySelector('#auto-lab-body').textContent.includes('SHA-256 verified'));
   assert.match(await page.locator('#auto-lab-body').innerText(),/4,000/);
   await page.unroute('https://raw.githubusercontent.com/farham2021/ATLAS-Trading-Lab/main/data/**');
+  await page.route('https://raw.githubusercontent.com/farham2021/ATLAS-Trading-Lab/main/data/**',r=>r.abort());
+  await page.route('**/atlas_trading_lab.json*',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({schema:'ATLAS_LAB_PUBLIC_V1',status:'VERIFIED',source_commit:'a'.repeat(40),state:JSON.stringify(labState),journal:labJournal})}));
+  await page.locator('#atlas-auto-lab button').click();
+  await page.waitForFunction(()=>document.querySelector('#auto-lab-status').textContent.includes('PUBLISHED_MIRROR'));
+  assert.match(await page.locator('#auto-lab-body').innerText(),/SHA-256 verified/);
+  await page.unroute('**/atlas_trading_lab.json*');
+  await page.unroute('https://raw.githubusercontent.com/farham2021/ATLAS-Trading-Lab/main/data/**');
   await tab('futures','home');
   assert.equal(await page.locator('#laboratory').count(),1);assert(!(await page.locator('#laboratory').isVisible()));assert.equal(await page.locator('#atlas-spot-lab').count(),1);assert.equal(await page.locator('#nav button[data-tab="laboratory"]').count(),0);
   if(name==='iPhone 13'){const nav=await page.locator('#atlas-primary-nav').evaluate(x=>({position:getComputedStyle(x).position,top:x.getBoundingClientRect().top,bottom:x.getBoundingClientRect().bottom,height:innerHeight}));assert.equal(nav.position,'fixed');assert(nav.bottom<=nav.height+2&&nav.top>nav.height/2,'mobile navigation not at bottom');}

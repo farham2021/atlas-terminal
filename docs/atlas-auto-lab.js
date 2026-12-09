@@ -3,6 +3,8 @@
 "use strict";
 const BASE="https://raw.githubusercontent.com/farham2021/ATLAS-Trading-Lab/main/data/";
 const DASH="https://alijafarital-atlas-trading-lab.static.hf.space/index.html";
+const scriptUrl=document.currentScript?.src||location.href;
+const mirrorUrl=()=>window.Capacitor?.isNativePlatform?.()?"https://farham2021.github.io/atlas-terminal/atlas_trading_lab.json":new URL("atlas_trading_lab.json",scriptUrl).href;
 const host=document.getElementById("auto-lab"), card=document.getElementById("atlas-auto-lab");
 if(!host||!card)return;
 const status=document.getElementById("auto-lab-status"),body=document.getElementById("auto-lab-body");
@@ -13,21 +15,23 @@ const dec=x=>Number.isFinite(x)?x.toLocaleString("en-US",{maximumFractionDigits:
 const when=x=>Number.isFinite(x)&&x>0?new Intl.DateTimeFormat(en()?"en-GB":"fa-IR-u-ca-gregory",{timeZone:en()?"UTC":"Asia/Tehran",dateStyle:"medium",timeStyle:"medium"}).format(new Date(x*1000))+(en()?" UTC":" تهران"):"—";
 const sha=async raw=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw))),x=>x.toString(16).padStart(2,"0")).join("");
 let snapshot=null, pending=null,lastAttempt=0,error=null;
-async function read(name){
-  const url=BASE+name+"?v="+Math.floor(Date.now()/30000);
+async function readUrl(base,allowObject=false){
+  const url=base+"?v="+Math.floor(Date.now()/30000);
   const native=window.Capacitor?.isNativePlatform?.()&&window.Capacitor.Plugins?.CapacitorHttp;
   let raw;
   if(native){
     const r=await native.get({url,headers:{"Cache-Control":"no-cache","Accept":"text/plain"},responseType:"text",connectTimeout:10000,readTimeout:10000});
-    if(r.status!==200||typeof r.data!=="string")throw Error("HTTP "+r.status+" / text");
-    raw=r.data;
+    if(r.status!==200)throw Error("HTTP "+r.status);
+    raw=typeof r.data==="string"?r.data:allowObject&&r.data&&typeof r.data==="object"?JSON.stringify(r.data):null;
+    if(raw===null)throw Error("native response is not exact text");
   }else{
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
     try{const r=await fetch(url,{cache:"no-store",credentials:"omit",signal:controller.signal});if(!r.ok)throw Error("HTTP "+r.status);raw=await r.text()}finally{clearTimeout(timer)}
   }
-  if(raw.length>4_000_000)throw Error("public journal size limit");
+  if(raw.length>8_000_000)throw Error("public journal size limit");
   return raw;
 }
+async function read(name){return readUrl(BASE+name)}
 async function verified(raw,journal){
   // Python writes sorted compact ASCII JSON and a trailing LF; retain exact numeric bytes.
   const text=raw.trim(),s=JSON.parse(text),matches=[...text.matchAll(/"sha256":"([a-f0-9]{64})"/g)];
@@ -44,6 +48,13 @@ async function verified(raw,journal){
   if(s.observed&&(!Number.isFinite(s.observed)||s.observed*1000>Date.now()+300000))throw Error("invalid observation time");
   return {s,events};
 }
+async function fromMirror(){
+  const pkg=JSON.parse(await readUrl(mirrorUrl(),true));
+  if(pkg.schema!=="ATLAS_LAB_PUBLIC_V1"||pkg.status!=="VERIFIED"||!/^([a-f0-9]{40})$/.test(pkg.source_commit)||typeof pkg.state!=="string"||typeof pkg.journal!=="string")throw Error("published laboratory mirror unavailable");
+  return {...await verified(pkg.state,pkg.journal),source:"PUBLISHED_MIRROR"};
+}
+async function fromSource(){return {...await verified(...await Promise.all([read("state.json"),read("journal.jsonl")])),source:"GITHUB_RAW"};}
+function accept(v){if(snapshot&&(v.s.journal_count<snapshot.s.journal_count||(v.s.observed||0)<(snapshot.s.observed||0)||(snapshot.s.start!=null&&v.s.start!==snapshot.s.start)))throw Error("ledger rollback or identity change");snapshot=v;}
 const controls=el("div",undefined,"controls"),refresh=el("button"),link=el("a");
 refresh.type="button";link.href=DASH;link.target="_blank";link.rel="noopener noreferrer";link.style.color="#77d8ff";controls.append(refresh,link);status.after(controls);
 function table(headers,rows,empty){
@@ -63,9 +74,9 @@ function chart(points){
 function render(){
   refresh.textContent=t("بروزرسانی آزمایشگاه","Refresh laboratory");link.textContent=t("داشبورد مستقل ↗","Independent dashboard ↗");
   if(!snapshot){status.textContent=error?t("داده معتبر آزمایشگاه در دسترس نیست: ","Verified lab data unavailable: ")+error:t("در انتظار دفتر معتبر…","Waiting for verified journal…");body.replaceChildren();return}
-  const {s,events}=snapshot,now=Date.now()/1000,age=s.observed?now-s.observed:Infinity,cursorAge=s.cursor?now-s.cursor:Infinity,late=(age>2700||cursorAge>2700)&&s.status==="ACTIVE";
+  const {s,events,source}=snapshot,now=Date.now()/1000,age=s.observed?now-s.observed:Infinity,cursorAge=s.cursor?now-s.cursor:Infinity,late=(age>2700||cursorAge>2700)&&s.status==="ACTIVE";
   const label={READY:t("آماده، هنوز شروع نشده","Ready, not started"),ACTIVE:t("فعال در دفتر ثبت‌شده","Active in recorded ledger"),HALTED:t("متوقف شده","Halted"),COMPLETED:t("پایان یافته","Completed")}[s.status];
-  status.textContent=label+" | "+t("آخرین مشاهده: ","Last observation: ")+when(s.observed)+(late?" | "+t("هشدار: تأخیر در ثبت یا پردازش چرخه","WARNING: delayed observation or processing"):"")+(error?" | "+t("بروزرسانی ناموفق؛ آخرین دفتر معتبر نمایش داده می‌شود","Refresh failed; showing last verified ledger"):"");
+  status.textContent=label+" | "+source+" | "+t("آخرین مشاهده: ","Last observation: ")+when(s.observed)+(late?" | "+t("هشدار: تأخیر در ثبت یا پردازش چرخه","WARNING: delayed observation or processing"):"")+(error?" | "+t("بروزرسانی ناموفق؛ آخرین دفتر معتبر نمایش داده می‌شود","Refresh failed; showing last verified ledger"):"");
   status.className=late||error?"warn":"";
   const closed=events.filter(x=>x.type==="EXIT"&&Number.isFinite(x.pnl)),wins=closed.filter(x=>x.pnl>0).length;
   const pnl=s.equity-4000,realized=closed.reduce((v,x)=>v+x.pnl,0),remaining=s.status==="ACTIVE"?Math.max(0,s.end-now):null;
@@ -88,7 +99,7 @@ async function load(force=false){
   if(pending)return pending;
   if(!force&&Date.now()-lastAttempt<60000)return;
   lastAttempt=Date.now();error=null;
-  pending=(async()=>{try{let v;for(let i=0;i<2;i++){try{v=await verified(...await Promise.all([read("state.json"),read("journal.jsonl")]));break}catch(e){if(i===1)throw e}}if(snapshot&&v.s.journal_count<snapshot.s.journal_count)throw Error("ledger rollback");snapshot=v}catch(e){error=String(e.message||e)}finally{pending=null;render()}})();
+  pending=(async()=>{try{let v,first;try{v=await fromSource();accept(v)}catch(e){first=e;try{v=await fromMirror();accept(v)}catch(m){throw Error("GitHub Raw: "+String(first.message||first)+" | Published mirror: "+String(m.message||m))}}}catch(e){error=String(e.message||e)}finally{pending=null;render()}})();
   return pending;
 }
 refresh.onclick=()=>load(true);
@@ -97,5 +108,6 @@ new MutationObserver(()=>{if(!host.hidden)render()}).observe(document.documentEl
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!host.hidden)load()});
 setInterval(()=>{if(!document.hidden&&!host.hidden)render()},1000);
 setInterval(()=>{if(!document.hidden&&!host.hidden)load()},60000);
-if(!host.hidden){render();load()}
+render();
+if(!host.hidden)load();
 })();

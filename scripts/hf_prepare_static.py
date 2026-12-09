@@ -6,7 +6,7 @@ import shutil
 import tempfile
 import sys
 
-NAMES=("index.html","404.html","atlas-dashboard.html","atlas_state.jev.json","coinglass_snapshot.json","assets","desk","docs","jev")
+NAMES=("index.html","404.html","atlas-dashboard.html","atlas_state.jev.json","atlas_trading_lab.json","coinglass_snapshot.json","assets","desk","docs","jev")
 
 def require_static(content,repair=False):
     m=re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)",content,re.S)
