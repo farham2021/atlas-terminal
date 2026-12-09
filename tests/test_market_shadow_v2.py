@@ -29,3 +29,17 @@ def test_shadow_warning_not_trade():
     reg={"label":"BULLISH","observed":60,"above_ema50":60}
     s=score(row,[a,b],reg)
     assert s["status"]=="SHADOW_EARLY_WARNING" and s["probability"] is None and "entry" not in s
+
+def test_venue_fallback_and_microstructure():
+    from atlas.research.market_shadow_v2 import observe_multi
+    from atlas.research.market_shadow_ext import checked_trades, book_metrics
+    r={"symbol":"BTC","id":"bitcoin","price_usd":125,"scope":"TOP100","rank":1}
+    out=observe_multi(r,NOW,{"GATE_USDT":{},"OKX_SWAP":{"BTCUSDT":{}}},set(),lambda *a,**k:bars())
+    assert out["venue"]=="OKX_SWAP" and out["venue_attempts"]["GATE_USDT"]=="NO_EXACT_CONTRACT"
+    trades=[(str(i),100000+i,100,2 if i<8 else -1) for i in range(10)]
+    assert checked_trades(trades,100020)["signed_volume_base"]==14
+    with pytest.raises(ValueError):checked_trades(trades+[(str(0),100000,100,9)],100020)
+    with pytest.raises(ValueError):checked_trades(trades,500000)
+    b=[(100-i,2) for i in range(10)];a=[(101+i,1) for i in range(10)]
+    assert book_metrics(b,a,100000,100020)["imbalance"]>0
+    with pytest.raises(ValueError):book_metrics(a,b,100000,100020)

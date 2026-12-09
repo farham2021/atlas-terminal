@@ -2,11 +2,12 @@ name: ATLAS V4 Shadow Market Intelligence
 on:
   workflow_dispatch:
   schedule:
-    - cron: '12,42 * * * *'
+    - cron: '4,19,34,49 * * * *'
   push:
     branches: [main]
     paths:
       - 'atlas/research/market_shadow_v2.py'
+      - 'atlas/research/market_shadow_ext.py'
       - 'tests/test_market_shadow_v2.py'
       - '.github/workflows/atlas-market-shadow.yml'
 permissions:
