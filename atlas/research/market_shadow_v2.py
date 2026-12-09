@@ -174,7 +174,7 @@ def build(now=None):
         r["deep"]=obs;r["quant_v2"]=score(r,obs,regime)
     rank_count=sum(r["scope"]=="TOP100" for r in rows)
     top_observed=sum(r["scope"]=="TOP100" and r["status"]=="OBSERVED" for r in rows)
-    return {"schema":VERSION,"mode":"SHADOW","status":"OK" if rank_count==100 and top_observed>=40 else "PARTIAL" if rank_count else "UNAVAILABLE",
+    return {"schema":VERSION,"mode":"SHADOW","status":"PARTIAL" if rank_count and top_observed else "UNAVAILABLE",
       "generated_at":iso(now),"venue":venue,"coverage":{"top100_ranked":rank_count,"top100_observed":top_observed,"personal_requested":len(PERSONAL),"personal_observed":sum(r["personal"] and r["status"]=="OBSERVED" for r in rows),"personal_unresolved":sorted(PERSONAL-{r["symbol"] for r in rows if r["status"]=="OBSERVED"}-({"GRAM"} if any(r["id"]=="the-open-network" and r["status"]=="OBSERVED" for r in rows) else set())),"deep_selected":len(selected),"deep_complete":sum(all(finite(x.get("quant_score")) for x in obs) and len(obs)==2 for obs in deep),"shadow_warnings":sum(r.get("quant_v2",{}).get("status")=="SHADOW_EARLY_WARNING" for r in rows)},
       "regime":regime,"rows":rows,"limitations":["Ticker/price sanity only; not verified token mapping.","No tick CVD or order book imbalance; available candle taker-flow proxy only.","No calibrated probability or executable trade levels.","Shadow warnings not sent to production notification channels."]}
 def encode(state):

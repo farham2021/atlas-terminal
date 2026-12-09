@@ -42,7 +42,7 @@ jobs:
             git checkout -B "$branch" FETCH_HEAD
           else
             git switch --orphan "$branch"
-            git rm -rf . >/dev/null
+            git rm -rf --ignore-unmatch . >/dev/null
           fi
           cp "$RUNNER_TEMP/atlas-shadow.json" latest.json
           git add latest.json
