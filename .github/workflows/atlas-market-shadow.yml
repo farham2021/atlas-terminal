@@ -1,0 +1,58 @@
+name: ATLAS V4 Shadow Market Intelligence
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '12,42 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'atlas/research/market_shadow_v2.py'
+      - 'tests/test_market_shadow_v2.py'
+      - '.github/workflows/atlas-market-shadow.yml'
+permissions:
+  contents: write
+concurrency:
+  group: atlas-v4-shadow
+  cancel-in-progress: false
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q tests/test_market_shadow_v2.py
+      - name: Observe broad market and deep selected contracts
+        env:
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+          COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
+        run: |
+          python -m atlas.research.market_shadow_v2 --output "$RUNNER_TEMP/atlas-shadow.json"
+      - name: Publish public research only (no notifications or trade execution)
+        run: |
+          branch=atlas-market-shadow
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git checkout -B "$branch" FETCH_HEAD
+          else
+            git switch --orphan "$branch"
+            git rm -rf . >/dev/null
+          fi
+          cp "$RUNNER_TEMP/atlas-shadow.json" latest.json
+          git add latest.json
+          git diff --cached --quiet && exit 0
+          git -c user.name=ATLAS -c user.email=github-actions[bot]@users.noreply.github.com commit -m "Publish shadow-only market observations"
+          git push origin "HEAD:refs/heads/$branch"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-v4-shadow-evidence
+          path: ${{ runner.temp }}/atlas-shadow.json
+          retention-days: 7
+          if-no-files-found: warn
