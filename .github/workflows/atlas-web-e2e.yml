@@ -89,6 +89,8 @@ jobs:
           assert 'assets/atlas-dashboard.css' in html
           print('External JS and existing navigation structure passed')
           PY
+      - name: Web Push consent and service worker contract
+        run: node --test tests/atlas-web-push.test.cjs
       - name: Static JavaScript syntax
         run: |
           node --check tests/atlas-web-smoke.cjs
