@@ -8,6 +8,7 @@ on:
     paths:
       - 'atlas/research/market_shadow_v2.py'
       - 'atlas/research/market_shadow_ext.py'
+      - 'atlas/research/market_shadow_ledger.py'
       - 'tests/test_market_shadow_v2.py'
       - '.github/workflows/atlas-market-shadow.yml'
 permissions:
@@ -29,12 +30,20 @@ jobs:
           node-version: '22'
       - run: pip install -r requirements.txt pytest
       - run: python -m pytest -q tests/test_market_shadow_v2.py
+      - name: Recover prior prospective evidence, if present
+        run: |
+          if git ls-remote --exit-code origin refs/heads/atlas-market-shadow >/dev/null; then
+            git fetch --depth=1 origin atlas-market-shadow
+            if git cat-file -e FETCH_HEAD:ledger.json 2>/dev/null; then
+              git show FETCH_HEAD:ledger.json > "$RUNNER_TEMP/previous-ledger.json"
+            fi
+          fi
       - name: Observe broad market and deep selected contracts
         env:
           COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
           COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
         run: |
-          python -m atlas.research.market_shadow_v2 --output "$RUNNER_TEMP/atlas-shadow.json"
+          python -m atlas.research.market_shadow_v2 --output "$RUNNER_TEMP/atlas-shadow.json" --previous-ledger "$RUNNER_TEMP/previous-ledger.json" --ledger-output "$RUNNER_TEMP/shadow-ledger.json"
       - name: Publish public research only (no notifications or trade execution)
         run: |
           branch=atlas-market-shadow
@@ -46,7 +55,8 @@ jobs:
             git rm -rf --ignore-unmatch . >/dev/null
           fi
           cp "$RUNNER_TEMP/atlas-shadow.json" latest.json
-          git add latest.json
+          cp "$RUNNER_TEMP/shadow-ledger.json" ledger.json
+          git add latest.json ledger.json
           git diff --cached --quiet && exit 0
           git -c user.name=ATLAS -c user.email=github-actions[bot]@users.noreply.github.com commit -m "Publish shadow-only market observations"
           git push origin "HEAD:refs/heads/$branch"

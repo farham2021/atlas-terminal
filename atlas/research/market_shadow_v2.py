@@ -201,7 +201,13 @@ def encode(state):
     payload=json.dumps(state,sort_keys=True,separators=(",",":"),allow_nan=False)
     return {"schema":VERSION,"sha256":hashlib.sha256(payload.encode()).hexdigest(),"payload":payload}
 if __name__=="__main__":
-    p=argparse.ArgumentParser();p.add_argument("--output",type=Path,required=True);a=p.parse_args()
-    state=build();a.output.write_text(json.dumps(encode(state),separators=(",",":")))
+    from atlas.research.market_shadow_ledger import new_ledger,decode_ledger,encode_ledger,advance,add_events,summary
+    p=argparse.ArgumentParser();p.add_argument("--output",type=Path,required=True);p.add_argument("--previous-ledger",type=Path);p.add_argument("--ledger-output",type=Path);a=p.parse_args()
+    state=build()
+    if a.ledger_output:
+        ledger=decode_ledger(a.previous_ledger.read_bytes()) if a.previous_ledger and a.previous_ledger.exists() else new_ledger()
+        advance(ledger);add_events(ledger,state,iso(utc_now()));state["evaluation"]=summary(ledger)
+        a.ledger_output.write_text(json.dumps(encode_ledger(ledger),separators=(",",":")))
+    a.output.write_text(json.dumps(encode(state),separators=(",",":")))
     print("SHADOW_COVERAGE:",json.dumps(state.get("coverage",{})), "REGIME:",state.get("regime",{}).get("label"),"STATUS:",state["status"])
     if state["status"]=="UNAVAILABLE":raise SystemExit(2)

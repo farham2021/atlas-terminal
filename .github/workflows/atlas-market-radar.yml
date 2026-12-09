@@ -1,0 +1,51 @@
+name: ATLAS V4 Fast Shadow Radar
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '2,7,12,17,22,27,32,37,42,47,52,57 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'atlas/research/market_shadow_fast.py'
+      - '.github/workflows/atlas-market-radar.yml'
+permissions:
+  contents: write
+concurrency:
+  group: atlas-fast-shadow-radar
+  cancel-in-progress: false
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Read last verified broad snapshot
+        run: |
+          git fetch --depth=1 origin atlas-market-shadow
+          git show FETCH_HEAD:latest.json > "$RUNNER_TEMP/broad.json"
+      - name: Observe 15m closed bars and live depth and trade samples
+        run: python -m atlas.research.market_shadow_fast --broad "$RUNNER_TEMP/broad.json" --output "$RUNNER_TEMP/radar.json"
+      - name: Publish independent research only
+        run: |
+          branch=atlas-market-radar
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git checkout -B "$branch" FETCH_HEAD
+          else
+            git switch --orphan "$branch"
+          fi
+          cp "$RUNNER_TEMP/radar.json" latest.json
+          git add latest.json
+          git diff --cached --quiet && exit 0
+          git -c user.name=ATLAS -c user.email=github-actions[bot]@users.noreply.github.com commit -m "Update fast shadow radar observations"
+          git push origin "HEAD:refs/heads/$branch"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-fast-shadow-evidence
+          path: ${{ runner.temp }}/radar.json
+          retention-days: 1
+          if-no-files-found: warn

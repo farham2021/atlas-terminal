@@ -43,3 +43,25 @@ def test_venue_fallback_and_microstructure():
     b=[(100-i,2) for i in range(10)];a=[(101+i,1) for i in range(10)]
     assert book_metrics(b,a,100000,100020)["imbalance"]>0
     with pytest.raises(ValueError):book_metrics(a,b,100000,100020)
+
+def test_prospective_ledger_never_reuses_preissuance_bar():
+    import json
+    from atlas.research.market_shadow_ledger import new_ledger, add_events, evaluate_event, encode_ledger, decode_ledger, stamp,HOUR
+    d=new_ledger()
+    r={"id":"bitcoin","symbol":"BTC","contract":"BTCUSDT","venue":"GATE_USDT","quant_v2":{"status":"SHADOW_EARLY_WARNING","direction":"LONG","score":75,"source_event_id":"fixture"},"deep":[{"timeframe":"1h","candle_close":"2026-01-01T08:00:00+00:00"}]}
+    assert add_events(d,{"rows":[r]},"2026-01-01T08:12:00+00:00")==1
+    assert add_events(d,{"rows":[r]},"2026-01-01T08:15:00+00:00")==0
+    e=d["events"][0];o=stamp("2026-01-01T09:00:00+00:00")
+    assert e["first_open_ms"]==o
+    b=[(o-HOUR,80,100,79,100,1),(o,100,102,99,101,1)]
+    evaluate_event(e,b,o+HOUR-1);assert not e["results"]
+    evaluate_event(e,b,o+HOUR);assert e["results"]["1"]["reference_open"]==100
+    assert e["results"]["1"]["direction_correct"]
+    assert decode_ledger(json.dumps(encode_ledger(d)))==d
+def test_fast_candidate_requires_flow_and_depth():
+    from atlas.research.market_shadow_fast import candidate
+    b=bars();b[-1]=(b[-1][0],124,132,123,131,3000)
+    m={"rvol_quote":1.5}
+    assert candidate(b,{},m)["status"]=="INSUFFICIENT_EVIDENCE"
+    x={"book":{"status":"OK","imbalance":.3},"trade_flow":{"status":"OK","delta_fraction":.4}}
+    assert candidate(b,x,m)["status"]=="SHADOW_FAST_CANDIDATE"
