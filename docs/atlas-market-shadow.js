@@ -24,7 +24,7 @@ function render(){
  const x=data,c=x.coverage;
  status.textContent="SHADOW · "+x.status+" | "+x.generated_at+" | "+(x.venue||"—");
  const grid=n("div","");grid.className="grid";
- for(const [label,v] of [[t("پوشش رتبه‌بندی","Ranking coverage"),fmt(c.top100_ranked)+"/100"],[t("کندل معتبر","Observed contracts"),fmt(c.top100_observed)+"/100"],[t("تحلیل عمیق کامل","Complete deep coverage"),fmt(c.deep_complete)+"/"+fmt(c.deep_selected)],[t("رژیم بازار","Market regime"),x.regime.label],[t("هشدار پژوهشی","Shadow warnings"),fmt(c.shadow_warnings)],[t("نمونه معاملات واقعی","Actual trade samples"),fmt(c.trade_samples)],[t("عمق دفتر سفارش","Depth snapshots"),fmt(c.book_snapshots)]]){
+ for(const [label,v] of [[t("پوشش رتبه‌بندی","Ranking coverage"),fmt(c.top100_ranked)+"/100"],[t("کندل معتبر","Observed contracts"),fmt(c.top100_observed)+"/100"],[t("تحلیل عمیق کامل","Complete deep coverage"),fmt(c.deep_complete)+"/"+fmt(c.deep_selected)],[t("رژیم بازار","Market regime"),x.regime.label],[t("هشدار پژوهشی","Shadow warnings"),fmt(c.shadow_warnings)],[t("نمونه معاملات واقعی","Actual trade samples"),fmt(c.trade_samples)],[t("عمق دفتر سفارش","Depth snapshots"),fmt(c.book_snapshots)],[t("CVD کندل‌های بسته","Closed-window CVD"),fmt(c.cvd_intervals)],[t("پوشش تکمیلی اسپات","Additional spot coverage"),fmt(c.top100_spot_only_observed)]]){
  const card=n("article","");card.className="card";card.append(n("small",label),n("h3",v));grid.append(card)
  }
  summary.append(grid,n("p",t("فقط پژوهش؛ امتیاز، احتمال موفقیت نیست. حجم و مشتقات وابسته به صرافی‌اند. پوشش ناقص و داده ناموجود به معنی صفر نیست.","Research only; scores are not probabilities. Volume and derivatives are venue-specific. Missing data is not zero.")));
@@ -32,10 +32,10 @@ function render(){
  const table=n("table",""),head=n("tr","");table.style.cssText="width:100%;white-space:nowrap";
  for(const h of ["Rank","Symbol","Venue","Status","1H %","RSI","MACD hist","RVOL","OI Δ %","Funding %","Taker buy %","CVD proxy","Trade Δ (base)","Depth imbalance","Event","V4 direction","V4 score","V4 status"])head.append(n("th",h));table.append(head);
  for(const r of x.rows){
- if(filter.value==="observed"&&r.status!=="OBSERVED"||filter.value==="deep"&&!r.deep||filter.value==="warning"&&r.quant_v2?.status!=="SHADOW_EARLY_WARNING")continue;
- const m=r.technical||{},q=r.quant_v2||{},d=r.deep?.find(y=>y.timeframe==="1h"),e=d?.details||{},tr=n("tr","");
+ if(filter.value==="observed"&&r.status!=="OBSERVED"&&r.spot_status!=="OBSERVED"||filter.value==="deep"&&!r.deep||filter.value==="warning"&&r.quant_v2?.status!=="SHADOW_EARLY_WARNING")continue;
+ const m=r.technical||r.spot_technical||{},q=r.quant_v2||{},d=r.deep?.find(y=>y.timeframe==="1h"),e=d?.details||{},tr=n("tr","");
  const pct=v=>typeof v==="number"?fmt(v*100):"—";
- for(const v of [r.rank??"—",r.symbol,r.venue||"—",r.status,fmt(m.change_pct),fmt(m.rsi14),fmt(m.macd_hist),fmt(m.rvol_quote),pct(e.oi_change),pct(e.funding?.rate),pct(e.taker_buy_fraction),fmt(d?.cvd_proxy_24bar_base),fmt(r.microstructure?.trade_flow?.signed_volume_base),fmt(r.microstructure?.book?.imbalance),e.event||"—",q.direction||"—",fmt(q.score),q.status||"—"])tr.append(n("td",String(v)));
+ for(const v of [r.rank??"—",r.symbol,r.venue||r.spot_venue||"—",r.spot_status==="OBSERVED"?"SPOT_ONLY":r.status,fmt(m.change_pct),fmt(m.rsi14),fmt(m.macd_hist),fmt(m.rvol_quote),pct(e.oi_change),pct(e.funding?.rate),pct(e.taker_buy_fraction),fmt(d?.cvd_proxy_24bar_base),fmt(r.microstructure?.trade_flow?.signed_volume_base),fmt(r.microstructure?.book?.imbalance),e.event||"—",q.direction||"—",fmt(q.score),q.status||"—"])tr.append(n("td",String(v)));
  table.append(tr)
  }
  rows.append(table);

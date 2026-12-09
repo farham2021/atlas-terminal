@@ -39,7 +39,7 @@ def catalog_all(read=get):
                 items={r["symbol"]:r for r in d["symbols"] if r.get("status")=="TRADING" and r.get("contractType")=="PERPETUAL" and r.get("quoteAsset")=="USDT"}
             if not items:raise ValueError("empty catalog")
             result[v]=items
-        except Exception as e:errors[v]=type(e).__name__
+        except Exception as e:errors[v]="HTTP_"+str(e.code) if hasattr(e,"code") else type(e).__name__
     return result,errors
 def checked_trades(rows,now_ms):
     """Deduplicate exact trade IDs, reject conflicts and old/future observations."""
@@ -66,14 +66,70 @@ def book_metrics(bids,asks,t,now_ms):
     if b[0][0]>=a[0][0] or any(y[0]>=x[0] for x,y in zip(b,b[1:])) or any(y[0]<=x[0] for x,y in zip(a,a[1:])):raise ValueError("crossed/unsorted book")
     bv=sum(p*s for p,s in b);av=sum(p*s for p,s in a);mid=(a[0][0]+b[0][0])/2
     return {"status":"OK","observed_ms":int(t),"bid_levels":len(b),"ask_levels":len(a),"imbalance":(bv-av)/(bv+av),"spread_bps":10000*(a[0][0]-b[0][0])/mid,"method":"top 10 visible notional depth snapshot; not order-flow event imbalance"}
+def gate_trade_rows(raw,inst,m):
+    if not isinstance(raw,list) or m<=0:raise ValueError("invalid trade response")
+    out=[]
+    for x in raw:
+        # Gate documents contract as optional; the requested URL is contract-scoped.
+        # An explicit mismatched contract is never accepted.
+        if x.get("contract") not in (None,inst):raise ValueError("contract mismatch")
+        if x.get("id") is None:raise ValueError("missing trade id")
+        seconds=num(x["create_time"]) if x.get("create_time") is not None else None
+        ts=num(x["create_time_ms"]) if x.get("create_time_ms") is not None else seconds*1000 if seconds is not None else None
+        if ts is None or seconds is not None and abs(ts-seconds*1000)>1000:raise ValueError("trade timestamp disagreement")
+        out.append((str(x["id"]),ts,x["price"],num(x["size"])*m))
+    return out
+def safe_reason(e):
+    allowed={"trade geometry","conflicting trade","stale or insufficient trades","trade quantity","invalid trade response","contract mismatch","missing trade id","trade timestamp disagreement","Missing numeric observation","Non-finite observation","stale book","thin book","invalid level","crossed/unsorted book"}
+    return str(e) if str(e) in allowed else ("HTTP_"+str(e.code) if hasattr(e,"code") else type(e).__name__)
+def gate_aggregate_cvd(contract,meta,tf,now_ms,read=get):
+    """Actual reported signed taker quantities, conservative timestamp+interval convention."""
+    step={"1h":3600000,"4h":14400000}[tf];end=now_ms//step*step
+    mult=num(meta["quanto_multiplier"])
+    if mult<=0:raise ValueError("contract multiplier")
+    raw=read(G+"contract_stats",{"contract":meta["name"],"interval":tf,"limit":30})
+    values={}
+    for r in raw:
+        if r.get("contract") not in (None,meta["name"]):raise ValueError("contract mismatch")
+        t=int(num(r["time"])*1000)+step
+        if t%step or t>end:continue
+        buy,sell=num(r["long_taker_size"]),num(r["short_taker_size"])
+        if buy<0 or sell<0:raise ValueError("invalid taker volume")
+        v=(buy*mult,sell*mult)
+        if t in values and values[t]!=v:raise ValueError("conflicting taker window")
+        values[t]=v
+    required=list(range(end-23*step,end+1,step))
+    if not all(t in values for t in required):raise ValueError("incomplete aggregate taker windows")
+    buy=sum(values[t][0] for t in required);sell=sum(values[t][1] for t in required)
+    if not math.isfinite(buy+sell) or buy+sell<=0:raise ValueError("invalid aggregate volume")
+    return {"status":"OK","window_bars":24,"signed_volume_base":buy-sell,"delta_fraction":(buy-sell)/(buy+sell),"from_ms":end-24*step,"to_ms":end,"method":"actual venue-reported taker buy minus sell per closed interval; conservative stats timestamp + interval; not continuous tick CVD"}
+def spot_catalog(read=get):
+    raw=read("https://api.gateio.ws/api/v4/spot/currency_pairs",{})
+    return {r["base"]:r["id"] for r in raw if r.get("quote")=="USDT" and r.get("trade_status")=="tradable" and r.get("id")==r.get("base","")+"_USDT"}
+def spot_bars(pair,now,read=get):
+    step=3600000;end=int(now.timestamp()*1000)//step*step
+    raw=read("https://api.gateio.ws/api/v4/spot/candlesticks",{"currency_pair":pair,"interval":"1h","limit":250})
+    by={}
+    for r in raw:
+        if len(r)<6:raise ValueError("spot candle shape")
+        t,v,c,h,l,o=map(num,r[:6]);t*=1000
+        if t%step or t+step>end:continue
+        # The REST window-closed field is optional. Time boundary is mandatory.
+        if len(r)>=8 and str(r[7]).lower()!="true":continue
+        if not 0<l<=min(o,c)<=max(o,c)<=h or v<0:raise ValueError("spot candle")
+        row=(int(t),o,h,l,c,v)
+        if t in by and by[t]!=row:raise ValueError("spot duplicate")
+        by[t]=row
+    out=sorted(by.values())
+    if len(out)<72 or out[-1][0]+step!=end or any(y[0]-x[0]!=step for x,y in zip(out,out[1:])):raise ValueError("spot closed coverage")
+    return out
 def micro(row,contracts,read=get,clock=lambda:int(time.time()*1000)):
     venue=row["venue"];sym=row["contract"];meta=contracts[sym];out={"venue":venue,"contract":sym}
     def fetch_trades():
         if venue=="GATE_USDT":
             m=num(meta["quanto_multiplier"]);inst=meta["name"]
             raw=read(G+"trades",{"contract":inst,"limit":100})
-            if m<=0 or any(x.get("contract")!=inst for x in raw):raise ValueError("contract")
-            return [(str(x["id"]),num(x.get("create_time_ms") or num(x["create_time"])*1000),x["price"],num(x["size"])*m) for x in raw]
+            return gate_trade_rows(raw,inst,m)
         if venue=="OKX_SWAP":
             inst=meta["instId"];m=num(meta["ctVal"])
             if meta.get("ctValCcy")!=inst.split("-")[0] or m<=0:raise ValueError("contract units")
@@ -102,10 +158,10 @@ def micro(row,contracts,read=get,clock=lambda:int(time.time()*1000)):
         raw=read(F+"depth",{"symbol":sym,"limit":10})
         return raw["bids"],raw["asks"],num(raw["T"])
     try:out["trade_flow"]=checked_trades(fetch_trades(),clock())
-    except Exception as e:out["trade_flow"]={"status":"UNAVAILABLE","reason":type(e).__name__}
+    except Exception as e:out["trade_flow"]={"status":"UNAVAILABLE","reason":safe_reason(e)}
     try:
         b,a,t=fetch_book();out["book"]=book_metrics(b,a,t,clock())
-    except Exception as e:out["book"]={"status":"UNAVAILABLE","reason":type(e).__name__}
+    except Exception as e:out["book"]={"status":"UNAVAILABLE","reason":safe_reason(e)}
     return out
 def bars15(base,venue,now,read=get):
     step=900000;end=int(now.timestamp()*1000)//step*step

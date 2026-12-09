@@ -14,7 +14,7 @@ from pathlib import Path
 from atlas_core import cg_market_rows, CG_WATCH_IDS, WATCHLIST, get, perp_bars, iso, utc_now
 from atlas.research.liquidity_feed import gate_packet, live_packet, gate, api, funding, num
 
-from atlas.research.market_shadow_ext import catalog_all, micro, bars15
+from atlas.research.market_shadow_ext import catalog_all, micro, bars15, gate_aggregate_cvd, spot_catalog, spot_bars
 VERSION="ATLAS_SHADOW_V2"
 ROOT=Path(__file__).resolve().parents[2]
 PERSONAL=set(WATCHLIST)|set("BTC ETH BNB XRP SOL TRX DOGE ADA LINK XLM SUI AVAX LTC SHIB HBAR DOT BCH XMR NEAR ONDO TAO ZEC".split())
@@ -153,6 +153,13 @@ def deep_one(row,now,venue,contracts):
             valid=len(tail)==24 and all(finite(b.get("takerBuyVolume")) and finite(b.get("volume")) and 0<=b["takerBuyVolume"]<=b["volume"] for b in tail)
             result["cvd_proxy_24bar_base"]=sum(2*b["takerBuyVolume"]-b["volume"] for b in tail) if valid else None
             result["cvd_basis"]="signed taker base volume, 24 closed bars" if valid else "UNAVAILABLE"
+            if venue=="GATE_USDT":
+                try:
+                    c=gate_aggregate_cvd(sym,contracts[sym],tf,ms)
+                    result["cvd_aggregate"]=c
+                    result["cvd_proxy_24bar_base"]=c["signed_volume_base"]
+                    result["cvd_basis"]="venue-reported closed-window taker delta, 24 bars"
+                except Exception as e:result["cvd_aggregate"]={"status":"UNAVAILABLE","reason":type(e).__name__}
             out.append(result)
         except Exception as e:out.append({"timeframe":tf,"status":"UNAVAILABLE","reason":type(e).__name__})
     return out
@@ -183,6 +190,17 @@ def build(now=None):
     duplicates={k for k,v in collections.Counter(r["symbol"] for r in ranked).items() if v>1}
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
         rows=list(pool.map(lambda r:observe_multi(r,now,catalogs,duplicates),ranked))
+    # Spot coverage is displayed separately and never used to fill derivative or regime gaps.
+    try:spots=spot_catalog()
+    except Exception:spots={}
+    def add_spot(r):
+        if r["status"] in ("OBSERVED","AMBIGUOUS_SYMBOL","STABLECOIN_EXCLUDED") or r["symbol"] not in spots:return r
+        try:
+            m=metrics(spot_bars(spots[r["symbol"]],now),3600000,now)
+            if abs(m["price"]/r["price_usd"]-1)>.15:return dict(r,spot_status="IDENTITY_PRICE_MISMATCH")
+            return dict(r,spot_status="OBSERVED",spot_venue="GATE_SPOT",spot_technical=m,spot_pair=spots[r["symbol"]])
+        except Exception as e:return dict(r,spot_status="UNAVAILABLE",spot_reason=type(e).__name__)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:rows=list(pool.map(add_spot,rows))
     regime=market_regime(rows)
     selected=deep_select(rows)
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
@@ -195,7 +213,7 @@ def build(now=None):
     rank_count=sum(r["scope"]=="TOP100" for r in rows)
     top_observed=sum(r["scope"]=="TOP100" and r["status"]=="OBSERVED" for r in rows)
     return {"schema":VERSION,"mode":"SHADOW","status":"PARTIAL" if rank_count and top_observed else "UNAVAILABLE",
-      "generated_at":iso(now),"completed_at":iso(utc_now()),"venue":"MULTI_VENUE_PER_INSTRUMENT","catalog_errors":catalog_errors,"coverage":{"top100_ranked":rank_count,"top100_observed":top_observed,"personal_requested":len(PERSONAL),"personal_observed":len(PERSONAL & ({r["symbol"] for r in rows if r["status"]=="OBSERVED"}|({"GRAM"} if any(r["id"]=="the-open-network" and r["status"]=="OBSERVED" for r in rows) else set()))),"personal_unresolved":sorted(PERSONAL-{r["symbol"] for r in rows if r["status"]=="OBSERVED"}-({"GRAM"} if any(r["id"]=="the-open-network" and r["status"]=="OBSERVED" for r in rows) else set())),"deep_selected":len(selected),"deep_complete":sum(all(finite(x.get("quant_score")) for x in obs) and len(obs)==2 for obs in deep),"shadow_warnings":sum(r.get("quant_v2",{}).get("status")=="SHADOW_EARLY_WARNING" for r in rows),"trade_samples":sum(x["trade_flow"]["status"]=="OK" for x in flow),"book_snapshots":sum(x["book"]["status"]=="OK" for x in flow),"venue_counts":dict(collections.Counter(r["venue"] for r in rows if r["status"]=="OBSERVED"))},
+      "generated_at":iso(now),"completed_at":iso(utc_now()),"venue":"MULTI_VENUE_PER_INSTRUMENT","catalog_errors":catalog_errors,"coverage":{"top100_ranked":rank_count,"top100_observed":top_observed,"personal_requested":len(PERSONAL),"personal_observed":len(PERSONAL & ({r["symbol"] for r in rows if r["status"]=="OBSERVED"}|({"GRAM"} if any(r["id"]=="the-open-network" and r["status"]=="OBSERVED" for r in rows) else set()))),"personal_unresolved":sorted(PERSONAL-{r["symbol"] for r in rows if r["status"]=="OBSERVED"}-({"GRAM"} if any(r["id"]=="the-open-network" and r["status"]=="OBSERVED" for r in rows) else set())),"deep_selected":len(selected),"deep_complete":sum(all(finite(x.get("quant_score")) for x in obs) and len(obs)==2 for obs in deep),"shadow_warnings":sum(r.get("quant_v2",{}).get("status")=="SHADOW_EARLY_WARNING" for r in rows),"trade_samples":sum(x["trade_flow"]["status"]=="OK" for x in flow),"cvd_intervals":sum(x.get("cvd_proxy_24bar_base") is not None for obs in deep for x in obs),"top100_spot_only_observed":sum(r["scope"]=="TOP100" and r.get("spot_status")=="OBSERVED" for r in rows),"book_snapshots":sum(x["book"]["status"]=="OK" for x in flow),"venue_counts":dict(collections.Counter(r["venue"] for r in rows if r["status"]=="OBSERVED"))},
       "regime":regime,"rows":rows,"limitations":["Ticker/price sanity only; not verified token mapping.","Actual signed recent-trade samples and top-depth imbalance are snapshot research, not continuous CVD or event-level OFI.","Alternate venues may lack complete historical derivatives; do not score them with another venue.","No calibrated probability or executable trade levels.","Shadow warnings not sent to production notification channels."]}
 def encode(state):
     payload=json.dumps(state,sort_keys=True,separators=(",",":"),allow_nan=False)

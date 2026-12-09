@@ -65,3 +65,15 @@ def test_fast_candidate_requires_flow_and_depth():
     assert candidate(b,{},m)["status"]=="INSUFFICIENT_EVIDENCE"
     x={"book":{"status":"OK","imbalance":.3},"trade_flow":{"status":"OK","delta_fraction":.4}}
     assert candidate(b,x,m)["status"]=="SHADOW_FAST_CANDIDATE"
+
+def test_gate_trade_optional_contract_and_aggregate_cvd():
+    from atlas.research.market_shadow_ext import gate_trade_rows,gate_aggregate_cvd
+    x={"id":1,"create_time":100,"create_time_ms":100100,"price":"100","size":"-3"}
+    assert gate_trade_rows([x],"BTC_USDT",.1)[0][3]==pytest.approx(-.3)
+    with pytest.raises(ValueError):gate_trade_rows([dict(x,contract="ETH_USDT")],"BTC_USDT",.1)
+    with pytest.raises(ValueError):gate_trade_rows([dict(x,create_time_ms=1)],"BTC_USDT",.1)
+    end=int(NOW.timestamp()*1000);step=3600000
+    data=[{"time":(end-i*step)//1000,"long_taker_size":"5","short_taker_size":"2"} for i in range(1,25)]
+    r=gate_aggregate_cvd("BTCUSDT",{"name":"BTC_USDT","quanto_multiplier":"0.1"},"1h",end,lambda *a,**k:data)
+    assert r["signed_volume_base"]==pytest.approx(7.2)
+    with pytest.raises(ValueError):gate_aggregate_cvd("BTCUSDT",{"name":"BTC_USDT","quanto_multiplier":"0.1"},"1h",end,lambda *a,**k:data[:-1])
