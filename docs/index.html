@@ -243,7 +243,6 @@ async function localDownload(raw,name){if(window.Capacitor?.isNativePlatform?.()
 async function exportLocalJournal(){try{await localDownload(window.AtlasJournal.exportJSON(),'atlas-journal-'+new Date().toISOString().slice(0,10)+'.json');localMessage('Backup exported / فایل پشتیبان صادر شد')}catch(e){localMessage(e.message)}}
 function renderLocalJournal(){try{
  const J=window.AtlasJournal,rows=J.load(),stats=J.stats(),positions=new Map();
- window.dispatchEvent(new Event('atlas-journal-rendered'));
  for(const x of rows.filter(r=>r.type==='spot')){const old=positions.get(x.symbol)||0;positions.set(x.symbol,old+(x.side==='BUY'?x.qty:-x.qty))}
  renderRows('holdings',[...positions.entries()],x=>[x[0],num(x[1])+' units · local ledger only']);
  renderRows('trades',rows.filter(r=>r.type==='spot'||r.type==='basis').slice().reverse(),x=>[x.symbol+' · '+(x.side||'BASIS'),(x.qty?num(x.qty)+' @ ':'')+num(x.price)+' USD · '+fmt(x.ts)]);
@@ -260,6 +259,7 @@ function renderLocalJournal(){try{
   host.append(card)
  }
  if(!host.children.length)host.append(node('p','No local paper records / معامله محلی ثبت نشده','muted'));
+ window.dispatchEvent(new Event('atlas-journal-rendered'));
  }catch(e){window.dispatchEvent(new Event('atlas-journal-rendered'));localMessage('Local journal unavailable — '+e.message);$('paperOrders').replaceChildren(node('p','Local journal unavailable — '+e.message,'warn'))}}
 function localAdd(x){try{window.AtlasJournal.add(x);renderLocalJournal();localMessage('Saved locally / ذخیره محلی شد');return true}catch(e){localMessage('Not saved — '+e.message);return false}}
 $('journalExport').onclick=$('paperBackup').onclick=exportLocalJournal;
@@ -682,4 +682,4 @@ $('labLoad').onclick=labLoad;$('labPaper').disabled=true;$('labPaper').onclick=(
 // The static catalog is available immediately. External chart/catalog calls wait for opening the lab.
 const unifiedPreviousSwitchTab=switchTab;switchTab=function(id){const lab=id==='laboratory';unifiedPreviousSwitchTab(lab?'futures':id);if(id==='operations')loadOperations();if(id==='futures'||lab)loadFutures();if(lab){$('atlas-spot-lab').open=true;$('atlas-spot-lab').scrollIntoView({block:'start'})}};
 $('atlas-spot-lab').addEventListener('toggle',()=>{if(!$('atlas-spot-lab').open)return;if(!labCoinCatalogLoaded)labLoadCoinCatalog();if(!labCandles.length&&navigator.onLine!==false)labLoad()});
-</script><script src="./atlas-upgrade.js?v=3ad2ca02" defer></script><script src="./atlas-coinglass-widget.js?v=lab-mirror-v1" defer></script><script src="./atlas-quant.js?v=cdeaaa8" defer></script><script src="./atlas-setups.js?v=jev38" defer></script><script defer src="../assets/atlas-liquidity.js"></script><script defer src="./atlas-app.js?v=1"></script><script defer src="./atlas-app-enhancements.js"></script><script defer src="./atlas-web-push.js?v=2"></script><script defer src="./atlas-market-shadow.js?v=3"></script><script defer src="./atlas-auto-lab.js?v=cloudflare-mirror-2" onerror="document.getElementById('auto-lab-status').textContent='Laboratory script unavailable — reload the page'"></script><script defer src="./atlas-professional.js?v=4"></script><script defer src="./atlas-copilot.js?v=1"></script><script defer src="./atlas-news-intelligence.js?v=1"></script><script defer src="./atlas-paper-portfolio.js?v=1"></script></body></html>
+</script><script src="./atlas-upgrade.js?v=3ad2ca02" defer></script><script src="./atlas-coinglass-widget.js?v=lab-mirror-v1" defer></script><script src="./atlas-quant.js?v=cdeaaa8" defer></script><script src="./atlas-setups.js?v=jev38" defer></script><script defer src="../assets/atlas-liquidity.js"></script><script defer src="./atlas-app.js?v=1"></script><script defer src="./atlas-app-enhancements.js"></script><script defer src="./atlas-web-push.js?v=2"></script><script defer src="./atlas-market-shadow.js?v=3"></script><script defer src="./atlas-auto-lab.js?v=cloudflare-mirror-2" onerror="document.getElementById('auto-lab-status').textContent='Laboratory script unavailable — reload the page'"></script><script defer src="./atlas-professional.js?v=4"></script><script defer src="./atlas-copilot.js?v=1"></script><script defer src="./atlas-news-intelligence.js?v=1"></script><script defer src="./atlas-paper-portfolio.js?v=2"></script></body></html>

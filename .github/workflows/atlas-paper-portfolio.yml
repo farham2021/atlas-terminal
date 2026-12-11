@@ -1,7 +1,7 @@
 name: ATLAS Local Paper PNL Acceptance
 on:
   push:
-    branches: [release/paper-pnl-multisymbol, atlas-professional-preview]
+    branches: [release/paper-pnl-multisymbol, release/paper-pnl-final-validation, atlas-professional-preview]
     paths: ['docs/index.html','docs/atlas-paper-portfolio.js','docs/atlas-paper-portfolio.css','tests/atlas-paper-portfolio.test.cjs','tests/atlas-paper-portfolio-browser.cjs','.github/workflows/atlas-paper-portfolio.yml']
 permissions:
   contents: read
@@ -19,7 +19,10 @@ jobs:
       - run: node --test tests/atlas-local-journal.test.cjs tests/atlas-paper-portfolio.test.cjs
       - run: python scripts/build_professional_preview.py
       - run: npm install --no-save playwright@1.58.2
-      - run: npx playwright install --with-deps chromium
+      - name: Install Chromium without unrelated Microsoft package feed
+        run: |
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f \( -name 'microsoft-prod.list' -o -name 'microsoft-prod.sources' \) -print -exec mv {} /tmp/ \;
+          npx playwright install --with-deps chromium
       - name: Browser acceptance with isolated fixture journal
         env:
           PAPER_BASE: ${{ github.ref_name == 'atlas-professional-preview' && 'https://atlas-quant-terminal.pages.dev' || 'http://127.0.0.1:8765' }}

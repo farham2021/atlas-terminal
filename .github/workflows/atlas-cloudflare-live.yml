@@ -18,7 +18,10 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save playwright@1.58.2
-      - run: npx playwright install --with-deps chromium
+      - name: Install Chromium without unrelated Microsoft package feed
+        run: |
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f \( -name 'microsoft-prod.list' -o -name 'microsoft-prod.sources' \) -print -exec mv {} /tmp/ \;
+          npx playwright install --with-deps chromium
       - name: Exact-release live acceptance
         env:
           EXPECTED_COMMIT: ${{ github.sha }}

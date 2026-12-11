@@ -76,7 +76,7 @@ function controls(){const b=$("atlas-paper-auto");b.setAttribute("aria-pressed",
 function render(){
  controls();const now=Date.now(),s=snap&&verified(snap.data,snap.transport,now)?snap.data:null;
  let rows;try{rows=root.AtlasJournal.load()}catch{$("atlas-paper-summary").textContent=t("ژورنال قابل خواندن نیست","Journal unreadable");return}
- const m=portfolio(rows,s,now),summary=$("atlas-paper-summary");summary.replaceChildren();
+ const m=portfolio(rows,s,now),summary=$("atlas-paper-summary");summary.replaceChildren();summary.dataset.realized=String(m.realized);summary.dataset.open=String(m.open);summary.dataset.closed=String(m.closed);summary.dataset.priced=String(m.priced);summary.dataset.total=m.total===null?"unknown":String(m.total);
  const items=[[t("PNL تحقق‌یافته خالص","Net realized PNL"),money(m.realized),m.realized],[t("PNL باز تخمینی","Estimated open PNL"),money(m.unrealized),m.unrealized],[t("PNL کل تخمینی","Estimated total PNL"),money(m.total),m.total],[t("هزینه ثبت‌شده معاملات بسته","Recorded closed costs"),money(m.cost),null],[t("باز / بسته","Open / closed"),m.open+" / "+m.closed,null],[t("برد / باخت / سر‌به‌سر","Win / loss / flat"),m.wins+" / "+m.losses+" / "+m.flat,null],[t("نرخ برد","Win rate"),m.winRate===null?"—":m.winRate.toFixed(1)+"%",null]];
  for(const [label,value,n] of items){const d=el("div",undefined,"paper-metric"),v=el("strong",value);v.dir="ltr";if(finite(n))v.dataset.sign=n>0?"positive":n<0?"negative":"flat";d.append(el("small",label),v);summary.append(d)}
  $("atlas-paper-prices").textContent=t("پوشش قیمت باز: ","Open mark coverage: ")+m.priced+"/"+m.open+(m.priced<m.open?t("؛ مجموع کامل نامشخص است. PNL باز بر اساس قیمت مرجع و هزینه فرضی، بدون Funding/لغزش.","; full total unknown. Open PNL uses reference and estimated fees, excludes funding/slippage."):t("؛ قیمت مرجع بسته‌شده 1H، نه قیمت لحظه‌ای. هزینه باز تخمینی است.","; closed 1H reference, not live mark. Open costs estimated."));
@@ -109,9 +109,10 @@ async function refresh(scan=false){
 }
 $("atlas-paper-refresh").onclick=()=>refresh(false);$("atlas-paper-scan").onclick=()=>refresh(true);
 $("atlas-paper-auto").onclick=()=>{try{const next=!auto;root.localStorage.setItem(KEY,next?"yes":"no");auto=next;controls();if(auto)refresh(true)}catch{$("atlas-paper-scan-status").textContent="Local storage unavailable"}};
-root.addEventListener("atlas-journal-rendered",()=>queueMicrotask(render));root.addEventListener("storage",e=>{if(e.key===KEY){auto=e.newValue==="yes";controls()}render()});new MutationObserver(render).observe(doc.documentElement,{attributes:true,attributeFilter:["lang"]});
+let scheduled=false;function scheduleRender(){if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;render()})}
+root.addEventListener("atlas-journal-rendered",scheduleRender);new MutationObserver(scheduleRender).observe($("paperOrders"),{childList:true});root.addEventListener("storage",e=>{if(e.key===KEY){auto=e.newValue==="yes";controls()}render()});new MutationObserver(render).observe(doc.documentElement,{attributes:true,attributeFilter:["lang"]});
 const visible=()=>!doc.hidden&&!host.closest("section").hidden;
 new MutationObserver(()=>{if(visible())refresh(auto)}).observe(host.closest("section"),{attributes:true,attributeFilter:["hidden"]});
 doc.addEventListener("visibilitychange",()=>{if(visible())refresh(auto)});
-root.setInterval(()=>{if(visible())refresh(auto);else render()},60000);render();if(visible())refresh(auto);
+root.setInterval(()=>{if(visible())refresh(auto);else render()},60000);render();host.dataset.ready="true";if(visible())refresh(auto);
 })(typeof window==="object"?window:globalThis);
