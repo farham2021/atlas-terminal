@@ -27,7 +27,8 @@ async function main(){
  const browser=await chromium.launch({headless:true});
  try{
   for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
-   const page=await browser.newPage({viewport});
+   const context=await browser.newContext({viewport});
+   const page=await context.newPage();
    // Avoid opening third-party chart/news widgets during acceptance; leave actual JEV, lab and push endpoints enabled.
    await page.route('**/*',route=>{const host=new URL(route.request().url()).hostname;return /tradingview|telegram\.org|unpkg|jsdelivr/.test(host)?route.abort():route.continue()});
    const begun=Date.now();await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:45000});
@@ -85,7 +86,7 @@ async function main(){
    assert(await page.evaluate(()=>Promise.race([navigator.serviceWorker.ready.then(r=>Boolean(r.active)),new Promise((_,rej)=>setTimeout(()=>rej(Error('PWA registration timeout')),20000))])),'PWA active');
    await page.screenshot({path:'atlas-cloudflare-'+viewport.width+'.png',fullPage:false});
    console.log('LIVE_BROWSER_PASS',viewport.width);
-   await page.close();
+   await context.close();
   }
  }finally{await browser.close()}
  console.log('CLOUDFLARE_LIVE_ACCEPTANCE_PASS',base,expected);
