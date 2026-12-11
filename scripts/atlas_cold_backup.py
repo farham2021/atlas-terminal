@@ -30,7 +30,26 @@ def stage(c,folder):
         if n!=inv["count"] or last!=inv["max_id"] or h.hexdigest()!=inv["digest"]:raise ValueError("independent source digest")
         save(path,raw);summary.append({"table":table,"rows":n,"digest":h.hexdigest()})
     return files,total,summary
+def private_destination(api):
+    who=api.whoami()
+    if who.get("name","").casefold()!="alijafarital" or who.get("isPro") is not False or who.get("type")!="user":raise ValueError("free personal HF account not confirmed; no upload")
+    api.create_repo(DATASET,repo_type="dataset",private=True,exist_ok=True)
+    info=api.repo_info(DATASET,repo_type="dataset")
+    if info.private is not True or info.id.casefold()!=DATASET.casefold():raise ValueError("private destination not confirmed")
+def preflight():
+    from huggingface_hub import HfApi,hf_hub_download
+    import io
+    token=os.environ["HF_TOKEN"];api=HfApi(token=token)
+    private_destination(api)
+    raw=canonical({"schema":"ATLAS_PRIVATE_ARCHIVE_PREFLIGHT_V1","contains_historical_data":False})
+    result=api.upload_file(path_or_fileobj=io.BytesIO(raw),path_in_repo="ops-preflight.json",repo_id=DATASET,repo_type="dataset",commit_message="Verify private archive write permission")
+    with tempfile.TemporaryDirectory() as root:
+        file=hf_hub_download(repo_id=DATASET,repo_type="dataset",filename="ops-preflight.json",revision=result.oid,token=token,force_download=True,cache_dir=root)
+        if Path(file).read_bytes()!=raw:raise ValueError("preflight readback mismatch")
+    if api.repo_info(DATASET,repo_type="dataset",revision=result.oid).private is not True:raise ValueError("preflight privacy")
+    print("PRIVATE_HF_DESTINATION_PREFLIGHT_PASS",result.oid,flush=True)
 def main():
+    if sys.argv[1:]==["--preflight"]:preflight();return
     from huggingface_hub import HfApi,hf_hub_download
     token=os.environ["HF_TOKEN"];api=HfApi(token=token)
     who=api.whoami()
@@ -40,9 +59,7 @@ def main():
         folder=Path(root)/"stage";folder.mkdir()
         files,total,summary=stage(c,folder)
         # Create only this dedicated repository, with private visibility. Never change existing repo visibility.
-        api.create_repo(DATASET,repo_type="dataset",private=True,exist_ok=True)
-        info=api.repo_info(DATASET,repo_type="dataset")
-        if info.private is not True or info.id.casefold()!=DATASET.casefold():raise ValueError("private destination not confirmed")
+        private_destination(api)
         evidence={"schema":"ATLAS_INDEPENDENT_BACKUP_V1","tables":summary,"files":files,"bytes":total}
         raw=canonical(evidence);(folder/"backup-manifest.json").write_bytes(raw)
         files["backup-manifest.json"]=sha(raw)
@@ -73,4 +90,5 @@ def main():
 if __name__=="__main__":
     try:main()
     except Exception as e:
-        print("INDEPENDENT_BACKUP_FAILED",type(e).__name__,str(e)[:120] if isinstance(e,ValueError) else "check private repository permission or storage quota",file=sys.stderr);sys.exit(1)
+        status=getattr(getattr(e,"response",None),"status_code",None) or getattr(e,"code",None)
+        print("INDEPENDENT_BACKUP_FAILED",type(e).__name__,"HTTP_STATUS",status,str(e)[:120] if isinstance(e,ValueError) else "check archive availability, destination permissions or storage quota",file=sys.stderr);sys.exit(1)

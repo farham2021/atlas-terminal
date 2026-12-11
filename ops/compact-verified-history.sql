@@ -7,7 +7,7 @@ alter table public.atlas_history_compaction_receipt enable row level security;
 revoke all on public.atlas_history_compaction_receipt from public,anon,authenticated;
 grant select,insert on public.atlas_history_compaction_receipt to service_role;
 create or replace function public.atlas_compact_history_v1(p_revision text,p_run_id text,p_restore_rows integer)
-returns jsonb language plpgsql security invoker set search_path=pg_catalog,public set timezone='UTC' set extra_float_digits=3 set lock_timeout='2s' as $$
+returns jsonb language plpgsql security invoker set search_path=pg_catalog,public set timezone='UTC' set extra_float_digits=3 set lock_timeout='2s' set statement_timeout='75s' as $
 declare
  d constant text := '79e4c44182dde06abdcc94705bc22d6119722897ac6109f4e30e5fc0f9f091e6';
  t constant text := '3e0b417a94b98a2a749ce38cea65a59070ea24dc7c28d1de44ab0fed22d1c20a';
