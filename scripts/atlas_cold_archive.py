@@ -16,9 +16,9 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError
 
 TABLES={"atlas_deep_4h_snapshots":48,"atlas_tse_snapshots":500}
-# Independently computed by PostgreSQL management SQL on 2026-12-11.
+# Independently computed by PostgreSQL management SQL on 2026-12-11 with extra_float_digits=3; 0 float8 bit roundtrip mismatches.
 # Do not refresh these digests from a partially archived source.
-BASELINE={"atlas_deep_4h_snapshots":{"count":6503,"digest":"f6a79b0e2e56d01801b059430079f85a5d2ffc1249613804398fdfe51d7c1ff4","max_id":6509,"min_id":1,"last_at":"2026-11-30T10:40:29.251632+00:00","first_at":"2026-09-06T19:34:20.629824+00:00"},"atlas_tse_snapshots":{"count":83332,"digest":"3e0b417a94b98a2a749ce38cea65a59070ea24dc7c28d1de44ab0fed22d1c20a","max_id":83332,"min_id":1,"last_at":"2026-11-30T09:53:08.986515+00:00","first_at":"2026-09-17T18:16:44.306718+00:00"}}
+BASELINE={"atlas_deep_4h_snapshots":{"count":6503,"digest":"79e4c44182dde06abdcc94705bc22d6119722897ac6109f4e30e5fc0f9f091e6","max_id":6509,"min_id":1,"last_at":"2026-11-30T10:40:29.251632+00:00","first_at":"2026-09-06T19:34:20.629824+00:00"},"atlas_tse_snapshots":{"count":83332,"digest":"3e0b417a94b98a2a749ce38cea65a59070ea24dc7c28d1de44ab0fed22d1c20a","max_id":83332,"min_id":1,"last_at":"2026-11-30T09:53:08.986515+00:00","first_at":"2026-09-17T18:16:44.306718+00:00"}}
 BUCKET="atlas-cold-history-v1"
 MAX_OBJECT=5_000_000
 MAX_TOTAL=350_000_000

@@ -49,11 +49,17 @@ def main():
         commit=api.upload_folder(repo_id=DATASET,repo_type="dataset",folder_path=folder,commit_message="Verified private ATLAS historical backup")
         rev=commit.oid
         if not re.fullmatch(r"[a-f0-9]{40}",rev):raise ValueError("backup revision")
+        readback=Path(root)/"independent-readback";readback.mkdir()
         for name,digest in files.items():
             p=hf_hub_download(repo_id=DATASET,repo_type="dataset",filename=name,revision=rev,token=token,force_download=True,cache_dir=str(Path(root)/"readback"))
-            if sha(Path(p).read_bytes())!=digest:raise ValueError("independent backup readback")
+            blob=Path(p).read_bytes()
+            if sha(blob)!=digest:raise ValueError("independent backup readback")
+            dest=readback/name;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(blob)
         if api.repo_info(DATASET,repo_type="dataset",revision=rev).private is not True:raise ValueError("private destination changed")
         print("INDEPENDENT_PRIVATE_BACKUP_VERIFIED",rev,"rows",sum(x["rows"] for x in summary),"bytes",total,flush=True)
+        from atlas_cold_restore import restore
+        proof=restore(readback)
+        print("ATLAS_RESTORE_ACCEPTANCE",json.dumps({"revision":rev,"backup":DATASET,**proof}),flush=True)
 if __name__=="__main__":
     try:main()
     except Exception as e:

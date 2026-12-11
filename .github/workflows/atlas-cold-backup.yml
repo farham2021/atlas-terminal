@@ -14,7 +14,7 @@ jobs:
   backup:
     if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,6 +23,14 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install 'huggingface_hub==1.20.1'
+      - name: Create disposable PostgreSQL 17.6 restoration environment
+        run: |
+          docker run -d --name atlas-restore-pg -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=atlas_restore postgres:17.6
+          for i in $(seq 1 30); do
+            if docker exec atlas-restore-pg pg_isready -U postgres -d atlas_restore; then exit 0; fi
+            sleep 2
+          done
+          exit 1
       - name: Copy only fully reconciled archive to dedicated private HF dataset and verify each downloaded file
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
