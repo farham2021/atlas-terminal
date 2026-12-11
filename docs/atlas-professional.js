@@ -59,7 +59,7 @@ function render(){
  const deriv=p?.derivatives?.status;
  stat("derivatives",t("مشتقات","Derivatives"),deriv||"—",deriv==="OK"?"ok":p?"warning":"");
  const gram=p?.assets?.find(a=>a.symbol==="GRAM")?.timeframes?.["1d"];
- stat("gram","GRAM · 1D",gram?.status==="OK"?"OK":gram?.status==="SHORT_HISTORY"?String(gram.bars)+" / 220":gram?.status||"—",gram?.status==="OK"?"ok":p?"warning":"",gram?.status==="SHORT_HISTORY"?t("تاریخچه ناکافی برای معیار EMA200؛ بدون تأیید روند","Insufficient EMA200 warm-up; no trend confirmation"):"");
+ stat("gram","GRAM · 1D",gram?.status==="OK"?"OK":gram?.status==="SHORT_HISTORY"?String(gram.bars)+" / 220":gram?.status||"—",gram?.status==="OK"?"ok":p?"warning":"",gram?.status==="SHORT_HISTORY"?t("قرارداد OKX از 17 June 2026؛ "+Math.max(0,220-gram.bars)+" کندل معتبر دیگر لازم است؛ معیار EMA200 ثابت","OKX contract since 17 June 2026; "+Math.max(0,220-gram.bars)+" more valid bars needed; EMA200 gate unchanged"):"");
  stat("age",t("سن داده","Snapshot age"),age!==null?age+" min":"—",valid?(ms>7200000?"warning":"ok"):"bad",valid?(observation.source||"JEV"):"");
  const left=14400000-Date.now()%14400000;stat("clock",t("تا بسته‌شدن 4H","Next 4H close"),Math.floor(left/3600000)+"h "+String(Math.floor(left/60000)%60).padStart(2,"0")+"m","");
  if(lastError)root.title=lastError;else root.removeAttribute("title");
