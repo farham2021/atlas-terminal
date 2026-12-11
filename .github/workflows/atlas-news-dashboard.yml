@@ -1,0 +1,30 @@
+name: ATLAS News Dashboard Acceptance
+on:
+  push:
+    branches: [release/v6-news-intelligence-dashboard, atlas-professional-preview]
+    paths: ['docs/atlas-news-intelligence.js','docs/atlas-news-intelligence.css','docs/index.html','tests/atlas-news-dashboard.test.cjs','tests/atlas-news-dashboard-browser.cjs','.github/workflows/atlas-news-dashboard.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/atlas-news-dashboard.test.cjs
+      - run: python scripts/build_professional_preview.py
+      - run: npm install --no-save playwright@1.58.2
+      - run: npx playwright install --with-deps chromium
+      - name: Test actual news feed on desktop/mobile
+        env:
+          NEWS_TEST_BASE: ${{ github.ref_name == 'atlas-professional-preview' && 'https://atlas-quant-terminal.pages.dev' || 'http://127.0.0.1:8765' }}
+          EXPECTED_COMMIT: ${{ github.ref_name == 'atlas-professional-preview' && github.sha || '' }}
+        run: |
+          python -m http.server 8765 --directory _professional >/tmp/atlas-news-http.log 2>&1 &
+          for i in $(seq 1 10); do curl -fsS http://127.0.0.1:8765/desk/ >/dev/null && break; sleep 1; done
+          node tests/atlas-news-dashboard-browser.cjs

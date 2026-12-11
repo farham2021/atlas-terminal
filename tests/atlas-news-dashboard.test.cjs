@@ -1,0 +1,9 @@
+const {test}=require("node:test"),assert=require("node:assert/strict"),crypto=require("node:crypto"),{validate,NAMES,STATES}=require("../docs/atlas-news-intelligence.js");
+const now=Date.parse("2026-12-11T20:00:00Z"),ts=new Date(now).toISOString(),schema="ATLAS_NEWS_INTELLIGENCE_V1";
+const health=Object.fromEntries(NAMES.map(n=>[n,{status:"BLOCKED",items:0,fresh_items:0}]));health.fed={status:"NEWS_OK",items:1,fresh_items:1,last_success:ts};
+const p={schema,x:"DEFERRED",mode:"RESEARCH_ONLY",execution_authorized:false,source_count:25,status:"PARTIAL",generated_at:ts,health,counts:Object.fromEntries(STATES.map(s=>[s,NAMES.filter(n=>health[n].status===s).length])),events:[{source:"fed",url:"https://www.federalreserve.gov/news",published_at:ts,clock:"PUBLISHED",direction:"NEUTRAL",event:"MONETARY_POLICY"}],warnings:[],learning:{weights_changed:false}};
+const wrap=x=>{const payload=JSON.stringify(x);return {schema,payload,sha256:crypto.createHash("sha256").update(payload).digest("hex")}};
+test("verified exact 25 source inventory",async()=>assert.equal((await validate(wrap(p),now,crypto.webcrypto)).counts.NEWS_OK,1));
+test("stale and changed hash rejected",async()=>{await assert.rejects(validate(wrap(p),now+7200001,crypto.webcrypto));await assert.rejects(validate({...wrap(p),sha256:"0".repeat(64)},now,crypto.webcrypto))});
+test("fabricated health counts and unsafe URL rejected",async()=>{await assert.rejects(validate(wrap({...p,counts:{...p.counts,NEWS_OK:25}}),now,crypto.webcrypto));await assert.rejects(validate(wrap({...p,events:[{...p.events[0],url:"javascript:alert(1)"}]}),now,crypto.webcrypto))});
+test("never authorize execution or auto-learning",async()=>{await assert.rejects(validate(wrap({...p,execution_authorized:true}),now,crypto.webcrypto));await assert.rejects(validate(wrap({...p,learning:{weights_changed:true}}),now,crypto.webcrypto))});
