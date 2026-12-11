@@ -1,8 +1,8 @@
 const {chromium}=require("playwright"),assert=require("node:assert/strict"),{validate}=require("../docs/atlas-news-intelligence.js"),crypto=require("node:crypto");
-const BASE=process.env.NEWS_TEST_BASE||"http://127.0.0.1:8765",URL="https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-news-feed/latest.json",EXPECTED=process.env.EXPECTED_COMMIT;
+const BASE=process.env.NEWS_TEST_BASE||"http://127.0.0.1:8765",FEED_URL="https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-news-feed/latest.json",EXPECTED=process.env.EXPECTED_COMMIT;
 (async()=>{
  if(EXPECTED){let ok=false;for(let i=0;i<40;i++){try{const r=await fetch(BASE+"/release.txt?check="+Date.now());if(r.ok&&(await r.text()).trim()===EXPECTED){ok=true;break}}catch{}await new Promise(r=>setTimeout(r,5000))}assert(ok,"exact deployment absent")}
- const r=await fetch(URL,{signal:AbortSignal.timeout(15000)});assert(r.ok);const p=await validate(await r.json(),Date.now(),crypto.webcrypto);assert(p.counts.NEWS_OK>0);
+ const r=await fetch(FEED_URL,{signal:AbortSignal.timeout(15000)});assert(r.ok);const p=await validate(await r.json(),Date.now(),crypto.webcrypto);assert(p.counts.NEWS_OK>0);
  const browser=await chromium.launch({headless:true});try{for(const width of [1440,390]){
  const ctx=await browser.newContext({viewport:{width,height:900}}),page=await ctx.newPage();
  await page.route("**/*",route=>{const u=new URL(route.request().url());return u.origin===new URL(BASE).origin||u.origin==="https://raw.githubusercontent.com"||u.origin==="https://huggingface.co"?route.continue():route.abort()});
