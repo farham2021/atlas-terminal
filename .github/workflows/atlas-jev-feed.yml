@@ -14,6 +14,7 @@ on:
       - 'atlas_core.py'
       - 'iran_data_collector_v2.py'
       - 'atlas_coinglass_snapshot.py'
+      - 'atlas_derivatives_fallback.py'
       - '.github/workflows/atlas-jev-feed.yml'
       - 'ops/recovery-request.json'
 permissions:
@@ -48,13 +49,16 @@ jobs:
           age=(now-dt.datetime.fromisoformat(s['ts_utc'].replace('Z','+00:00'))).total_seconds()
           assert age<=4500, "independent feed needs refresh"
           end=int(now.timestamp())//14400*14400
-          assert any(dt.datetime.fromisoformat(a['candle_closed_at'].replace('Z','+00:00')).timestamp()==end for a in s['assets'] if a.get('candle_closed_at')), "current 4H absent"
+          from atlas_derivatives_fallback import needs_refresh
+          assert not needs_refresh(Path("/tmp/atlas-current.json").read_bytes(),now), "core closed 1H/4H references not current"
           print("INDEPENDENT_FEED_HEALTHY",age)
           PY
           then echo "refresh=false" >> "$GITHUB_OUTPUT"; else echo "refresh=true" >> "$GITHUB_OUTPUT"; fi
       - name: Verify engine regression before publishing
         if: steps.gate.outputs.refresh == 'true'
-        run: python atlas_core.py --self-test
+        run: |
+          python atlas_core.py --self-test
+          python -m unittest discover -s tests -p test_derivatives_fallback.py -v
       - name: Retrieve latest compatible historical research artifact
         if: steps.gate.outputs.refresh == 'true'
         env:
@@ -122,11 +126,11 @@ jobs:
           python atlas_core.py --output _site/atlas_state.jev.json --oos-dir /tmp/atlas-oos --report-receipt /tmp/atlas-paper-receipt/telegram_report_status.json --previous-state /tmp/atlas-previous-jev.json
           python -c 'from atlas_core import load_previous_track; t=load_previous_track("_site/atlas_state.jev.json"); assert t is not None and "total_closed" in t and "entries" in t, "Missing track record"; print("TRACK_RECORD_VALID: closed",t["total_closed"],"entries",len(t["entries"]))'
           python -c 'from pathlib import Path; from atlas_core import validate_snapshot; s=validate_snapshot(Path("_site/atlas_state.jev.json").read_bytes()); assert s["assets"], "no perpetual observations"; print("INDEPENDENT_JEV_VERIFIED",s["ts_utc"])'
-      - name: Generate fail-closed CoinGlass derivatives snapshot
+      - name: Generate fail-closed aggregate status and verified venue alternative
         if: steps.gate.outputs.refresh == 'true'
         env:
           COINGLASS_API_KEY: ${{ secrets.COINGLASS_API_KEY }}
-        run: python atlas_coinglass_snapshot.py _site/coinglass_snapshot.json
+        run: python atlas_coinglass_snapshot.py _site/coinglass_snapshot.json _site/atlas_state.jev.json
 
       - name: Persist independently verified feed (single writer)
         if: steps.gate.outputs.refresh == 'true'

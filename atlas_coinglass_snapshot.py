@@ -87,7 +87,13 @@ def collect() -> dict[str, Any]:
 
 def main() -> int:
     path=Path(sys.argv[1] if len(sys.argv)>1 else "coinglass_snapshot.json")
-    payload=collect()
+    # Paid aggregate is explicitly opt-in; do not retry invalid credentials by default.
+    payload=collect() if os.environ.get("ATLAS_COINGLASS_PAID_AUTHORIZED")=="YES" else {"schema_version":"atlas_coinglass_derivatives_v1","source":"CoinGlass","scope":"MARKET_CONTEXT_ONLY","fetched_at_utc":datetime.now(timezone.utc).isoformat(),"status":"UNAVAILABLE","symbols":{},"error":"PAID_AGGREGATE_NOT_AUTHORIZED"}
+    if len(sys.argv)>2:
+        from atlas_derivatives_fallback import derive
+        try:payload["venue_fallback"]=derive(Path(sys.argv[2]).read_bytes(),datetime.now(timezone.utc))
+        except Exception:payload["venue_fallback"]={"scope":"EXCHANGE_ONLY","status":"UNAVAILABLE","symbols":{}}
+    print("VENUE_FALLBACK",payload.get("venue_fallback",{}).get("status"),len(payload.get("venue_fallback",{}).get("symbols",{})))
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_text(json.dumps(payload,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(json.dumps({"status":payload["status"],"symbols":len(payload["symbols"]),"error":payload["error"]}))
