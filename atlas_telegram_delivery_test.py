@@ -5,6 +5,7 @@ import sys
 import urllib.parse
 import urllib.request
 
+from atlas_reliability_policy import desk_url
 from atlas_telegram_receipts import build_telegram_receipt, fetch_telegram_receipt, persist_telegram_receipt
 
 
@@ -29,7 +30,7 @@ def main():
         raise SystemExit("Telegram bot authentication failed")
 
     for destination, chat_id in (("private", private_chat), ("group", group_chat)):
-        message = f"ATLAS delivery diagnostic ({destination}) — no market signal or trade instruction. Run {run_id}."
+        message = f"ATLAS delivery diagnostic ({destination}) — no market signal or trade instruction. Run {run_id}. {desk_url()}"
         sent = telegram_call(token, "sendMessage", {"chat_id": chat_id, "text": message})
         if sent.get("ok") is not True:
             raise SystemExit(f"Telegram send failed for {destination}")

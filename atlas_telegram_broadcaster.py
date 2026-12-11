@@ -7,6 +7,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from atlas_core import validate_snapshot, utc_now
+from atlas_reliability_policy import desk_url
 
 def git(root,*args):
     return subprocess.run(["git","-C",str(root),*args],check=True,capture_output=True,text=True).stdout.strip()
@@ -108,7 +109,7 @@ def main():
         print("SKIPPED: unchanged content already claimed");return
     receipt={"status":"PENDING","cycle":cycle,"snapshot_at":state["ts_utc"],"content_hash":content_hash,"destination_hash":dest}
     record(root,key,receipt)
-    msg="گزارش پژوهشی ATLAS AI\n"+state["ts_utc"]+"\n\n"+body+"\n\nhttps://farham2021.github.io/atlas-terminal/desk/\nمعاملات آزمایشی؛ نه توصیه سرمایه‌گذاری."
+    msg="گزارش پژوهشی ATLAS AI\n"+state["ts_utc"]+"\n\n"+body+"\n\n"+desk_url()+"\nمعاملات آزمایشی؛ نه توصیه سرمایه‌گذاری."
     try:
         req=urllib.request.Request("https://api.telegram.org/bot"+token+"/sendMessage",data=urllib.parse.urlencode({"chat_id":channel,"text":msg[:3900],"disable_web_page_preview":"true"}).encode())
         with urllib.request.urlopen(req,timeout=20) as res:result=json.loads(res.read(100000))

@@ -1,17 +1,17 @@
 name: ATLAS Cloudflare Live Acceptance
 on:
   push:
-    branches: [atlas-professional-preview]
+    branches: [atlas-professional-preview, upgrade/v6-production-base]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: atlas-cloudflare-live-acceptance
+  group: atlas-cloudflare-live-acceptance-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   live:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,6 +22,7 @@ jobs:
       - name: Exact-release live acceptance
         env:
           EXPECTED_COMMIT: ${{ github.sha }}
+          ATLAS_ACCEPTANCE_ORIGIN: ${{ github.ref_name == 'upgrade/v6-production-base' && 'https://upgrade-v6-production-base.atlas-quant-terminal.pages.dev' || 'https://atlas-quant-terminal.pages.dev' }}
         run: node tests/atlas-cloudflare-live.cjs
       - if: always()
         uses: actions/upload-artifact@v4

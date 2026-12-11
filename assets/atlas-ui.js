@@ -14,8 +14,36 @@ window.atlasCurrentClosed4h=currentClosed4h;
 // Explicit allowlist. Alternate hosts are independently verified before use.
 // Local test sites remain offline; a corrupt same-origin response never becomes trusted.
 const LIVE_HOSTS=new Set(["farham2021.github.io","alijafarital-atlas-terminal.static.hf.space","atlas-quant-terminal.pages.dev","atlas-terminal-2m7.pages.dev"]);
+let configuredPublicHost=null;
+try{const u=new URL(document.querySelector?.('meta[name="atlas-public-url"]')?.content||"https://atlas-quant-terminal.pages.dev/desk/");if(u.protocol==="https:"&&!u.username&&!u.password&&!u.search&&!u.hash&&u.pathname==="/desk/"){configuredPublicHost=u.hostname;LIVE_HOSTS.add(u.hostname)}}catch{}
+// Only this Pages project and the exact V6 branch alias may use preview fallback.
+const isProjectPreview=/^(?:[a-f0-9]{8}|upgrade-v6-production-base)\.atlas-quant-terminal\.pages\.dev$/.test(location.hostname);
+if(isProjectPreview)LIVE_HOSTS.add(location.hostname);
 const INDEPENDENT_URLS=["https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-jev-feed/atlas_state.jev.json","https://huggingface.co/spaces/Alijafarital/atlas-terminal/resolve/atlas-data/atlas_state.jev.json"];
 let lastVerified=null;
+const transportCircuits=new Map();
+function transportHealth(){
+ return [...transportCircuits].map(([url,v])=>({source:new URL(url).hostname,failures:v.failures,state:v.openUntil>Date.now()?"OPEN":v.failures>=3?"HALF_OPEN":"CLOSED",retry_at:v.openUntil>Date.now()?new Date(v.openUntil).toISOString():null}));
+}
+async function readWithRecovery(url,native,enabled){
+ if(!enabled)return readEnvelope(url,native);
+ const old=transportCircuits.get(url)||{failures:0,openUntil:0};
+ if(old.openUntil>Date.now())throw Error("JEV circuit open");
+ for(let attempt=0;attempt<2;attempt++){
+  try{const v=await readEnvelope(url,native);transportCircuits.set(url,{failures:0,openUntil:0});return v}
+  catch(e){
+   const failures=old.failures+1;
+   transportCircuits.set(url,{failures,openUntil:failures>=3?Date.now()+120000:0});
+   const retryable=e?.name==="TypeError"||e?.name==="TimeoutError"||e?.name==="AbortError"||/JEV HTTP (429|5\d\d)/.test(String(e.message));
+   if(!retryable||attempt===1||failures>=3)throw e;
+   await new Promise(resolve=>setTimeout(resolve,250*2**attempt));
+  }
+ }
+}
+function transportStatus(status,reason){
+ if(lastVerified)window.atlasJevTransport={source:new URL(lastVerified.url).hostname,ts_utc:lastVerified.data.ts_utc,sha256:lastVerified.hash,status,reason:reason||null,circuits:transportHealth()};
+ else window.atlasJevTransport={source:null,ts_utc:null,sha256:null,status:"UNAVAILABLE",reason:reason||null,circuits:transportHealth()};
+}
 async function readEnvelope(url,native){
  let env;
  if(native){
@@ -38,21 +66,39 @@ async function readEnvelope(url,native){
  if(!fresh(data.ts_utc,5*3600000))throw Error("JEV stale — snapshot UTC: "+String(data.ts_utc||"unknown"));
  return {data,hash,url};
 }
+function v6Policy(data, stale=false){
+ const out=JSON.parse(JSON.stringify(data));
+ const blocked=new Set();
+ for(const a of out.assets||[]){
+  const d=a.timeframes?.["1d"];
+  const levels=[a.price,a.entry,a.sl,a.tp1,a.tp2,a.rr];
+  const validLevels=levels.every(v=>Number.isFinite(v)&&v>0)&&(a.side==="LONG"?a.sl<a.entry&&a.entry<a.tp1&&a.tp1<a.tp2:a.side==="SHORT"?a.tp2<a.tp1&&a.tp1<a.entry&&a.entry<a.sl:false)&&a.rr>=2&&Math.abs(a.tp2-a.entry)/Math.abs(a.entry-a.sl)>=2;
+  const dailyCurrent=Date.parse(d?.closed_at)===Math.floor(Date.now()/86400000)*86400000;
+  if(stale||!Number.isInteger(d?.bars)||d.bars<220||d.status!=="OK"||!dailyCurrent||!currentClosed4h(a.candle_closed_at)||!validLevels||a.paper_only!==true){
+   blocked.add(a.symbol);a.side="WAIT";a.mtf_aligned=null;for(const k of ["entry","sl","tp1","tp2","rr"])a[k]=null;
+  }
+ }
+ if(out.observations?.candidates)out.observations.candidates=out.observations.candidates.filter(a=>!blocked.has(a.symbol));
+ if(stale){out.status="STALE";out.observations={status:"STALE",alerts:[],candidates:[],watch:[]};}
+ out.v6_governance={...(out.v6_governance||{}),policy_applied:true,stale,blocked_symbols:[...blocked]};
+ if(stale&&out.v6_early_warning){out.v6_early_warning={...out.v6_early_warning,status:"STALE",active:[],new_events:[]};}
+ return out;
+}
 async function state(){
- if(navigator.onLine===false){pending=null;throw Error("Offline — market snapshot not refreshed");}
+ if(navigator.onLine===false){pending=null;transportStatus("STALE","OFFLINE");throw Error("Offline — market snapshot not refreshed");}
  if(pending&&Date.now()-checked<60000)return pending;
  checked=Date.now();
  pending=(async()=>{
   const native=!!(NATIVE_STATE_URL&&window.Capacitor?.isNativePlatform?.());
-  const staticCloudflare=["atlas-quant-terminal.pages.dev","atlas-terminal-2m7.pages.dev"].includes(location.hostname);
+  const staticCloudflare=isProjectPreview||[configuredPublicHost,"atlas-quant-terminal.pages.dev","atlas-terminal-2m7.pages.dev"].includes(location.hostname);
   const primary=native?[NATIVE_STATE_URL]:staticCloudflare?[]:candidates;
   const live=native||LIVE_HOSTS.has(location.hostname);
   let good=null,error;
-  for(const url of primary){try{good=await readEnvelope(url,native);break}catch(e){error=e;if(!String(e.message).includes("HTTP 404"))break}}
+  for(const url of primary){try{good=await readWithRecovery(url,native,live);break}catch(e){error=e;if(!String(e.message).includes("HTTP 404"))break}}
   // Keep existing strict same-origin behavior in fixtures; public deployments
   // may use a separately checked source after an outage or early-age warning.
   if(live&&(!good||!fresh(good.data.ts_utc,4500000))){
-   const results=await Promise.allSettled(INDEPENDENT_URLS.map(url=>readEnvelope(url,native)));
+   const results=await Promise.allSettled(INDEPENDENT_URLS.map(url=>readWithRecovery(url,native,live)));
    const verified=results.filter(r=>r.status==="fulfilled").map(r=>r.value);
    if(good)verified.push(good);
    verified.sort((a,b)=>Date.parse(b.data.ts_utc)-Date.parse(a.data.ts_utc));
@@ -63,17 +109,18 @@ async function state(){
   }
   if(!good)throw error||Error("JEV verified sources unavailable");
   if(lastVerified&&(Date.parse(good.data.ts_utc)<Date.parse(lastVerified.data.ts_utc)||good.data.ts_utc===lastVerified.data.ts_utc&&good.hash!==lastVerified.hash)){
-   if(fresh(lastVerified.data.ts_utc,5*3600000))good=lastVerified;
-   else throw Error("JEV rollback");
+   throw Error("JEV rollback");
   }
   lastVerified=good;
-  window.atlasJevTransport={source:new URL(good.url).hostname,ts_utc:good.data.ts_utc,sha256:good.hash};
-  return good.data;
+  transportStatus("VERIFIED");
+  return v6Policy(good.data);
  })();
  const request=pending;
- try{return await request}catch(e){if(pending===request)pending=null;throw e}
+ try{return await request}catch(e){if(pending===request)pending=null;transportStatus("STALE",String(e.message||e));throw e}
 }
 window.atlasJevState=state;
+// Retained observations are a separate read-only view; never returned by the live API.
+window.atlasJevLastVerified=()=>lastVerified?v6Policy(lastVerified.data,true):null;
 window.atlasResetJev=()=>{pending=null;checked=0;};
 // Explicit same-origin public-data adapter for Market Desk; never forwards an unknown path.
 window.atlasDeskPublic=async(path)=>{
@@ -161,7 +208,7 @@ function render(data){
  table.append(body);const wrap=document.createElement("div");wrap.style.overflowX="auto";wrap.append(table);
  panel.replaceChildren(title,note,wrap);
 }
-document.addEventListener("DOMContentLoaded",()=>{const p=document.getElementById("atlas-jev-perp");if(p)state().then(render).catch(()=>{p.textContent="JEV: verified snapshot unavailable / داده معتبر در دسترس نیست";})});
+document.addEventListener("DOMContentLoaded",()=>{const p=document.getElementById("atlas-jev-perp");if(p)state().then(render).catch(()=>{const last=window.atlasJevLastVerified();if(last)render(last);else p.textContent="JEV: verified snapshot unavailable / داده معتبر در دسترس نیست";})});
 })();
 
 ;
@@ -379,7 +426,7 @@ async function load(){
    const td=cell(tr,"");const btn=document.createElement("button");btn.type="button";btn.textContent="Chart";btn.onclick=()=>select("BINANCE:"+a.symbol+"USDT","WAIT");td.append(btn);body.append(tr)
   }
   document.getElementById("jev-oos").textContent=s.oos_baseline.status+": "+s.oos_baseline.reason+(s.oos_baseline.trades!=null?" | trades "+s.oos_baseline.trades+" | net R "+(s.oos_baseline.net_r??"—"):"");
- }catch(e){status.textContent="JEV unavailable / خروجی معتبر در دسترس نیست";document.getElementById("jev-spot-status").textContent="—"}
+ }catch(e){const last=window.atlasJevLastVerified?.();status.textContent=last?"STALE | "+last.ts_utc+" | WAIT — live data unavailable":"JEV unavailable / خروجی معتبر در دسترس نیست";document.getElementById("jev-spot-status").textContent="—"}
 }
 document.addEventListener("DOMContentLoaded",()=>{
  if(!document.getElementById("jev-status"))return;

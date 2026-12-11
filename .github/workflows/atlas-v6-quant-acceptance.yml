@@ -1,0 +1,27 @@
+name: ATLAS V6 Quant Acceptance
+on:
+  push:
+    branches: [upgrade/v6-production-base]
+    paths:
+      - 'scripts/v6_oos_audit.py'
+      - 'research/liquidity-oos-2026-10.json'
+      - '.github/workflows/atlas-v6-quant-acceptance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  locked-holdout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Quantitative gate from existing locked evidence (not a fresh replay)
+        run: python scripts/v6_oos_audit.py --output v6-oos-evidence.json --require-pass
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-v6-oos-evidence
+          path: v6-oos-evidence.json
+          retention-days: 7

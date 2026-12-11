@@ -23,6 +23,7 @@ jobs:
         run: curl --fail --silent --show-error --retry 2 --max-time 25 https://farham2021.github.io/atlas-terminal/atlas_state.jev.json -o atlas_state.jev.json
       - name: Prepare persistent channel ledger and send
         env:
+          ATLAS_PUBLIC_URL: ${{ vars.ATLAS_PUBLIC_URL }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID || vars.TELEGRAM_CHANNEL_ID }}
           TELEGRAM_GROUP_CHAT_ID: ${{ secrets.TELEGRAM_GROUP_CHAT_ID || vars.TELEGRAM_GROUP_CHAT_ID }}

@@ -2,6 +2,8 @@ name: ATLAS Professional Preview
 on:
   push:
     branches: [atlas-professional-preview]
+  pull_request:
+    branches: [atlas-professional-preview]
   workflow_dispatch:
 permissions:
   contents: read

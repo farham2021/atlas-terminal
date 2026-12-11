@@ -151,7 +151,7 @@ jobs:
             const now=new Date().toISOString(),closed4h=new Date(Math.floor(Date.now()/14400000)*14400000).toISOString();
             const state={schema:'ATLAS_JEV_V3',ts_utc:now,status:'OK',tokens_used:0,supabase_reads:0,errors:{},
               top50:{checked_at:now,items:Array.from({length:50},(_,i)=>({rank:i+1,symbol:'T'+i,name:'Fixture '+i,price_usd:i+1,price_change_24h:0}))},
-              assets:[{symbol:'BTC',price:100,side:'LONG',entry:100,sl:90,tp1:115,tp2:125,rr:2.5,candle_closed_at:closed4h}],
+              assets:[{symbol:'BTC',price:100,paper_only:true,side:'LONG',entry:100,sl:90,tp1:115,tp2:125,rr:2.5,candle_closed_at:closed4h,timeframes:{'1d':{bars:220,status:'OK',closed_at:new Date(Math.floor(Date.now()/86400000)*86400000).toISOString()}}}],
               macro:{status:'EMPTY',fetched_at_utc:now,events:[]},oos_baseline:{status:'NOT_INCLUDED',reason:'fixture only'}};
             let payload=JSON.stringify(state);
             let digest=createHash('sha256').update(payload).digest('hex');
@@ -160,7 +160,7 @@ jobs:
               const url=new URL(r.request().url());
               if(url.origin!==base){outside.push(url.hostname);return r.abort();}
               if(url.pathname==='/atlas_state.jev.json'){
-                const p=mode==='stale'?JSON.stringify({...state,ts_utc:'2020-01-01T00:00:00Z'}):mode==='expired-candle'?JSON.stringify({...state,assets:state.assets.map(a=>({...a,candle_closed_at:new Date(Date.parse(closed4h)-14400000).toISOString()}))}):payload;
+                const p=mode==='stale'?JSON.stringify({...state,ts_utc:'2020-01-01T00:00:00Z'}):mode==='short-history'?JSON.stringify({...state,assets:state.assets.map(a=>({...a,timeframes:{'1d':{bars:219,status:'OK'}}}))}):mode==='expired-candle'?JSON.stringify({...state,assets:state.assets.map(a=>({...a,candle_closed_at:new Date(Date.parse(closed4h)-14400000).toISOString()}))}):payload;
                 const sha=mode==='tampered'?'0'.repeat(64):createHash('sha256').update(p).digest('hex');
                 return r.fulfill({contentType:'application/json',body:JSON.stringify({schema:'ATLAS_JEV_V3',payload:p,sha256:sha})});
               }
@@ -173,6 +173,10 @@ jobs:
             await page.locator('#jev-calc button').click();
             await page.waitForFunction(()=>document.querySelector('#jev-size').textContent.includes('Paper quantity:'));
             if(!(await page.locator('#jev-size').textContent()).includes('3'))throw Error('risk sizing failed');
+            mode='short-history';await page.reload();
+            await page.waitForFunction(()=>document.querySelector('#atlas-jev-perp').textContent.includes('WAIT'));
+            await page.locator('#atlas-jev-perp button').first().click();
+            if(await page.locator('#jev-entry').inputValue()||await page.locator('#jev-sl').inputValue())throw Error('short-history levels leaked into calculator');
             mode='expired-candle';await page.reload();
             await page.waitForFunction(()=>document.querySelector('#atlas-jev-perp').textContent.includes('EXPIRED'));
             await page.locator('#atlas-jev-perp button').first().click();

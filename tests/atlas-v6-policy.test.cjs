@@ -1,0 +1,33 @@
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const vm=require("node:vm");
+const source=fs.readFileSync("assets/atlas-ui.js","utf8");
+const start=source.indexOf("function v6Policy(data, stale=false){");
+const end=source.indexOf("async function state(){",start);
+assert(start>=0&&end>start);
+const context={currentClosed4h:t=>t==="current",Date};
+vm.createContext(context);
+vm.runInContext(source.slice(start,end),context);
+const row=(symbol,bars,side="LONG",candle_closed_at="current")=>({symbol,side,candle_closed_at,price:10,paper_only:true,timeframes:{"1d":{bars,status:"OK",closed_at:new Date(Math.floor(Date.now()/86400000)*86400000).toISOString()}},entry:10,sl:side==="SHORT"?11:9,tp1:side==="SHORT"?8:12,tp2:side==="SHORT"?7:13,rr:3});
+const input={assets:[row("BTC",220),row("GRAM",177),row("ETH",300,"WAIT"),row("SOL",300,"LONG","old")],observations:{candidates:[{symbol:"BTC"},{symbol:"GRAM"}]}};
+const out=context.v6Policy(input);
+assert.equal(out.assets[0].side,"LONG");
+for(const a of out.assets.slice(1)){assert.equal(a.side,"WAIT");assert.equal(a.entry,null)}
+assert.equal(out.observations.candidates.length,1);
+assert.equal(input.assets[1].side,"LONG");
+assert(source.includes("return v6Policy(good.data);"));
+const stale=context.v6Policy(input,true);
+assert.equal(stale.status,"STALE");
+assert.equal(stale.v6_governance.stale,true);
+assert.equal(stale.observations.candidates.length,0);
+assert.equal(stale.observations.alerts.length,0);
+assert.equal(stale.observations.watch.length,0);
+for(const a of stale.assets){assert.equal(a.side,"WAIT");for(const k of ["entry","sl","tp1","tp2","rr"])assert.equal(a[k],null)}
+assert.equal(context.v6Policy({assets:[row("X",219)]}).assets[0].side,"WAIT");
+assert.equal(context.v6Policy({assets:[row("X","220")]}).assets[0].side,"WAIT");
+assert.equal(context.v6Policy({assets:[row("X",220,"SHORT")]}).assets[0].side,"SHORT");
+assert.equal(context.v6Policy({assets:[row("X",220,"INVALID")]}).assets[0].side,"WAIT");
+const bad=row("X",250);bad.timeframes["1d"].status="UNAVAILABLE";
+assert.equal(context.v6Policy({assets:[bad]}).assets[0].side,"WAIT");
+for(const changes of [{paper_only:false},{price:0},{rr:1.9},{sl:11},{timeframes:{"1d":{bars:220,status:"OK",closed_at:"2020-01-01"}}}])assert.equal(context.v6Policy({assets:[{...row("X",220),...changes}]}).assets[0].side,"WAIT");
+console.log("V6_POLICY_HOOK_PASS");
