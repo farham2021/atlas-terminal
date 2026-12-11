@@ -1,0 +1,31 @@
+import unittest,datetime as d,json
+from atlas_news_sources import SOURCES
+from atlas_news_agent import *
+NOW=d.datetime(2026,12,11,20,tzinfo=d.timezone.utc)
+class NewsAgentTests(unittest.TestCase):
+    def test_inventory(self):
+        self.assertEqual(len(SOURCES),25);self.assertNotIn("x",SOURCES)
+    def test_block_no_network(self):
+        def no(url):self.fail("blocked source invoked network")
+        self.assertEqual(source_agent("newsapi",NOW,no)[1]["status"],"BLOCKED")
+    def test_rss_actual_publication(self):
+        body=b'<rss><channel><item><title>Release</title><link>https://www.federalreserve.gov/release</link><pubDate>Fri, 11 Dec 2026 19:00:00 GMT</pubDate></item></channel></rss>'
+        _,h,ev=source_agent("fed",NOW,lambda u:body)
+        self.assertEqual(h["status"],"NEWS_OK");self.assertEqual(len(ev),1)
+        self.assertEqual(source_agent("fed",NOW+d.timedelta(days=8),lambda u:body)[1]["status"],"STALE")
+    def test_invalid_and_unsafe(self):
+        for b in [b"<html>blocked</html>",b'<!DOCTYPE rss [<!ENTITY a "test">]><rss/>',b'<rss><channel><item><title>Fake</title><link>https://fake.example/x</link><pubDate>Fri, 11 Dec 2026 19:00:00 GMT</pubDate></item></channel></rss>']:
+            self.assertEqual(source_agent("fed",NOW,lambda u:b)[1]["status"],"UNAVAILABLE")
+    def test_data_not_news(self):
+        _,h,e=source_agent("dexscreener",NOW,lambda u:b'[{"chainId":"solana","tokenAddress":"abc","url":"https://dexscreener.com/solana/abc"}]')
+        self.assertEqual(h["status"],"DATA_ONLY");self.assertEqual(e,[])
+    def test_no_independence_invention(self):
+        e={"source":"okx","origin_group":"okx.com","_title":"OKX to list Token (BTC) for spot trading","symbols":[],"direction":"NEUTRAL","url":"https://www.okx.com/help/a","published_at":NOW.isoformat(),"verified":True}
+        classify(e,{"BTC"});self.assertEqual(e["direction"],"BULLISH")
+        c=consensus([e,e],"BTC",{"verified":True,"fresh":True,"direction":"BULLISH"},now=NOW)
+        self.assertEqual(c["status"],"WATCH");self.assertFalse(c["execution_authorized"])
+    def test_hash_tamper(self):
+        e=envelope({"schema":SCHEMA});self.assertEqual(unpack(json.dumps(e),SCHEMA)["schema"],SCHEMA)
+        e["payload"]+=" ";self.assertRaises(ValueError,unpack,json.dumps(e),SCHEMA)
+    def test_learning_no_fake_samples(self):
+        q=learning({},[],{},NOW);self.assertEqual(q["evaluated"],0);self.assertFalse(q["weights_changed"])
