@@ -39,7 +39,7 @@ async function readEnvelope(url,native){
  return {data,hash,url};
 }
 async function state(){
- if(navigator.onLine===false){pending=null;throw Error("Offline — market snapshot not refreshed");}
+ if(navigator.onLine===false){pending=null;window.atlasJevTransport={...window.atlasJevTransport,status:"STALE"};throw Error("Offline — market snapshot not refreshed");}
  if(pending&&Date.now()-checked<60000)return pending;
  checked=Date.now();
  pending=(async()=>{
@@ -62,16 +62,18 @@ async function state(){
    }
   }
   if(!good)throw error||Error("JEV verified sources unavailable");
+  let rejectedRollback=false;
   if(lastVerified&&(Date.parse(good.data.ts_utc)<Date.parse(lastVerified.data.ts_utc)||good.data.ts_utc===lastVerified.data.ts_utc&&good.hash!==lastVerified.hash)){
+   rejectedRollback=true;
    if(fresh(lastVerified.data.ts_utc,5*3600000))good=lastVerified;
    else throw Error("JEV rollback");
   }
   lastVerified=good;
-  window.atlasJevTransport={source:new URL(good.url).hostname,ts_utc:good.data.ts_utc,sha256:good.hash};
+  window.atlasJevTransport={source:new URL(good.url).hostname,ts_utc:good.data.ts_utc,sha256:good.hash,status:rejectedRollback?"STALE":"VERIFIED"};
   return good.data;
  })();
  const request=pending;
- try{return await request}catch(e){if(pending===request)pending=null;throw e}
+ try{return await request}catch(e){if(pending===request){pending=null;window.atlasJevTransport={...window.atlasJevTransport,status:"STALE"};}throw e}
 }
 window.atlasJevState=state;
 window.atlasResetJev=()=>{pending=null;checked=0;};

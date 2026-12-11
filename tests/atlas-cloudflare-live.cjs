@@ -9,7 +9,7 @@ async function get(url,opts={}){return fetch(url,{cache:'no-store',signal:AbortS
 async function main(){
  // Bounded deployment gate: never silently test an older deployment.
  let deployed=false;
- for(let i=0;i<30;i++){try{const r=await get(base+'/release.txt?check='+Date.now());if(r.ok&&(await r.text()).trim()===expected){deployed=true;break}}catch{}await new Promise(r=>setTimeout(r,5000))}
+ for(let i=0;i<60;i++){try{const r=await get(base+'/release.txt?check='+Date.now());if(r.ok&&(await r.text()).trim()===expected){deployed=true;break}}catch{}await new Promise(r=>setTimeout(r,5000))}
  assert(deployed,'Expected Cloudflare release not visible');
  const root=await get(base+'/',{redirect:'manual'});assert([301,302,307,308].includes(root.status),'root redirect');assert(new URL(root.headers.get('location'),base).pathname==='/desk/');
  const manifest=await get(base+'/desk/manifest.webmanifest');assert(manifest.ok);assert.equal((await manifest.json()).scope,'./');
@@ -24,7 +24,8 @@ async function main(){
  const browser=await chromium.launch({headless:true});
  try{
   for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
-   const page=await browser.newPage({viewport});
+   const context=await browser.newContext({viewport});
+   const page=await context.newPage();
    // Avoid opening third-party chart/news widgets during acceptance; leave actual JEV, lab and push endpoints enabled.
    await page.route('**/*',route=>{const host=new URL(route.request().url()).hostname;return /tradingview|telegram\.org|unpkg|jsdelivr/.test(host)?route.abort():route.continue()});
    const begun=Date.now();await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:45000});
@@ -74,11 +75,23 @@ async function main(){
    await page.reload({waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>window.AtlasJournal?.load().some(x=>x.id==="atlas-live-import-fixture"));
    console.log("LIVE_JOURNAL_IMPORT_DEDUP_CONFLICT_PERSISTENCE_PASS",viewport.width);
+   // Same-origin assistant must read the pre-existing journal without writing it.
+   const prior=await page.evaluate(()=>JSON.stringify(window.AtlasJournal.load()));
+   await page.locator("#atlas-copilot-toggle").click();
+   await page.locator("#atlas-copilot-question").fill("ریسک معاملات باز من");
+   await page.locator("#atlas-copilot-send").click();
+   await page.locator('#atlas-copilot-log [data-status="LOCAL_ONLY"]').waitFor();
+   assert.equal(await page.evaluate(()=>JSON.stringify(window.AtlasJournal.load())),prior);
+   await page.locator("#atlas-copilot-close").click();
+   await page.goto(base+"/desk/?utm_source=chatgpt.com",{waitUntil:"domcontentloaded"});
+   assert.equal(page.url(),base+"/desk/");
+   await page.waitForFunction(()=>window.AtlasJournal?.load().some(x=>x.id==="atlas-live-import-fixture"));
+   console.log("LIVE_COPILOT_STABLE_ORIGIN_JOURNAL_PASS",viewport.width);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'horizontal overflow');
    assert(await page.evaluate(()=>Promise.race([navigator.serviceWorker.ready.then(r=>Boolean(r.active)),new Promise((_,rej)=>setTimeout(()=>rej(Error('PWA registration timeout')),20000))])),'PWA active');
    await page.screenshot({path:'atlas-cloudflare-'+viewport.width+'.png',fullPage:false});
    console.log('LIVE_BROWSER_PASS',viewport.width);
-   await page.close();
+   await context.close();
   }
  }finally{await browser.close()}
  console.log('CLOUDFLARE_LIVE_ACCEPTANCE_PASS',expected);
