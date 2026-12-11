@@ -37,7 +37,7 @@ async function main(){
    const price=await page.evaluate(async()=>{const s=await window.atlasJevState(),a=s.assets.find(x=>x.symbol==="BTC"),cell=document.querySelector('#jev-mtf-matrix tbody tr[data-symbol="BTC"] td:nth-child(2)');return {rendered:cell.textContent.trim(),expected:window.num?window.num(a.price):a.price,source:a.source,price:a.price}});
    assert(Number.isFinite(price.price)&&price.price>0&&price.rendered!=="—");
    console.log('LIVE_SERVICE_AND_BTC_RENDER_MS',viewport.width,Date.now()-begun,JSON.stringify(price));
-   const keys=await page.locator('#atlas-professional-status .pro-stat').evaluateAll(nodes=>nodes.map(n=>n.dataset.key));assert.deepEqual(keys.sort(),['integrity','coverage','top50','iranfx','derivatives','gram','age','clock','sources','blocked'].sort());
+   const keys=await page.locator('#atlas-professional-status .pro-stat').evaluateAll(nodes=>nodes.map(n=>n.dataset.key));assert.deepEqual(keys.sort(),['integrity','coverage','top50','iranfx','derivatives','gram','age','clock','sources','blocked','warnings','budget'].sort());
    assert.equal(await page.locator('#atlas-primary-nav button').count(),4);
    const s=await page.evaluate(()=>window.atlasJevState());assert(valid.some(x=>x.time===s.ts_utc)||Date.now()-Date.parse(s.ts_utc)<=18000000);
    await page.locator('#atlas-professional-nav button[data-pro-tab="home"]').click();assert(await page.locator('#home').isVisible());

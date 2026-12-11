@@ -20,6 +20,7 @@ from pathlib import Path
 from atlas_futures_v2 import MS, candles, indicators, make_setup
 from atlas_macro_events import collect_macro_snapshot
 from scripts.v6_policy_adapter import apply_policy as apply_v6_policy
+from scripts.v6_shadow_registry import evaluate as v6_shadow_evaluate, read_previous_registry, resource_policy
 
 WATCHLIST = ("BTC","ETH","BNB","ADA","SUI","SOL","LINK","DOGE","CAKE","XRP","TRX","GRAM","HYPE","RENDER","DOT","HBAR","MON","ZEC","AAVE","LAB","POL")
 CG = "https://api.coingecko.com/api/v3/coins/markets"
@@ -1532,6 +1533,8 @@ def main():
         state=build(oos_path=args.oos_dir);state["telegram_report"]=read_report_receipt(args.report_receipt,utc_now())
         previous=load_previous_track(args.previous_state)
         state["track_record"]=evaluate_track_record(state["assets"],previous,utc_now())
+        state["v6_early_warning"]=v6_shadow_evaluate(state,read_previous_registry(args.previous_state),now=utc_now())
+        state["v6_budget"]=resource_policy()
         state["persian_brief"]=build_persian_brief(state["assets"],state["iran"],state["track_record"])
         emit(args.output,state)
         print("JEV 3.2 coverage:",json.dumps({"perpetual_venues":{v:sum(a["source"]==v for a in state["assets"]) for v in PERP_PROVIDERS},"spot_only":len(state.get("spot_fallback",[])),"fx_sources":{a["symbol"]:a.get("source") for a in state["iran"]["fx"]},"derivatives":state["derivatives"]["status"],"errors":state["errors"]},ensure_ascii=False))

@@ -6,7 +6,7 @@ const en=()=>document.documentElement.lang==="en",t=(fa,enText)=>en()?enText:fa;
 const make=(tag,text,cls)=>{const x=document.createElement(tag);if(text)x.textContent=text;if(cls)x.className=cls;return x};
 const links=[["home","home","نمای کلی","Overview"],["markets","crypto","رمزارز","Crypto"],["markets","iran","ایران","Iran"],["home","futures","فیوچرز","Futures"],["ai","market-shadow","رادار","Radar"],["home","auto-lab","آزمایشگاه","Lab"],["ai","operations","سلامت","Health"],["home","portfolio","دفتر محلی","Journal"]];
 let observation=null,lastError="",busy=false;
-function remember(s){return s?{ts_utc:s.ts_utc,status:s.status,source:window.atlasJevTransport?.source,errors:s.errors,top50:s.top50,iran:s.iran,derivatives:s.derivatives,assets:s.assets,v6_governance:s.v6_governance}:null}
+function remember(s){return s?{ts_utc:s.ts_utc,status:s.status,source:window.atlasJevTransport?.source,errors:s.errors,top50:s.top50,iran:s.iran,derivatives:s.derivatives,assets:s.assets,v6_governance:s.v6_governance,v6_early_warning:s.v6_early_warning,v6_budget:s.v6_budget}:null}
 function open(group,id){const g=document.querySelector('#atlas-primary-nav button[data-group="'+group+'"]');if(!g)return;g.click();const b=document.querySelector('#nav button[data-tab="'+id+'"]');if(b)b.click()}
 function theme(){return document.documentElement.dataset.proTheme==="light"?"light":"dark"}
 function renderNav(){
@@ -30,7 +30,7 @@ function render(){
  const required=["USD_IRR","EUR_IRR","AED_IRR","TRY_IRR","USDT_IRR","GOLD18","COIN_EMAMI","COIN_AZADI","COIN_HALF","COIN_QUARTER"];
  const quotes=p?.iran?.fx;
  const fxCount=Array.isArray(quotes)?new Set(quotes.filter(x=>required.includes(x.symbol)&&x.derived!==true&&typeof x.source==="string"&&x.source.trim()&&Number.isFinite(x.price_toman)&&x.price_toman>0&&Number.isFinite(Date.parse(x.captured_at))).map(x=>x.symbol)).size:null;
- stat("iranfx",t("نرخ مشاهده‌شده ایران","Iran market quotes"),fxCount!==null?fxCount+"/10":"—",p?.iran?.fx_status==="OK"?"ok":p?"warning":"",p&&p.iran?.fx_status!=="OK"?t("نرخ‌های مرجع و ذاتی، قیمت بازار نیستند","Reference/fair values are not market quotes"):"");
+ stat("iranfx",t("نرخ مشاهده‌شده ایران","Iran market quotes"),fxCount!==null?fxCount+"/10":"—",fxCount===10?"ok":p?"warning":"",p&&fxCount!==10?t("نرخ‌های مرجع و ذاتی، قیمت بازار نیستند","Reference/fair values are not market quotes"):"");
  const deriv=p?.derivatives?.status;
  stat("derivatives",t("مشتقات","Derivatives"),deriv||"—",deriv==="OK"?"ok":p?"warning":"");
  const gram=p?.assets?.find(a=>a.symbol==="GRAM")?.timeframes?.["1d"];
@@ -41,6 +41,10 @@ function render(){
  stat("sources",t("وضعیت منابع","Source recovery"),circuits.length?circuits.map(x=>x.source+" "+x.state).join(" / "):"—",circuits.some(x=>x.state==="OPEN")?"warning":"");
  const blocked=observation?.v6_governance?.blocked_symbols;
  stat("blocked",t("نمادهای مسدود","Blocked symbols"),Array.isArray(blocked)?String(blocked.length):"—",blocked?.length?"warning":"",blocked?.join(", "));
+ const warning=p?.v6_early_warning;
+ stat("warnings",t("هشدار پژوهشی V6","V6 shadow warnings"),warning?.status==="SHADOW_ONLY"?String(warning.active?.length||0):"—",warning?"warning":"",t("فاقد تأیید OOS؛ بدون ارسال جدید","No OOS approval; no new delivery"));
+ const budget=p?.v6_budget;
+ stat("budget",t("سهمیه منابع","Resource budget"),budget?.state||"UNKNOWN",budget?.state==="NORMAL"?"ok":"warning",t("در نبود داده مصرف، عملیات اختیاری مسدود است","Optional actions blocked without verified usage"));
  if(lastError)root.title=lastError;else root.removeAttribute("title");
 }
 async function refresh(){if(busy)return;busy=true;try{if(typeof window.atlasJevState!=="function")throw Error("JEV transport unavailable");const s=await window.atlasJevState();observation=remember(s);lastError=""}catch(e){observation=remember(window.atlasJevLastVerified?.());lastError=String(e.message||e)}finally{busy=false;render()}}

@@ -5,10 +5,10 @@ const source=fs.readFileSync("assets/atlas-ui.js","utf8");
 const start=source.indexOf("function v6Policy(data, stale=false){");
 const end=source.indexOf("async function state(){",start);
 assert(start>=0&&end>start);
-const context={currentClosed4h:t=>t==="current"};
+const context={currentClosed4h:t=>t==="current",Date};
 vm.createContext(context);
 vm.runInContext(source.slice(start,end),context);
-const row=(symbol,bars,side="LONG",candle_closed_at="current")=>({symbol,side,candle_closed_at,timeframes:{"1d":{bars,status:"OK"}},entry:10,sl:9,tp1:12,tp2:13,rr:3});
+const row=(symbol,bars,side="LONG",candle_closed_at="current")=>({symbol,side,candle_closed_at,price:10,paper_only:true,timeframes:{"1d":{bars,status:"OK",closed_at:new Date(Math.floor(Date.now()/86400000)*86400000).toISOString()}},entry:10,sl:side==="SHORT"?11:9,tp1:side==="SHORT"?8:12,tp2:side==="SHORT"?7:13,rr:3});
 const input={assets:[row("BTC",220),row("GRAM",177),row("ETH",300,"WAIT"),row("SOL",300,"LONG","old")],observations:{candidates:[{symbol:"BTC"},{symbol:"GRAM"}]}};
 const out=context.v6Policy(input);
 assert.equal(out.assets[0].side,"LONG");
@@ -29,4 +29,5 @@ assert.equal(context.v6Policy({assets:[row("X",220,"SHORT")]}).assets[0].side,"S
 assert.equal(context.v6Policy({assets:[row("X",220,"INVALID")]}).assets[0].side,"WAIT");
 const bad=row("X",250);bad.timeframes["1d"].status="UNAVAILABLE";
 assert.equal(context.v6Policy({assets:[bad]}).assets[0].side,"WAIT");
+for(const changes of [{paper_only:false},{price:0},{rr:1.9},{sl:11},{timeframes:{"1d":{bars:220,status:"OK",closed_at:"2020-01-01"}}}])assert.equal(context.v6Policy({assets:[{...row("X",220),...changes}]}).assets[0].side,"WAIT");
 console.log("V6_POLICY_HOOK_PASS");

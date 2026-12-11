@@ -1,0 +1,48 @@
+name: ATLAS V6 Read-only Shadow Evidence
+on:
+  push:
+    branches: [upgrade/v6-production-base]
+    paths:
+      - 'scripts/v6_shadow_registry.py'
+      - '.github/workflows/atlas-v6-shadow-evidence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: atlas-v6-shadow-evidence
+  cancel-in-progress: true
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify canonical regression and registry tests
+        run: |
+          python atlas_core.py --self-test
+          python -m unittest discover -s tests -p 'test_v6*.py'
+      - name: Produce isolated public-data snapshot, no paid keys or publication
+        run: |
+          mkdir -p /tmp/atlas-v6-shadow
+          curl -fsSL --max-time 20 https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-jev-feed/atlas_state.jev.json -o /tmp/atlas-v6-shadow/previous.json
+          python atlas_core.py --output /tmp/atlas-v6-shadow/atlas_state.jev.json --previous-state /tmp/atlas-v6-shadow/previous.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from atlas_core import validate_snapshot
+          p=validate_snapshot(Path('/tmp/atlas-v6-shadow/atlas_state.jev.json').read_bytes())
+          assert p['v6_governance']['policy_applied'] is True and p['v6_early_warning']['status']=='SHADOW_ONLY'
+          assert p['v6_budget']['optional_external_allowed'] is False
+          assert p['assets'] and all(x['side']=='WAIT' or x['timeframes']['1d']['bars']>=220 for x in p['assets'])
+          print('V6_LIVE_SHADOW_VERIFIED',json.dumps({'timestamp':p['ts_utc'],'assets':len(p['assets']),'blocked':len(p['v6_governance']['blocked_symbols']),'fx':p['v6_governance']['reported_fx_coverage'],'shadow_alerts':len(p['v6_early_warning']['active']),'budget':p['v6_budget']['state']}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atlas-v6-shadow-public-evidence
+          path: /tmp/atlas-v6-shadow/atlas_state.jev.json
+          retention-days: 1

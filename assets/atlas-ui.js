@@ -16,6 +16,9 @@ window.atlasCurrentClosed4h=currentClosed4h;
 const LIVE_HOSTS=new Set(["farham2021.github.io","alijafarital-atlas-terminal.static.hf.space","atlas-quant-terminal.pages.dev","atlas-terminal-2m7.pages.dev"]);
 let configuredPublicHost=null;
 try{const u=new URL(document.querySelector?.('meta[name="atlas-public-url"]')?.content||"https://atlas-quant-terminal.pages.dev/desk/");if(u.protocol==="https:"&&!u.username&&!u.password&&!u.search&&!u.hash&&u.pathname==="/desk/"){configuredPublicHost=u.hostname;LIVE_HOSTS.add(u.hostname)}}catch{}
+// Only this Pages project and the exact V6 branch alias may use preview fallback.
+const isProjectPreview=/^(?:[a-f0-9]{8}|upgrade-v6-production-base)\.atlas-quant-terminal\.pages\.dev$/.test(location.hostname);
+if(isProjectPreview)LIVE_HOSTS.add(location.hostname);
 const INDEPENDENT_URLS=["https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-jev-feed/atlas_state.jev.json","https://huggingface.co/spaces/Alijafarital/atlas-terminal/resolve/atlas-data/atlas_state.jev.json"];
 let lastVerified=null;
 const transportCircuits=new Map();
@@ -68,13 +71,17 @@ function v6Policy(data, stale=false){
  const blocked=new Set();
  for(const a of out.assets||[]){
   const d=a.timeframes?.["1d"];
-  if(stale||!Number.isInteger(d?.bars)||d.bars<220||d.status!=="OK"||!currentClosed4h(a.candle_closed_at)||!["LONG","SHORT"].includes(a.side)){
-   blocked.add(a.symbol);a.side="WAIT";for(const k of ["entry","sl","tp1","tp2","rr"])a[k]=null;
+  const levels=[a.price,a.entry,a.sl,a.tp1,a.tp2,a.rr];
+  const validLevels=levels.every(v=>Number.isFinite(v)&&v>0)&&(a.side==="LONG"?a.sl<a.entry&&a.entry<a.tp1&&a.tp1<a.tp2:a.side==="SHORT"?a.tp2<a.tp1&&a.tp1<a.entry&&a.entry<a.sl:false)&&a.rr>=2&&Math.abs(a.tp2-a.entry)/Math.abs(a.entry-a.sl)>=2;
+  const dailyCurrent=Date.parse(d?.closed_at)===Math.floor(Date.now()/86400000)*86400000;
+  if(stale||!Number.isInteger(d?.bars)||d.bars<220||d.status!=="OK"||!dailyCurrent||!currentClosed4h(a.candle_closed_at)||!validLevels||a.paper_only!==true){
+   blocked.add(a.symbol);a.side="WAIT";a.mtf_aligned=null;for(const k of ["entry","sl","tp1","tp2","rr"])a[k]=null;
   }
  }
  if(out.observations?.candidates)out.observations.candidates=out.observations.candidates.filter(a=>!blocked.has(a.symbol));
  if(stale){out.status="STALE";out.observations={status:"STALE",alerts:[],candidates:[],watch:[]};}
- out.v6_governance={policy_applied:true,stale,blocked_symbols:[...blocked]};
+ out.v6_governance={...(out.v6_governance||{}),policy_applied:true,stale,blocked_symbols:[...blocked]};
+ if(stale&&out.v6_early_warning){out.v6_early_warning={...out.v6_early_warning,status:"STALE",active:[],new_events:[]};}
  return out;
 }
 async function state(){
@@ -83,7 +90,7 @@ async function state(){
  checked=Date.now();
  pending=(async()=>{
   const native=!!(NATIVE_STATE_URL&&window.Capacitor?.isNativePlatform?.());
-  const staticCloudflare=[configuredPublicHost,"atlas-quant-terminal.pages.dev","atlas-terminal-2m7.pages.dev"].includes(location.hostname);
+  const staticCloudflare=isProjectPreview||[configuredPublicHost,"atlas-quant-terminal.pages.dev","atlas-terminal-2m7.pages.dev"].includes(location.hostname);
   const primary=native?[NATIVE_STATE_URL]:staticCloudflare?[]:candidates;
   const live=native||LIVE_HOSTS.has(location.hostname);
   let good=null,error;

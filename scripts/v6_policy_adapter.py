@@ -71,7 +71,7 @@ def apply_policy(payload, *, expired=False, now=None):
                 continue
             try:
                 stamp = datetime.fromisoformat(captured.replace("Z", "+00:00"))
-                if stamp.tzinfo is None:
+                if stamp.tzinfo is None or not -300 <= (now-stamp).total_seconds() <= 18000:
                     continue
             except ValueError:
                 continue

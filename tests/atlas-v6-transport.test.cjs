@@ -7,12 +7,12 @@ const src=fs.readFileSync("assets/atlas-ui.js","utf8");
 const end=src.indexOf("// Explicit same-origin public-data adapter");
 test("dual-source recovery, circuit break, rollback and stale view never become live",async()=>{
  let now=Date.parse("2026-12-11T12:30:00Z"),mode="valid",calls=0;
- const host="https://atlas-quant-terminal.pages.dev";
+ const host="https://upgrade-v6-production-base.atlas-quant-terminal.pages.dev";
  const loc=new URL(host+"/desk/");
  class Clock extends Date{static now(){return now}}
- const row={symbol:"BTC",side:"LONG",candle_closed_at:"2026-12-11T12:00:00Z",timeframes:{"1d":{bars:220,status:"OK"}},entry:10,sl:9,tp1:12,tp2:13,rr:3};
+ const row={symbol:"BTC",side:"LONG",candle_closed_at:"2026-12-11T12:00:00Z",price:10,paper_only:true,timeframes:{"1d":{bars:220,status:"OK",closed_at:"2026-12-11T00:00:00Z"}},entry:10,sl:9,tp1:12,tp2:13,rr:3};
  const ctx={URL,Date:Clock,TextEncoder,crypto:webcrypto,AbortSignal,navigator:{onLine:true},location:loc,document:{currentScript:{src:host+"/assets/atlas-ui.js"}},window:{},setTimeout:fn=>{fn()},fetch:async url=>{
-   calls++;
+   calls++; assert.match(url,/^(https:\/\/raw\.githubusercontent\.com\/|https:\/\/huggingface\.co\/)/);
    if(mode==="both-fail"||mode==="github-fail"&&url.includes("githubusercontent"))return {ok:false,status:503};
    const payload=JSON.stringify({schema:"ATLAS_JEV_V3",tokens_used:0,supabase_reads:0,status:"OK",ts_utc:new Date(now-(mode==="rollback"?600000:0)).toISOString(),assets:[row]});
    return {ok:true,json:async()=>({schema:"ATLAS_JEV_V3",payload,sha256:createHash("sha256").update(payload).digest("hex")})};
