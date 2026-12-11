@@ -11,36 +11,63 @@ function fresh(t,ms){const age=Date.now()-Date.parse(t);return Number.isFinite(a
 // Snapshot validity and closed-candle validity are different clocks.
 function currentClosed4h(t,now=Date.now()){const ms=Date.parse(t);return Number.isFinite(ms)&&ms===Math.floor(now/14400000)*14400000}
 window.atlasCurrentClosed4h=currentClosed4h;
+// Explicit allowlist. Alternate hosts are independently verified before use.
+// Local test sites remain offline; a corrupt same-origin response never becomes trusted.
+const LIVE_HOSTS=new Set(["farham2021.github.io","alijafarital-atlas-terminal.static.hf.space"]);
+const INDEPENDENT_URLS=["https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-jev-feed/atlas_state.jev.json","https://huggingface.co/spaces/Alijafarital/atlas-terminal/resolve/atlas-data/atlas_state.jev.json"];
+let lastVerified=null;
+async function readEnvelope(url,native){
+ let env;
+ if(native){
+  const http=window.Capacitor.Plugins?.CapacitorHttp;
+  if(!http)throw Error("Native public transport unavailable");
+  const res=await http.get({url,headers:{"Cache-Control":"no-cache","Accept":"application/json"},connectTimeout:10000,readTimeout:10000,responseType:"json"});
+  if(res.status!==200)throw Error("JEV HTTP "+res.status);
+  env=typeof res.data==="string"?JSON.parse(res.data):res.data;
+ }else{
+  const r=await fetch(url,{cache:"no-cache",credentials:"omit",signal:AbortSignal.timeout(10000)});
+  if(!r.ok)throw Error("JEV HTTP "+r.status);
+  env=await r.json();
+ }
+ if(!env||env.schema!=="ATLAS_JEV_V3"||typeof env.payload!=="string"||env.payload.length>1000000||!crypto.subtle)throw Error("JEV envelope");
+ const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.payload));
+ const hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");
+ if(hash!==env.sha256)throw Error("JEV hash");
+ const data=JSON.parse(env.payload);
+ if(data.schema!=="ATLAS_JEV_V3"||data.tokens_used!==0||data.supabase_reads!==0)throw Error("JEV schema");
+ if(!fresh(data.ts_utc,5*3600000))throw Error("JEV stale — snapshot UTC: "+String(data.ts_utc||"unknown"));
+ return {data,hash,url};
+}
 async function state(){
  if(navigator.onLine===false){pending=null;throw Error("Offline — market snapshot not refreshed");}
  if(pending&&Date.now()-checked<60000)return pending;
  checked=Date.now();
  pending=(async()=>{
-   let env,r;
-   if(NATIVE_STATE_URL&&window.Capacitor?.isNativePlatform?.()){
-     const http=window.Capacitor.Plugins?.CapacitorHttp;
-     if(!http)throw Error("Native public transport unavailable");
-     const res=await http.get({url:NATIVE_STATE_URL,headers:{"Cache-Control":"no-cache","Accept":"application/json"},connectTimeout:10000,readTimeout:10000,responseType:"json"});
-     if(res.status!==200)throw Error("JEV HTTP "+res.status);
-     env=typeof res.data==="string"?JSON.parse(res.data):res.data;
-   }else{
-   // Only a missing path permits fallback; corrupt or stale bytes must fail closed.
-   for(const url of candidates){
-     r=await fetch(url,{cache:"no-cache",signal:AbortSignal.timeout(10000)});
-     if(r.ok)break;
-     if(r.status!==404)throw Error("JEV HTTP "+r.status);
+  const native=!!(NATIVE_STATE_URL&&window.Capacitor?.isNativePlatform?.());
+  const primary=native?[NATIVE_STATE_URL]:candidates;
+  const live=native||LIVE_HOSTS.has(location.hostname);
+  let good=null,error;
+  for(const url of primary){try{good=await readEnvelope(url,native);break}catch(e){error=e;if(!String(e.message).includes("HTTP 404"))break}}
+  // Keep existing strict same-origin behavior in fixtures; public deployments
+  // may use a separately checked source after an outage or early-age warning.
+  if(live&&(!good||!fresh(good.data.ts_utc,4500000))){
+   const results=await Promise.allSettled(INDEPENDENT_URLS.map(url=>readEnvelope(url,native)));
+   const verified=results.filter(r=>r.status==="fulfilled").map(r=>r.value);
+   if(good)verified.push(good);
+   verified.sort((a,b)=>Date.parse(b.data.ts_utc)-Date.parse(a.data.ts_utc));
+   if(verified.length){
+    if(verified.some(v=>v.data.ts_utc===verified[0].data.ts_utc&&v.hash!==verified[0].hash))throw Error("JEV conflicting equal-time snapshots");
+    good=verified[0];
    }
-   if(!r?.ok)throw Error("JEV snapshot missing at all same-origin paths");
-   env=await r.json();
-   }
-   if(!env||env.schema!=="ATLAS_JEV_V3"||typeof env.payload!=="string"||env.payload.length>1000000||!crypto.subtle)throw Error("JEV envelope");
-   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.payload));
-   const hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");
-   if(hash!==env.sha256)throw Error("JEV hash");
-   const data=JSON.parse(env.payload);
-   if(data.schema!=="ATLAS_JEV_V3")throw Error("JEV schema");
-   if(!fresh(data.ts_utc,5*3600000))throw Error("JEV stale — snapshot UTC: "+String(data.ts_utc||"unknown"));
-   return data;
+  }
+  if(!good)throw error||Error("JEV verified sources unavailable");
+  if(lastVerified&&(Date.parse(good.data.ts_utc)<Date.parse(lastVerified.data.ts_utc)||good.data.ts_utc===lastVerified.data.ts_utc&&good.hash!==lastVerified.hash)){
+   if(fresh(lastVerified.data.ts_utc,5*3600000))good=lastVerified;
+   else throw Error("JEV rollback");
+  }
+  lastVerified=good;
+  window.atlasJevTransport={source:new URL(good.url).hostname,ts_utc:good.data.ts_utc,sha256:good.hash};
+  return good.data;
  })();
  const request=pending;
  try{return await request}catch(e){if(pending===request)pending=null;throw e}

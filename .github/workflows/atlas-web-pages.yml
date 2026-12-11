@@ -1,7 +1,7 @@
 name: ATLAS Web Pages
 on:
   workflow_run:
-    workflows: ['ATLAS Futures 18M Research Backtest', 'ATLAS Liquidity Research']
+    workflows: ['ATLAS Independent JEV Feed']
     types: [completed]
     branches: [main]
   schedule:
@@ -80,7 +80,10 @@ jobs:
           TRIGGER_SCHEDULE: ${{ github.event.schedule }}
         run: |
           set -euo pipefail
-          if [[ "$TRIGGER_WORKFLOW" != "ATLAS Liquidity Research" && "$TRIGGER_SCHEDULE" != "47 * * * *" ]]; then
+          if [[ "$TRIGGER_WORKFLOW" == "ATLAS Independent JEV Feed" && "$TRIGGER_CONCLUSION" != "success" ]]; then
+            echo "refresh=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [[ "$TRIGGER_WORKFLOW" != "ATLAS Independent JEV Feed" && "$TRIGGER_SCHEDULE" != "47 * * * *" ]]; then
             echo "refresh=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -97,6 +100,10 @@ jobs:
               state=validate_snapshot(response.read(2_000_001))
           age=(utc_now()-dt.datetime.fromisoformat(state["ts_utc"].replace("Z","+00:00"))).total_seconds()
           if age>4500:raise SystemExit("Snapshot older than 75-minute rescue threshold")
+          # Deploy when producer has newer bytes, even if existing Pages is still valid.
+          with urllib.request.urlopen(urllib.request.Request("https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-jev-feed/atlas_state.jev.json",headers={"Cache-Control":"no-cache"}),timeout=15) as response:
+              latest=validate_snapshot(response.read(2_000_001))
+          if latest["ts_utc"]!=state["ts_utc"]:raise SystemExit("Independent feed revision changed")
           now=utc_now(); expected=int(now.timestamp())//14400*14400
           def current(row):
               try:return dt.datetime.fromisoformat(row["candle_closed_at"].replace("Z","+00:00")).timestamp()==expected
@@ -136,74 +143,24 @@ jobs:
           python atlas_core.py --self-test
           node --check assets/atlas-ui.js
           node --check docs/atlas-app-enhancements.js
-      - name: Retrieve latest compatible historical research artifact
+      - name: Consume independently produced JEV and CoinGlass data (no market engine)
         if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p /tmp/atlas-oos
-          run_id="$(gh run list --workflow atlas-futures-18m-backtest.yml --branch main --status completed --limit 1 --json databaseId --jq '.[0].databaseId // empty' || true)"
-          if [[ "$run_id" =~ ^[0-9]+$ ]]; then
-            gh run download "$run_id" --name atlas-futures-18m-research --dir /tmp/atlas-oos || echo 'Historical research artifact unavailable'
-          fi
-      - name: Retrieve latest acknowledged paper report evidence
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p /tmp/atlas-paper-receipt
-          run_id="$(gh run list --workflow atlas-paper-trade-setups.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty' || true)"
-          if [[ "$run_id" =~ ^[0-9]+$ ]]; then
-            gh run download "$run_id" --name atlas-paper-jev-evidence --dir /tmp/atlas-paper-receipt || echo 'Paper report evidence unavailable'
-          fi
-      - name: Recover previous verified track record
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          previous=/tmp/atlas-previous-jev.json
-          verify_track() {
-            python -c 'import sys; from atlas_core import load_previous_track; t=load_previous_track(sys.argv[1]); assert t is not None, "Missing previous track record"' "$1"
-          }
-          if curl -fsSL --retry 1 --max-time 20 -H 'Cache-Control: no-cache' 'https://farham2021.github.io/atlas-terminal/atlas_state.jev.json' -o "$previous" && verify_track "$previous"; then
-            echo 'TRACK_RECOVERY: canonical published snapshot'
+          # One immutable feed revision, never combine data files from separate commits.
+          rev="$(git ls-remote origin refs/heads/atlas-jev-feed | cut -f1)"
+          if [[ "$rev" =~ ^[a-f0-9]{40}$ ]]; then
+            base="https://raw.githubusercontent.com/farham2021/atlas-terminal/$rev"
+            curl -fsSL --max-time 20 "$base/atlas_state.jev.json" -o _site/atlas_state.jev.json
+            curl -fsSL --max-time 20 "$base/coinglass_snapshot.json" -o _site/coinglass_snapshot.json
           else
-            rm -f "$previous"
-            # A checkpoint is saved only after successful public deployment.
-            # Recover newest available valid checkpoint, regardless of optional mirror status.
-            ids="$(gh api 'repos/${{ github.repository }}/actions/artifacts?name=atlas-jev-checkpoint&per_page=20' --jq '.artifacts | map(select(.expired == false)) | sort_by(.created_at) | reverse | .[].workflow_run.id')"
-            for id in $ids; do
-              dir="$(mktemp -d)"
-              if gh run download "$id" --name atlas-jev-checkpoint --dir "$dir" && verify_track "$dir/atlas_state.jev.json"; then
-                cp "$dir/atlas_state.jev.json" "$previous"
-                echo "TRACK_RECOVERY: verified published checkpoint run $id"
-                rm -rf "$dir"
-                break
-              fi
-              rm -rf "$dir"
-            done
-            test -s "$previous" || { echo '::error::No verified previous track ledger; refusing to silently reset history'; exit 1; }
+            # Bootstrap only: current published bytes, never timestamp refresh or reset.
+            base=https://farham2021.github.io/atlas-terminal
+            curl -fsSL --max-time 20 -H 'Cache-Control: no-cache' "$base/atlas_state.jev.json" -o _site/atlas_state.jev.json
+            curl -fsSL --max-time 20 -H 'Cache-Control: no-cache' "$base/coinglass_snapshot.json" -o _site/coinglass_snapshot.json
           fi
-      - name: Generate public JEV snapshot (no database or LLM)
-        if: github.event_name != 'pull_request'
-        env:
-          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
-          BRSAPI_API_KEY: ${{ secrets.BRSAPI_API_KEY }}
-          BRSAPI_KEY: ${{ secrets.BRSAPI_KEY }}
-          TGJU_AUTHORIZED_FEED_URL: ${{ secrets.TGJU_AUTHORIZED_FEED_URL }}
-          TGJU_PUBLICATION_AUTHORIZED: ${{ vars.TGJU_PUBLICATION_AUTHORIZED }}
-          COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
-        run: |
-          python atlas_core.py --output _site/atlas_state.jev.json --oos-dir /tmp/atlas-oos --report-receipt /tmp/atlas-paper-receipt/telegram_report_status.json --previous-state /tmp/atlas-previous-jev.json
-          python -c 'from atlas_core import load_previous_track; t=load_previous_track("_site/atlas_state.jev.json"); assert t is not None and "total_closed" in t and "entries" in t, "Missing track record"; print("TRACK_RECORD_VALID: closed",t["total_closed"],"entries",len(t["entries"]))'
+          python -c 'from pathlib import Path; from atlas_core import validate_snapshot,load_previous_track; p=Path("_site/atlas_state.jev.json"); s=validate_snapshot(p.read_bytes()); assert load_previous_track(p) is not None; print("SITE_CONSUMED_FEED:",s["ts_utc"])'
           python atlas_core.py --replicate-site _site
-      - name: Generate fail-closed CoinGlass derivatives snapshot
-        if: github.event_name != 'pull_request'
-        env:
-          COINGLASS_API_KEY: ${{ secrets.COINGLASS_API_KEY }}
-        run: python atlas_coinglass_snapshot.py _site/coinglass_snapshot.json
-
       - name: Publish independently verified paper laboratory mirror
         run: python scripts/publish_trading_lab.py --site _site
       - name: Validate generated site

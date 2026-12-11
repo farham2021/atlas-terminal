@@ -1,0 +1,185 @@
+name: ATLAS Independent JEV Feed
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+    - cron: '47 * * * *'
+  workflow_run:
+    workflows: ['ATLAS Liquidity Research', 'ATLAS Public JEV Reliability Gate', 'ATLAS Scheduled Market Reports']
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - 'atlas_core.py'
+      - 'iran_data_collector_v2.py'
+      - 'atlas_coinglass_snapshot.py'
+      - '.github/workflows/atlas-jev-feed.yml'
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: atlas-independent-jev-writer
+  cancel-in-progress: false
+jobs:
+  produce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.sha }}
+      - name: Check authoritative snapshot age and current candle
+        id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+          SLOT: ${{ github.event.schedule }}
+        run: |
+          mkdir -p _site
+          if [[ "$EVENT" == "push" || "$EVENT" == "workflow_dispatch" || "$SLOT" == "17 * * * *" ]]; then
+            echo "refresh=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if curl -fsSL --max-time 15 -H 'Cache-Control: no-cache' "https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-jev-feed/atlas_state.jev.json?v=$(date +%s)" -o /tmp/atlas-current.json && python - <<'PY'
+          import datetime as dt
+          from pathlib import Path
+          from atlas_core import validate_snapshot,utc_now
+          now=utc_now();s=validate_snapshot(Path('/tmp/atlas-current.json').read_bytes(),now=now)
+          age=(now-dt.datetime.fromisoformat(s['ts_utc'].replace('Z','+00:00'))).total_seconds()
+          assert age<=4500, "independent feed needs refresh"
+          end=int(now.timestamp())//14400*14400
+          assert any(dt.datetime.fromisoformat(a['candle_closed_at'].replace('Z','+00:00')).timestamp()==end for a in s['assets'] if a.get('candle_closed_at')), "current 4H absent"
+          print("INDEPENDENT_FEED_HEALTHY",age)
+          PY
+          then echo "refresh=false" >> "$GITHUB_OUTPUT"; else echo "refresh=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Retrieve latest compatible historical research artifact
+        if: steps.gate.outputs.refresh == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/atlas-oos
+          run_id="$(gh run list --workflow atlas-futures-18m-backtest.yml --branch main --status completed --limit 1 --json databaseId --jq '.[0].databaseId // empty' || true)"
+          if [[ "$run_id" =~ ^[0-9]+$ ]]; then
+            gh run download "$run_id" --name atlas-futures-18m-research --dir /tmp/atlas-oos || echo 'Historical research artifact unavailable'
+          fi
+      - name: Retrieve latest acknowledged paper report evidence
+        if: steps.gate.outputs.refresh == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/atlas-paper-receipt
+          run_id="$(gh run list --workflow atlas-paper-trade-setups.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty' || true)"
+          if [[ "$run_id" =~ ^[0-9]+$ ]]; then
+            gh run download "$run_id" --name atlas-paper-jev-evidence --dir /tmp/atlas-paper-receipt || echo 'Paper report evidence unavailable'
+          fi
+      - name: Recover previous verified track record
+        if: steps.gate.outputs.refresh == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          previous=/tmp/atlas-previous-jev.json
+          verify_track() {
+            python -c 'import sys; from atlas_core import load_previous_track; t=load_previous_track(sys.argv[1]); assert t is not None, "Missing previous track record"' "$1"
+          }
+          if git ls-remote --exit-code origin refs/heads/atlas-jev-feed >/dev/null; then
+            git fetch --depth=1 origin atlas-jev-feed
+            git show FETCH_HEAD:atlas_state.jev.json > "$previous"
+            verify_track "$previous" || { echo '::error::Authoritative feed ledger invalid; refusing rollback'; exit 1; }
+            echo 'TRACK_RECOVERY: authoritative independent feed'
+          elif curl -fsSL --retry 1 --max-time 20 -H 'Cache-Control: no-cache' 'https://farham2021.github.io/atlas-terminal/atlas_state.jev.json' -o "$previous" && verify_track "$previous"; then
+            echo 'TRACK_RECOVERY: canonical published snapshot'
+          else
+            rm -f "$previous"
+            # A checkpoint is saved only after successful public deployment.
+            # Recover newest available valid checkpoint, regardless of optional mirror status.
+            ids="$(gh api 'repos/${{ github.repository }}/actions/artifacts?name=atlas-jev-checkpoint&per_page=20' --jq '.artifacts | map(select(.expired == false)) | sort_by(.created_at) | reverse | .[].workflow_run.id')"
+            for id in $ids; do
+              dir="$(mktemp -d)"
+              if gh run download "$id" --name atlas-jev-checkpoint --dir "$dir" && verify_track "$dir/atlas_state.jev.json"; then
+                cp "$dir/atlas_state.jev.json" "$previous"
+                echo "TRACK_RECOVERY: verified published checkpoint run $id"
+                rm -rf "$dir"
+                break
+              fi
+              rm -rf "$dir"
+            done
+            test -s "$previous" || { echo '::error::No verified previous track ledger; refusing to silently reset history'; exit 1; }
+          fi
+      - name: Generate public JEV snapshot (no database or LLM)
+        if: steps.gate.outputs.refresh == 'true'
+        env:
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+          BRSAPI_API_KEY: ${{ secrets.BRSAPI_API_KEY }}
+          BRSAPI_KEY: ${{ secrets.BRSAPI_KEY }}
+          TGJU_AUTHORIZED_FEED_URL: ${{ secrets.TGJU_AUTHORIZED_FEED_URL }}
+          TGJU_PUBLICATION_AUTHORIZED: ${{ vars.TGJU_PUBLICATION_AUTHORIZED }}
+          COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
+        run: |
+          python atlas_core.py --output _site/atlas_state.jev.json --oos-dir /tmp/atlas-oos --report-receipt /tmp/atlas-paper-receipt/telegram_report_status.json --previous-state /tmp/atlas-previous-jev.json
+          python -c 'from atlas_core import load_previous_track; t=load_previous_track("_site/atlas_state.jev.json"); assert t is not None and "total_closed" in t and "entries" in t, "Missing track record"; print("TRACK_RECORD_VALID: closed",t["total_closed"],"entries",len(t["entries"]))'
+          python -c 'from pathlib import Path; from atlas_core import validate_snapshot; s=validate_snapshot(Path("_site/atlas_state.jev.json").read_bytes()); assert s["assets"], "no perpetual observations"; print("INDEPENDENT_JEV_VERIFIED",s["ts_utc"])'
+      - name: Generate fail-closed CoinGlass derivatives snapshot
+        if: steps.gate.outputs.refresh == 'true'
+        env:
+          COINGLASS_API_KEY: ${{ secrets.COINGLASS_API_KEY }}
+        run: python atlas_coinglass_snapshot.py _site/coinglass_snapshot.json
+
+      - name: Persist independently verified feed (single writer)
+        if: steps.gate.outputs.refresh == 'true'
+        run: |
+          cp _site/atlas_state.jev.json "$RUNNER_TEMP/atlas_state.jev.json"
+          cp _site/coinglass_snapshot.json "$RUNNER_TEMP/coinglass_snapshot.json"
+          branch=atlas-jev-feed
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git checkout -B "$branch" FETCH_HEAD
+          else
+            git switch --orphan "$branch"
+          fi
+          cp "$RUNNER_TEMP/atlas_state.jev.json" "$RUNNER_TEMP/coinglass_snapshot.json" .
+          git add atlas_state.jev.json coinglass_snapshot.json
+          git -c user.name=ATLAS -c user.email=github-actions[bot]@users.noreply.github.com commit -m "Publish independently validated JEV data"
+          git push origin "HEAD:refs/heads/$branch"
+          echo "INDEPENDENT_FEED_PUBLISHED $(git rev-parse HEAD)"
+      - name: Mirror exact feed bytes to independent Hugging Face data branch
+        if: steps.gate.outputs.refresh == 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          test -n "$HF_TOKEN"
+          askpass="$(mktemp)"
+          trap 'rm -f "$askpass"' EXIT
+          cat >"$askpass" <<'SH'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' 'Alijafarital';;
+            *Password*) printf '%s\n' "$HF_TOKEN";;
+            *) exit 1;;
+          esac
+          SH
+          chmod 700 "$askpass"
+          export GIT_ASKPASS="$askpass"
+          url=https://huggingface.co/spaces/Alijafarital/atlas-terminal
+          dest="$RUNNER_TEMP/atlas-hf-data"
+          git init "$dest"
+          git -C "$dest" remote add origin "$url"
+          if git -C "$dest" ls-remote --exit-code origin refs/heads/atlas-data >/dev/null; then
+            git -C "$dest" fetch --depth=1 origin atlas-data
+            git -C "$dest" checkout -B atlas-data FETCH_HEAD
+          else
+            git -C "$dest" symbolic-ref HEAD refs/heads/atlas-data
+          fi
+          cp "$RUNNER_TEMP/atlas_state.jev.json" "$RUNNER_TEMP/coinglass_snapshot.json" "$dest/"
+          git -C "$dest" add atlas_state.jev.json coinglass_snapshot.json
+          git -C "$dest" -c user.name=ATLAS -c user.email=github-actions[bot]@users.noreply.github.com commit -m "Mirror verified JEV data only"
+          git -C "$dest" push origin HEAD:refs/heads/atlas-data
+          for i in 1 2 3 4 5; do
+            if curl -fsSL --max-time 20 -H 'Cache-Control: no-cache' "https://huggingface.co/spaces/Alijafarital/atlas-terminal/resolve/atlas-data/atlas_state.jev.json?v=$(date +%s)" -o /tmp/atlas-hf-readback.json &&
+               cmp "$RUNNER_TEMP/atlas_state.jev.json" /tmp/atlas-hf-readback.json; then
+              echo 'INDEPENDENT_HF_MIRROR_BYTE_PARITY_VERIFIED'; exit 0
+            fi
+            sleep 5
+          done
+          exit 1
