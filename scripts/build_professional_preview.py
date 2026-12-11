@@ -1,10 +1,14 @@
 """Build a static professional preview, no market/private snapshots or credentials."""
 from pathlib import Path
 import shutil
+import html
+import re
 import subprocess
 import sys
 root=Path(__file__).resolve().parents[1]
-subprocess.run(["node", "tests/atlas-v6-policy.test.cjs"], cwd=root, check=True)
+sys.path.insert(0,str(root))
+from atlas_reliability_policy import desk_url
+subprocess.run(["node", "--test", "tests/atlas-v6-policy.test.cjs", "tests/atlas-v6-transport.test.cjs"], cwd=root, check=True)
 subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_v6_policy_adapter.py"], cwd=root, check=True)
 out=root/"_professional"
 if out.exists():shutil.rmtree(out)
@@ -23,6 +27,12 @@ shutil.copy2(root/"atlas-dashboard.html",out/"atlas-dashboard.html")
 (out/"_redirects").write_text("/ /desk/ 302\n",encoding="utf8")
 (out/"_headers").write_text("/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n/desk/sw.js\n  Cache-Control: no-cache\n/docs/sw.js\n  Cache-Control: no-cache\n",encoding="utf8")
 subprocess.run([sys.executable,str(root/"scripts/build_atlas_app.py"),"--site",str(out)],check=True)
+public_url=html.escape(desk_url(),quote=True)
+for page in out.rglob("*.html"):
+    body=page.read_text(encoding="utf8")
+    if re.search(r"<head(?:\\s[^>]*)?>",body,re.I):
+        body=re.sub(r"<head(?:\\s[^>]*)?>",lambda m:m.group(0)+f'<meta name="atlas-public-url" content="{public_url}">',body,count=1,flags=re.I)
+        page.write_text(body,encoding="utf8")
 assert not list(out.rglob("*.json"))
 assert not list(out.rglob("*.py"))
 assert all(p.stat().st_size<=25*1024*1024 for p in out.rglob("*") if p.is_file())

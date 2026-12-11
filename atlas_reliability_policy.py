@@ -2,15 +2,18 @@
 import os
 import math
 from datetime import datetime, timezone
-from urllib.parse import urlsplit, urlencode
+from urllib.parse import urlsplit, urlencode, urlunsplit
 
 MIN_DAILY_CANDLES = 220
 
 def desk_url(symbol=None):
-    base = os.getenv("ATLAS_PUBLIC_URL", "https://atlas-quant-terminal.pages.dev").rstrip("/")
+    base = (os.getenv("ATLAS_PUBLIC_URL") or "https://atlas-quant-terminal.pages.dev").strip().rstrip("/")
     u = urlsplit(base)
     if u.scheme != "https" or not u.hostname or u.username or u.password or u.query or u.fragment:
         raise ValueError("Invalid public URL")
+    if u.path not in ("", "/desk"):
+        raise ValueError("Public URL must be an origin or /desk/")
+    base = urlunsplit((u.scheme, u.netloc, "", "", ""))
     return base + "/desk/" + ("?" + urlencode({"symbol": str(symbol).upper()}) + "#chart" if symbol else "")
 
 def gate(*, price, observed_at, valid_daily_candles, max_age_seconds, now=None, upstream_valid=False):

@@ -14,6 +14,8 @@ window.atlasCurrentClosed4h=currentClosed4h;
 // Explicit allowlist. Alternate hosts are independently verified before use.
 // Local test sites remain offline; a corrupt same-origin response never becomes trusted.
 const LIVE_HOSTS=new Set(["farham2021.github.io","alijafarital-atlas-terminal.static.hf.space","atlas-quant-terminal.pages.dev","atlas-terminal-2m7.pages.dev"]);
+let configuredPublicHost=null;
+try{const u=new URL(document.querySelector?.('meta[name="atlas-public-url"]')?.content||"https://atlas-quant-terminal.pages.dev/desk/");if(u.protocol==="https:"&&!u.username&&!u.password&&!u.search&&!u.hash&&u.pathname==="/desk/"){configuredPublicHost=u.hostname;LIVE_HOSTS.add(u.hostname)}}catch{}
 const INDEPENDENT_URLS=["https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-jev-feed/atlas_state.jev.json","https://huggingface.co/spaces/Alijafarital/atlas-terminal/resolve/atlas-data/atlas_state.jev.json"];
 let lastVerified=null;
 const transportCircuits=new Map();
@@ -81,7 +83,7 @@ async function state(){
  checked=Date.now();
  pending=(async()=>{
   const native=!!(NATIVE_STATE_URL&&window.Capacitor?.isNativePlatform?.());
-  const staticCloudflare=["atlas-quant-terminal.pages.dev","atlas-terminal-2m7.pages.dev"].includes(location.hostname);
+  const staticCloudflare=[configuredPublicHost,"atlas-quant-terminal.pages.dev","atlas-terminal-2m7.pages.dev"].includes(location.hostname);
   const primary=native?[NATIVE_STATE_URL]:staticCloudflare?[]:candidates;
   const live=native||LIVE_HOSTS.has(location.hostname);
   let good=null,error;
