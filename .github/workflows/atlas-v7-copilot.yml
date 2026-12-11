@@ -1,0 +1,37 @@
+name: ATLAS V7 Copilot Acceptance
+on:
+  push:
+    branches: [upgrade/v7-ai-copilot]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: atlas-v7-copilot-acceptance
+  cancel-in-progress: true
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/atlas-copilot.test.cjs
+      - run: python scripts/build_professional_preview.py
+      - run: npm install --no-save playwright@1.58.2
+      - run: npx playwright install --with-deps chromium
+      - name: Copilot browser privacy and mobile acceptance
+        run: |
+          python -m http.server 8765 --directory _professional >/tmp/atlas-v7-http.log 2>&1 &
+          for i in $(seq 1 10); do curl -fsS http://localhost:8765/desk/ >/dev/null && break; sleep 1; done
+          node tests/atlas-copilot-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: atlas-v7-copilot-screenshots
+          path: atlas-v7-*.png
+          retention-days: 3
+          if-no-files-found: ignore

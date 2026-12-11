@@ -17,7 +17,7 @@ const LIVE_HOSTS=new Set(["farham2021.github.io","alijafarital-atlas-terminal.st
 let configuredPublicHost=null;
 try{const u=new URL(document.querySelector?.('meta[name="atlas-public-url"]')?.content||"https://atlas-quant-terminal.pages.dev/desk/");if(u.protocol==="https:"&&!u.username&&!u.password&&!u.search&&!u.hash&&u.pathname==="/desk/"){configuredPublicHost=u.hostname;LIVE_HOSTS.add(u.hostname)}}catch{}
 // Only this Pages project and the exact V6 branch alias may use preview fallback.
-const isProjectPreview=/^(?:[a-f0-9]{8}|upgrade-v6-production-base)\.atlas-quant-terminal\.pages\.dev$/.test(location.hostname);
+const isProjectPreview=/^(?:[a-f0-9]{8}|upgrade-v6-production-base|upgrade-v7-ai-copilot)\.atlas-quant-terminal\.pages\.dev$/.test(location.hostname);
 if(isProjectPreview)LIVE_HOSTS.add(location.hostname);
 const INDEPENDENT_URLS=["https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-jev-feed/atlas_state.jev.json","https://huggingface.co/spaces/Alijafarital/atlas-terminal/resolve/atlas-data/atlas_state.jev.json"];
 let lastVerified=null;
