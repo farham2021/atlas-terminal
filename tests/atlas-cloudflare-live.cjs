@@ -1,0 +1,48 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const crypto=require('node:crypto');
+const base='https://atlas-quant-terminal.pages.dev';
+const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
+const expected=process.env.EXPECTED_COMMIT;
+async function get(url,opts={}){return fetch(url,{cache:'no-store',signal:AbortSignal.timeout(15000),...opts})}
+async function main(){
+ // Bounded deployment gate: never silently test an older deployment.
+ let deployed=false;
+ for(let i=0;i<30;i++){try{const r=await get(base+'/release.txt?check='+Date.now());if(r.ok&&(await r.text()).trim()===expected){deployed=true;break}}catch{}await new Promise(r=>setTimeout(r,5000))}
+ assert(deployed,'Expected Cloudflare release not visible');
+ const root=await get(base+'/',{redirect:'manual'});assert([301,302,307,308].includes(root.status),'root redirect');assert(new URL(root.headers.get('location'),base).pathname==='/desk/');
+ const manifest=await get(base+'/desk/manifest.webmanifest');assert(manifest.ok);assert.equal((await manifest.json()).scope,'./');
+ const missing=await get(base+'/atlas_state.jev.json');assert.equal(missing.status,404,'static host must not serve fake API or market data');
+ const feedUrls=['https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-jev-feed/atlas_state.jev.json','https://huggingface.co/spaces/Alijafarital/atlas-terminal/resolve/atlas-data/atlas_state.jev.json'];
+ const checks=await Promise.allSettled(feedUrls.map(async url=>{const r=await get(url);assert(r.ok);const env=await r.json();assert.equal(env.schema,'ATLAS_JEV_V3');assert.equal(sha(env.payload),env.sha256);const p=JSON.parse(env.payload);assert.equal(p.schema,'ATLAS_JEV_V3');return {hash:env.sha256,time:p.ts_utc,age:Date.now()-Date.parse(p.ts_utc),assets:p.assets.length,status:p.status}}));
+ const valid=checks.filter(x=>x.status==='fulfilled').map(x=>x.value).filter(x=>x.age>=-300000&&x.age<=18000000);
+ assert(valid.length>0,'No fresh valid JEV feed');if(valid.length===2&&valid[0].time===valid[1].time)assert.equal(valid[0].hash,valid[1].hash);
+ console.log('LIVE_FEED_VERIFIED',JSON.stringify(valid));
+ const push=await get('https://onnyytvtfcvlzkagijzz.supabase.co/functions/v1/atlas-web-push',{method:'OPTIONS',headers:{Origin:base,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'}});assert.equal(push.status,204);assert.equal(push.headers.get('access-control-allow-origin'),base);
+ const config=await get('https://onnyytvtfcvlzkagijzz.supabase.co/functions/v1/atlas-web-push',{headers:{Origin:base}});assert(config.ok);assert.equal(config.headers.get('access-control-allow-origin'),base);assert.equal((await config.json()).status,'READY');console.log('LIVE_PUSH_CORS_READY (no notification sent)');
+ const browser=await chromium.launch({headless:true});
+ try{
+  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+   const page=await browser.newPage({viewport});
+   // Avoid opening third-party chart/news widgets during acceptance; leave actual JEV, lab and push endpoints enabled.
+   await page.route('**/*',route=>{const host=new URL(route.request().url()).hostname;return /tradingview|telegram\.org|unpkg|jsdelivr/.test(host)?route.abort():route.continue()});
+   await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:45000});
+   await page.waitForFunction(()=>document.querySelector('#atlas-professional-status .pro-stat[data-level="ok"],#atlas-professional-status .pro-stat[data-level="warning"]'),{timeout:30000});
+   assert.equal(await page.locator('#atlas-primary-nav button').count(),4);
+   const s=await page.evaluate(()=>window.atlasJevState());assert(valid.some(x=>x.time===s.ts_utc)||Date.now()-Date.parse(s.ts_utc)<=18000000);
+   await page.locator('#atlas-professional-nav button[data-pro-tab="home"]').click();assert(await page.locator('#home').isVisible());
+   await page.locator('#pro-theme-toggle').click();assert.equal(await page.locator('html').getAttribute('data-pro-theme'),'light');
+   await page.locator('#pro-theme-toggle').click();assert.equal(await page.locator('html').getAttribute('data-pro-theme'),'dark');
+   await page.locator('#atlas-professional-nav button[data-pro-tab="auto-lab"]').click();await page.locator('#auto-lab-body').getByText(/SHA-256 verified/).waitFor({timeout:35000});
+   assert.match(await page.locator('#auto-lab-body').innerText(),/4,000/);
+   await page.locator('#atlas-professional-nav button[data-pro-tab="futures"]').click();assert(await page.locator('#paper-calculator').isVisible());
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'horizontal overflow');
+   await page.evaluate(()=>Promise.race([navigator.serviceWorker.ready,new Promise((_,rej)=>setTimeout(()=>rej(Error('PWA registration timeout')),20000))]).then(r=>!!r.active));
+   await page.screenshot({path:'atlas-cloudflare-'+viewport.width+'.png',fullPage:false});
+   console.log('LIVE_BROWSER_PASS',viewport.width);
+   await page.close();
+  }
+ }finally{await browser.close()}
+ console.log('CLOUDFLARE_LIVE_ACCEPTANCE_PASS',expected);
+}
+main().catch(e=>{console.error(e);process.exit(1)});

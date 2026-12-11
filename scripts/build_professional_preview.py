@@ -16,6 +16,8 @@ for src,dsts in [(root/"docs",[out/"desk",out/"docs"]),(root/"assets",[out/"asse
 shutil.copy2(root/"jev.html",out/"jev/index.html")
 shutil.copy2(root/"atlas-dashboard.html",out/"atlas-dashboard.html")
 (out/"index.html").write_text('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="0;url=./desk/"><title>ATLAS Professional Terminal</title></head><body><a href="./desk/">Launch ATLAS Terminal</a></body></html>',encoding="utf8")
+(out/"404.html").write_text('<!doctype html><title>ATLAS | Not found</title><p>Resource not found.</p><a href="/desk/">Open terminal</a>',encoding="utf8")
+(out/"release.txt").write_text(subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()+"\n",encoding="ascii")
 (out/"_redirects").write_text("/ /desk/ 302\n",encoding="utf8")
 (out/"_headers").write_text("/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n/desk/sw.js\n  Cache-Control: no-cache\n/docs/sw.js\n  Cache-Control: no-cache\n",encoding="utf8")
 subprocess.run([sys.executable,str(root/"scripts/build_atlas_app.py"),"--site",str(out)],check=True)

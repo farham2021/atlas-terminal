@@ -44,7 +44,8 @@ async function state(){
  checked=Date.now();
  pending=(async()=>{
   const native=!!(NATIVE_STATE_URL&&window.Capacitor?.isNativePlatform?.());
-  const primary=native?[NATIVE_STATE_URL]:candidates;
+  const staticCloudflare=["atlas-quant-terminal.pages.dev","atlas-terminal-2m7.pages.dev"].includes(location.hostname);
+  const primary=native?[NATIVE_STATE_URL]:staticCloudflare?[]:candidates;
   const live=native||LIVE_HOSTS.has(location.hostname);
   let good=null,error;
   for(const url of primary){try{good=await readEnvelope(url,native);break}catch(e){error=e;if(!String(e.message).includes("HTTP 404"))break}}

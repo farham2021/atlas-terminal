@@ -4,7 +4,7 @@
 const BASE="https://raw.githubusercontent.com/farham2021/ATLAS-Trading-Lab/main/data/";
 const DASH="https://alijafarital-atlas-trading-lab.static.hf.space/index.html";
 const scriptUrl=document.currentScript?.src||location.href;
-const mirrorUrl=()=>window.Capacitor?.isNativePlatform?.()?"https://farham2021.github.io/atlas-terminal/atlas_trading_lab.json":new URL("atlas_trading_lab.json",scriptUrl).href;
+const mirrorUrl=()=>window.Capacitor?.isNativePlatform?.()||["atlas-quant-terminal.pages.dev","atlas-terminal-2m7.pages.dev"].includes(location.hostname)?"https://farham2021.github.io/atlas-terminal/atlas_trading_lab.json":new URL("atlas_trading_lab.json",scriptUrl).href;
 const host=document.getElementById("auto-lab"), card=document.getElementById("atlas-auto-lab");
 if(!host||!card)return;
 const status=document.getElementById("auto-lab-status"),body=document.getElementById("auto-lab-body");
