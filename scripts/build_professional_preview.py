@@ -5,6 +5,7 @@ import subprocess
 import sys
 root=Path(__file__).resolve().parents[1]
 subprocess.run(["node", "tests/atlas-v6-policy.test.cjs"], cwd=root, check=True)
+subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_v6_policy_adapter.py"], cwd=root, check=True)
 out=root/"_professional"
 if out.exists():shutil.rmtree(out)
 out.mkdir()

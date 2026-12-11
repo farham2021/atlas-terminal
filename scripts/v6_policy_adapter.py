@@ -29,9 +29,31 @@ def apply_policy(payload, *, expired=False):
         row["v6_gate"] = "WAIT" if reasons else "RESEARCH_ONLY"
         row["v6_reasons"] = reasons
     iran = out.get("iran") or {}
-    missing = iran.get("fx_missing_market_quotes")
-    coverage = len(FX.difference(missing)) if isinstance(missing,list) and all(isinstance(x,str) and x in FX for x in missing) and not expired else None
-    out["v6_governance"] = {"policy_applied": True, "stale": bool(expired), "blocked_symbols": blocked, "reported_fx_coverage": coverage, "evaluated_at_utc": datetime.now(timezone.utc).isoformat()}
+    quotes = iran.get("fx")
+    observed, derived = set(), set()
+    if isinstance(quotes, list) and not expired:
+        for quote in quotes:
+            if not isinstance(quote, dict):
+                continue
+            symbol, price = quote.get("symbol"), quote.get("price_toman")
+            if not isinstance(symbol, str) or not isinstance(price, (int, float)) or isinstance(price, bool) or not math.isfinite(price) or price <= 0:
+                continue
+            source = quote.get("source")
+            captured = quote.get("captured_at")
+            if not isinstance(source, str) or not source.strip() or not isinstance(captured, str):
+                continue
+            try:
+                stamp = datetime.fromisoformat(captured.replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    continue
+            except ValueError:
+                continue
+            if quote.get("derived") is True or symbol.endswith(("_FAIR", "_PROXY")):
+                derived.add(symbol)
+            elif symbol in FX and quote.get("derived") is not True:
+                observed.add(symbol)
+    coverage = len(observed) if isinstance(quotes, list) and not expired else None
+    out["v6_governance"] = {"policy_applied": True, "stale": bool(expired), "blocked_symbols": blocked, "reported_fx_coverage": coverage, "observed_fx_symbols": sorted(observed), "derived_fx_symbols": sorted(derived), "missing_observed_fx_symbols": sorted(FX - observed), "evaluated_at_utc": datetime.now(timezone.utc).isoformat()}
     if expired:
         out["status"] = "STALE"
         out["observations"] = {"status":"STALE","alerts":[],"candidates":[],"watch":[]}
