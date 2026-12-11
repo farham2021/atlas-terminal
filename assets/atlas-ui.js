@@ -38,17 +38,18 @@ async function readEnvelope(url,native){
  if(!fresh(data.ts_utc,5*3600000))throw Error("JEV stale — snapshot UTC: "+String(data.ts_utc||"unknown"));
  return {data,hash,url};
 }
-function v6Policy(data){
+function v6Policy(data, stale=false){
  const out=JSON.parse(JSON.stringify(data));
  const blocked=new Set();
  for(const a of out.assets||[]){
   const d=a.timeframes?.["1d"];
-  if(!Number.isInteger(d?.bars)||d.bars<220||d.status!=="OK"||!currentClosed4h(a.candle_closed_at)||!["LONG","SHORT"].includes(a.side)){
+  if(stale||!Number.isInteger(d?.bars)||d.bars<220||d.status!=="OK"||!currentClosed4h(a.candle_closed_at)||!["LONG","SHORT"].includes(a.side)){
    blocked.add(a.symbol);a.side="WAIT";for(const k of ["entry","sl","tp1","tp2","rr"])a[k]=null;
   }
  }
  if(out.observations?.candidates)out.observations.candidates=out.observations.candidates.filter(a=>!blocked.has(a.symbol));
- out.v6_governance={policy_applied:true,blocked_symbols:[...blocked]};
+ if(stale){out.status="STALE";out.observations={status:"STALE",alerts:[],candidates:[],watch:[]};}
+ out.v6_governance={policy_applied:true,stale,blocked_symbols:[...blocked]};
  return out;
 }
 async function state(){
