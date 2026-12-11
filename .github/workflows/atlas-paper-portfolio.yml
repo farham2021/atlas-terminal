@@ -1,7 +1,7 @@
 name: ATLAS Local Paper PNL Acceptance
 on:
   push:
-    branches: [release/paper-pnl-multisymbol, release/paper-pnl-final-validation, atlas-professional-preview]
+    branches: [release/paper-pnl-multisymbol, release/paper-pnl-final-validation, release/quality-safe-paper-exit, atlas-professional-preview]
     paths: ['docs/index.html','docs/atlas-paper-portfolio.js','docs/atlas-paper-portfolio.css','tests/atlas-paper-portfolio.test.cjs','tests/atlas-paper-portfolio-browser.cjs','.github/workflows/atlas-paper-portfolio.yml']
 permissions:
   contents: read

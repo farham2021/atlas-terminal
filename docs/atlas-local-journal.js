@@ -25,6 +25,8 @@ function record(x){
    const pnl=x.qty*(x.exit-x.entry)*(long?1:-1)-x.cost;
    if(!finite(pnl)||!finite(pnl/x.planned_risk))throw Error("Invalid PnL");
    Object.assign(r,{exit:x.exit,cost:x.cost,closed_at:x.closed_at,pnl,realized_r:pnl/x.planned_risk});
+   if(x.paper_close!==undefined){const m=x.paper_close;if(!m||m.method!=="OBSERVED_1H_CLOSE"||!["SL_REFERENCE","TP2_REFERENCE","TP1_REFERENCE"].includes(m.reason)||!date(m.observed_at)||Date.parse(m.observed_at)<=Date.parse(x.ts)||Date.parse(m.observed_at)>Date.parse(x.closed_at)||!["OKX_SWAP","BYBIT_LINEAR","GATE_USDT","BINANCE_FAPI"].includes(m.venue)||!r.source.startsWith("AUTO_PAPER:"+m.venue+":"))throw Error("Invalid close provenance");r.paper_close={method:m.method,reason:m.reason,observed_at:m.observed_at,venue:m.venue,cost_model:"ESTIMATED_ENTRY_EXIT_FEE_ONLY"}}
+
   }else if(x.status!=="OPEN")throw Error("Invalid status");
  }else if(x.type==="spot"){
   if(!["BUY","SELL"].includes(x.side)||!positive(x.qty)||!positive(x.price))throw Error("Invalid spot record");
@@ -42,7 +44,7 @@ function create(storage){
  const load=()=>{const raw=storage.getItem(KEY);return raw===null?[]:validate(JSON.parse(raw))};
  function write(list){const rows=validate(list),raw=JSON.stringify(rows);if(raw.length>1500000)throw Error("Journal limit reached; export existing records");storage.setItem(KEY,raw);return rows}
  function add(x){const list=load();const id=root.crypto?.randomUUID?.()||String(Date.now())+"-"+Math.random().toString(36).slice(2);return write([...list,{...x,id,ts:new Date().toISOString()}])}
- function close(id,exit,cost){const list=load(),i=list.findIndex(x=>x.id===id&&x.type==="paper"&&x.status==="OPEN");if(i<0)throw Error("Open paper record not found");list[i]={...list[i],exit,cost,status:"CLOSED",closed_at:new Date().toISOString()};return write(list)}
+ function close(id,exit,cost,paper_close){const list=load(),i=list.findIndex(x=>x.id===id&&x.type==="paper"&&x.status==="OPEN");if(i<0)throw Error("Open paper record not found");list[i]={...list[i],exit,cost,status:"CLOSED",closed_at:new Date().toISOString(),...(paper_close===undefined?{}:{paper_close})};return write(list)}
  function exportJSON(){return JSON.stringify({schema:SCHEMA,exported_at:new Date().toISOString(),records:load()},null,2)}
  function importJSON(raw){if(typeof raw!=="string"||raw.length>3000000)throw Error("Backup too large");const obj=JSON.parse(raw);if(obj.schema!==SCHEMA)throw Error("Wrong backup schema");const incoming=validate(obj.records),old=load(),map=new Map(old.map(r=>[r.id,r]));for(const r of incoming){if(map.has(r.id)&&JSON.stringify(map.get(r.id))!==JSON.stringify(r))throw Error("Conflicting record ID; import cancelled");map.set(r.id,r)}return write([...map.values()])}
  function stats(){const rows=load().filter(r=>r.type==="paper"&&r.status==="CLOSED").sort((a,b)=>a.closed_at.localeCompare(b.closed_at));let streak=0,maxLoss=0,sum=0,wins=0;for(const x of rows){sum+=x.realized_r;if(x.pnl>0){wins++;streak=0}else if(x.pnl<0){maxLoss=Math.max(maxLoss,++streak)}else streak=0}return {closed:rows.length,wins,winRate:rows.length?wins/rows.length:null,meanR:rows.length?sum/rows.length:null,maxLossStreak:maxLoss}}

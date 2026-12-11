@@ -25,6 +25,20 @@ function metrics(r,q){
  const gross=direction*(q.price-r.entry)*r.qty,cost=r.qty*(q.price+r.entry)*r.fee_pct/100,net=gross-cost;
  return {gross,net,cost,r:net/r.planned_risk,returnPct:100*net/(r.entry*r.qty),quote:q};
 }
+function exitPlan(rows,s,now){
+ const exits=[];
+ for(const r of rows){
+  if(r.type!=="paper"||r.status!=="OPEN"||!String(r.source).startsWith(AUTO))continue;
+  const q=mark(s,r.symbol,venue(r),now);
+  if(!q||Date.parse(q.at)<=Date.parse(r.ts))continue;
+  const long=r.side==="LONG",target=r.tp2??r.tp1,stop=long?q.price<=r.sl:q.price>=r.sl,profit=long?q.price>=target:q.price<=target;
+  if(!stop&&!profit)continue;
+  const cost=r.qty*(r.entry+q.price)*r.fee_pct/100;
+  if(!finite(cost)||cost<0)continue;
+  exits.push({id:r.id,price:q.price,cost,paper_close:{method:"OBSERVED_1H_CLOSE",reason:stop?"SL_REFERENCE":r.tp2!==null?"TP2_REFERENCE":"TP1_REFERENCE",observed_at:q.at,venue:q.venue}});
+ }
+ return exits;
+}
 function portfolio(rows,s,now){
  let realized=0,openNet=0,cost=0,wins=0,losses=0,flat=0,closed=0,open=0,priced=0;
  for(const r of rows.filter(x=>x.type==="paper")){
@@ -65,14 +79,14 @@ function plan(rows,s,now,{equity=1000,risk=1,feePct=.05,mmr=.5}={}){
  }
  return {records,eligible:candidates.length,reason:records.length?"READY":"WAIT_OR_RISK_LIMIT"};
 }
-const api={venue,verified,mark,metrics,portfolio,candidate,plan};
+const api={venue,verified,mark,metrics,portfolio,candidate,plan,exitPlan};
 if(typeof module==="object"&&module.exports){module.exports=api;return}
 const doc=root.document,$=id=>doc.getElementById(id),host=$("atlas-paper-portfolio");if(!host)return;
 const fa=()=>doc.documentElement.lang!=="en",t=(a,b)=>fa()?a:b,el=(tag,v,cls)=>{const e=doc.createElement(tag);if(v!==undefined)e.textContent=String(v);if(cls)e.className=cls;return e};
 const money=v=>finite(v)?(v>0?"+":"")+v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})+" USDT":"—",dec=v=>finite(v)?v.toLocaleString("en-US",{maximumFractionDigits:8}):"—",pct=v=>finite(v)?(v>0?"+":"")+v.toFixed(2)+"%":"—";
 const KEY="atlas_paper_scan_enabled_v1";let snap=null,auto=false,busy=false;
 try{auto=root.localStorage.getItem(KEY)==="yes"}catch{}
-function controls(){const b=$("atlas-paper-auto");b.setAttribute("aria-pressed",String(auto));b.textContent=auto?t("توقف ثبت خودکار","Stop auto paper entry"):t("فعال‌سازی ثبت خودکار آزمایشی","Enable auto paper entry");$("atlas-paper-refresh").textContent=t("به‌روزرسانی PNL","Refresh PNL");$("atlas-paper-scan").textContent=t("اسکن و ثبت فرصت واجد شرایط","Scan & save eligible paper setups");$("atlas-paper-policy").textContent=t("صرفاً محلی، هنگام باز و فعال بودن صفحه؛ همه نمادهای JEV بررسی می‌شوند. حداکثر ۳ معامله باز، سقف ریسک سبد ۴.۵٪ و هر معامله با هزینه تخمینی ۱.۵٪. قیمت مرجع کندل بسته 1H؛ ثبت فرضی، نه اجرای واقعی. بستن معاملات دستی است. تنظیمات سرمایه و ریسک از ماشین‌حساب خوانده می‌شوند.","Local only while page is active; all JEV symbols scanned. Max 3 open, portfolio risk 4.5%, each including estimated fees ≤1.5%. Closed 1H reference, simulated fill, not execution. Close manually. Calculator equity/risk settings apply.")}
+function controls(){const b=$("atlas-paper-auto");b.setAttribute("aria-pressed",String(auto));b.textContent=auto?t("توقف ثبت خودکار","Stop auto paper entry"):t("فعال‌سازی ثبت خودکار آزمایشی","Enable auto paper entry");$("atlas-paper-refresh").textContent=t("به‌روزرسانی PNL","Refresh PNL");$("atlas-paper-scan").textContent=t("اسکن و ثبت فرصت واجد شرایط","Scan & save eligible paper setups");$("atlas-paper-policy").textContent=t("صرفاً محلی، هنگام باز و فعال بودن صفحه؛ همه نمادهای JEV بررسی می‌شوند. حداکثر ۳ معامله باز، سقف ریسک سبد ۴.۵٪ و هر معامله با هزینه تخمینی ۱.۵٪. قیمت مرجع کندل بسته 1H؛ ثبت فرضی، نه اجرای واقعی. خروج خودکار فقط برای معاملات ایجادشده توسط موتور، بر اساس عبور قیمت مرجع کندل بسته‌شده پس از ورود از SL یا هدف نهایی؛ نه اجرای لحظه‌ای. معاملات دستی قبلی محفوظ‌اند. تنظیمات سرمایه و ریسک از ماشین‌حساب خوانده می‌شوند.","Local only while page is active; all JEV symbols scanned. Max 3 open, portfolio risk 4.5%, each including estimated fees ≤1.5%. Closed 1H reference, simulated fill, not execution. Auto exits only for engine-created positions at observed post-entry closed reference beyond SL or final target; not intrabar execution. Legacy manual positions unchanged. Calculator equity/risk settings apply.")}
 function render(){
  controls();const now=Date.now(),s=snap&&verified(snap.data,snap.transport,now)?snap.data:null;
  let rows;try{rows=root.AtlasJournal.load()}catch{$("atlas-paper-summary").textContent=t("ژورنال قابل خواندن نیست","Journal unreadable");return}
@@ -87,7 +101,8 @@ function render(){
   const line=el("strong",(r.status==="CLOSED"?t("سود/ضرر خالص ثبت‌شده: ","Recorded net PNL: "):t("PNL باز تخمینی: ","Estimated open PNL: "))+money(v.net)+" · "+pct(v.returnPct));line.dataset.sign=v.net>0?"positive":v.net<0?"negative":"flat";box.append(line);
   box.append(el("small",t("ناخالص: ","Gross: ")+money(v.gross)+" | "+t("هزینه: ","Costs: ")+dec(v.cost)+" USDT | "+v.r.toFixed(2)+" R"));
   if(r.status==="CLOSED")box.append(el("small",t("خروج: ","Exit: ")+dec(r.exit)+" | "+new Date(r.closed_at).toLocaleString(fa()?"fa-IR":"en-GB",{timeZone:"Asia/Tehran"})+" · "+v.outcome));
-  else box.append(el("small",t("قیمت مرجع: ","Reference: ")+dec(q.price)+" · "+q.venue+" · "+new Date(q.at).toLocaleString(fa()?"fa-IR":"en-GB",{timeZone:"Asia/Tehran"})));
+  if(r.status==="CLOSED"&&r.paper_close)box.append(el("small",t("خروج فرضی؛ هزینه تخمینی بدون فاندینگ/لغزش: ","Simulated exit; estimated fee, no funding/slippage: ")+r.paper_close.reason+" · "+r.paper_close.observed_at));
+  if(r.status==="OPEN")box.append(el("small",t("قیمت مرجع: ","Reference: ")+dec(q.price)+" · "+q.venue+" · "+new Date(q.at).toLocaleString(fa()?"fa-IR":"en-GB",{timeZone:"Asia/Tehran"})));
  }
 }
 function settings(){return {equity:Number($("fEquity").value),risk:Number($("fRisk").value),feePct:Number($("fFee").value),mmr:Number($("fMmr").value)}}
@@ -98,10 +113,11 @@ async function refresh(scan=false){
    await root.navigator.locks.request("atlas-paper-auto-v1",{ifAvailable:true},lock=>{
     if(!lock||doc.hidden)throw Error("SCAN_LOCK_OR_PAGE_INACTIVE");
     if(!verified(s,transport,Date.now()))throw Error("STALE_OR_UNVERIFIED");
+    const closed=[];if(auto){for(const x of exitPlan(root.AtlasJournal.load(),s,Date.now())){root.AtlasJournal.close(x.id,x.price,x.cost,x.paper_close);closed.push(x.id)}}
     const p=plan(root.AtlasJournal.load(),s,Date.now(),settings());let saved=[];
     for(const x of p.records){root.AtlasJournal.add(x);saved.push(x.symbol)}
-    if(saved.length&&typeof root.renderLocalJournal==="function")root.renderLocalJournal();
-    out.textContent=t("بررسی نمادها: ","Symbols scanned: ")+s.assets.length+" · "+t("ثبت جدید: ","New paper records: ")+(saved.join(", ")||"0")+" · "+p.reason;
+    if((saved.length||closed.length)&&typeof root.renderLocalJournal==="function")root.renderLocalJournal();
+    out.textContent=t("بررسی نمادها: ","Symbols scanned: ")+s.assets.length+" · "+t("ثبت جدید: ","New paper records: ")+(saved.join(", ")||"0")+" · "+t("خروج خودکار: ","Auto exits: ")+closed.length+" · "+p.reason;
    });
   }else out.textContent=t("قیمت مرجع تازه تأیید شد","Fresh reference validated");
  }catch(e){snap=null;out.textContent=t("عملیات متوقف شد: ","Paused: ")+String(e.message||e)}
