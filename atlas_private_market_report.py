@@ -1,5 +1,6 @@
 """ATLAS private market status report, read-only; no trade recommendation."""
 import os,json,urllib.parse,urllib.request,urllib.error,datetime,time
+from atlas.market_sessions import label as session_label
 def api(url,headers=None,data=None):
  req=urllib.request.Request(url,headers=headers or {},data=data)
  for attempt in range(3):
@@ -28,7 +29,7 @@ def main():
  watch=[r for r in fresh if r.get("decision_state") in ("BULLISH WATCH","BEARISH WATCH")]
  internal=[r for r in fresh if r.get("decision_state") in ("BUY CONFIRMATION","SELL CONFIRMATION")]
  tradable=[r for r in fresh if r.get("public_signal") in ("BUY","SELL")]
- lines=["ATLAS | گزارش تحلیلی بازار","UTC: "+now.strftime("%Y-%m-%d %H:%M"),
+ lines=["ATLAS | گزارش تحلیلی بازار","UTC: "+now.strftime("%Y-%m-%d %H:%M"),"پنجره فارکس در زمان گزارش (زمینه زمانی): "+session_label(now),
         "داده تازه: "+str(len(fresh))+" از "+str(len(latest))+" نماد",
         "سیگنال عمومی قابل معامله: "+str(len(tradable)),
         "هشدار اولیه: "+str(len(watch))+" | تأیید داخلی مسدود: "+str(len(internal)),""]

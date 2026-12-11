@@ -1,0 +1,27 @@
+name: ATLAS Session Report Context Tests
+on:
+  push:
+    branches: [release/session-report-context]
+permissions:
+  contents: read
+jobs:
+  context:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p test_market_sessions.py -v
+      - run: python atlas_core.py --self-test
+      - name: Validate existing message with synthetic closed candle (no send)
+        run: |
+          python - <<'PY'
+          from atlas.research.liquidity_worker import message
+          row={'venue':'GATE_USDT','symbol':'BTCUSDT','timeframe':'1h','direction':'SHORT','candle_close':'2026-12-11T14:00:00Z','quant_score':30,'details':{'event':'breakdown','urgency':'high','trigger_level':100,'invalidation':110}}
+          assert 'london+newyork' in message([row])
+          print('SESSION_CONTEXT_MESSAGE_PASS')
+          PY

@@ -14,6 +14,7 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
+from atlas.market_sessions import label as session_label
 from atlas.delivery.telegram_receipts import build_telegram_receipt, persist_telegram_receipt
 from atlas.markets.top100_universe import discover_top100
 from atlas.research.liquidity_feed import INTERVAL, api, funding, live_packet, utc, gate, gate_packet, num
@@ -124,7 +125,7 @@ def message(rows):
         lines.extend([f'\n{row["venue"]} · {row["symbol"]} · {row["timeframe"]} · {side} · {"فوریت بالا" if d["urgency"]=="high" else "زیر نظر"}',
                       f'{trigger} در {d["trigger_level"]:.7g} | امتیاز {row["quant_score"]}/۱۰۰',
                       f'{action} | ابطال سناریو {d["invalidation"]:.7g}',
-                      f'بسته‌شدن کندل {row["candle_close"][:16].replace("T"," ")} UTC'])
+                      f'بسته‌شدن کندل {row["candle_close"][:16].replace("T"," ")} UTC | FX window: {session_label(row["candle_close"])} (context)'])
     return "\n".join(lines)
 
 

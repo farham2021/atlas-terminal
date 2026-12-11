@@ -1529,6 +1529,9 @@ def main():
         previous=load_previous_track(args.previous_state)
         state["track_record"]=evaluate_track_record(state["assets"],previous,utc_now())
         state["persian_brief"]=build_persian_brief(state["assets"],state["iran"],state["track_record"])
+        from atlas.market_sessions import context as session_context, label as session_label
+        state["market_session"]=session_context(state["ts_utc"])
+        state["persian_brief"]["headline"] += " | پنجره فارکس در زمان داده: "+session_label(state["ts_utc"])
         emit(args.output,state)
         print("JEV 3.2 coverage:",json.dumps({"perpetual_venues":{v:sum(a["source"]==v for a in state["assets"]) for v in PERP_PROVIDERS},"spot_only":len(state.get("spot_fallback",[])),"fx_sources":{a["symbol"]:a.get("source") for a in state["iran"]["fx"]},"derivatives":state["derivatives"]["status"],"errors":state["errors"]},ensure_ascii=False))
         print("JEV:",state["status"],"perp:",len(state["assets"]),"top50:",state["top50"] is not None,"iran:",len(state["iran"]["items"]),"iran_source:",state["iran"]["source"],"fx:",len(state["iran"]["fx"]),"funds:",len(state["iran"]["funds"]),"iran_errors:",state["iran"]["errors"])
