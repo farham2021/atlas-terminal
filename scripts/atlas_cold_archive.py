@@ -55,9 +55,15 @@ class Client:
     def rpc(self,name,body):
         return json.loads(self.request("/rest/v1/rpc/"+name,"POST",canonical(body)))
     def inventory(self,table):
-        live=self.rpc("atlas_archive_inventory_light_v1",{"p_table":table})
+        # Never perform an unbounded table aggregate through the REST API.
+        # The pinned management-SQL inventory is the reference; full export
+        # reconciles every ordered row digest. Final migration independently
+        # rechecks the complete source under exclusive lock.
         expected=BASELINE[table]
-        if live!={k:v for k,v in expected.items() if k!="digest"}:raise ValueError("source inventory differs from independently pinned baseline")
+        first=self.page(table,0,expected["max_id"],1)
+        if len(first)!=1 or first[0].get("id")!=expected["min_id"]:raise ValueError("source lower bound changed")
+        tail=self.page(table,expected["max_id"]-1,9223372036854775807,2)
+        if len(tail)!=1 or tail[0].get("id")!=expected["max_id"]:raise ValueError("source upper bound changed")
         return dict(expected)
     def page(self,table,after,upper,size):
         return self.rpc("atlas_archive_page_v1",{"p_table":table,"p_after":after,"p_upper":upper,"p_limit":size})
@@ -107,6 +113,15 @@ def archive(c,table,pilot=False,budget=MAX_TOTAL):
     inv=c.inventory(table)
     if not re.fullmatch(r"[a-f0-9]{64}",inv["digest"]) or not 0<inv["count"]<=150000 or inv["min_id"]<1:raise ValueError("inventory")
     prefix=table+"/"+inv["digest"]+("/pilot" if pilot else "/full")
+    if not pilot:
+        try:existing=verify_manifest(c,prefix+"/manifest.json")
+        except HTTPError as e:
+            if e.code not in (400,404):raise
+        else:
+            if existing.get("inventory")!=inv or existing.get("compressed_bytes",budget+1)>budget:raise ValueError("existing archive baseline or budget")
+            c.verify_private(existing["chunks"][0]["object"])
+            print("ARCHIVE_REUSED_VERIFIED",table,existing["rows"],flush=True)
+            return existing
     manifest={"schema":"ATLAS_COLD_ARCHIVE_V1","table":table,"inventory":inv,"mode":"PILOT" if pilot else "FULL","chunks":[],"rows":0,"compressed_bytes":0}
     after=0;h=hashlib.sha256();last=0;size=3 if pilot else TABLES[table]
     while after<inv["max_id"]:
@@ -132,7 +147,7 @@ def archive(c,table,pilot=False,budget=MAX_TOTAL):
         manifest["chunks"].append(meta);manifest["rows"]+=len(rows);manifest["compressed_bytes"]+=len(blob);after=next_id;last=last_id
         if pilot:break
         if len(manifest["chunks"])%20==0:print("ARCHIVE_PROGRESS",table,manifest["rows"],flush=True)
-    if c.inventory(table)!=inv:raise ValueError("source changed; do not migrate")
+    if c.inventory(table)!=inv:raise ValueError("source bounds changed; do not migrate")
     if not pilot and (manifest["rows"]!=inv["count"] or last!=inv["max_id"] or h.hexdigest()!=inv["digest"]):raise ValueError("inventory reconciliation failed")
     if pilot and manifest["rows"]!=min(3,inv["count"]):raise ValueError("pilot coverage")
     manifest["row_digest"]=h.hexdigest()
