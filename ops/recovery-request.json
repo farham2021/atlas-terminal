@@ -1,0 +1,5 @@
+{
+  "schema": "ATLAS_RECOVERY_REQUEST_V1",
+  "request_id": "2026-12-11-copilot-feed-freshness",
+  "reason": "Authoritative public JEV snapshot exceeds 75-minute Copilot freshness threshold; trigger existing single-writer workflow. No strategy, threshold, credential or delivery changes."
+}
