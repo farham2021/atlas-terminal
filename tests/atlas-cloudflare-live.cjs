@@ -1,5 +1,6 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
 const crypto=require('node:crypto');
 const base='https://atlas-quant-terminal.pages.dev';
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
@@ -29,6 +30,10 @@ async function main(){
    const begun=Date.now();await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:45000});
    await page.waitForFunction(()=>document.querySelector('#atlas-professional-status [data-key="integrity"][data-level="ok"]'),null,{timeout:30000});
    console.log('LIVE_VERIFIED_FEED_LOAD_MS',viewport.width,Date.now()-begun);
+   await page.waitForFunction(()=>document.querySelector('#jev-mtf-matrix tbody tr[data-symbol="BTC"] td:nth-child(2)')?.textContent.trim()&&document.querySelector('#opsService')?.textContent.includes('JEV snapshot'),null,{timeout:30000});
+   const price=await page.evaluate(async()=>{const s=await window.atlasJevState(),a=s.assets.find(x=>x.symbol==="BTC"),cell=document.querySelector('#jev-mtf-matrix tbody tr[data-symbol="BTC"] td:nth-child(2)');return {rendered:cell.textContent.trim(),expected:window.num?window.num(a.price):a.price,source:a.source,price:a.price}});
+   assert(Number.isFinite(price.price)&&price.price>0&&price.rendered!=="—");
+   console.log('LIVE_SERVICE_AND_BTC_RENDER_MS',viewport.width,Date.now()-begun,JSON.stringify(price));
    assert.equal(await page.locator('#atlas-professional-status .pro-stat').count(),8);
    assert.equal(await page.locator('#atlas-primary-nav button').count(),4);
    const s=await page.evaluate(()=>window.atlasJevState());assert(valid.some(x=>x.time===s.ts_utc)||Date.now()-Date.parse(s.ts_utc)<=18000000);
@@ -40,7 +45,23 @@ async function main(){
    await page.locator('#atlas-professional-nav button[data-pro-tab="futures"]').click();assert(await page.locator('#paper-calculator').isVisible());
    // Disposable context: exercise the real import UI, idempotency and conflict rejection.
    await page.locator('#atlas-professional-nav button[data-pro-tab="portfolio"]').click();
-   const backup={schema:"ATLAS_LOCAL_JOURNAL_V1",exported_at:new Date().toISOString(),records:[{id:"atlas-live-import-fixture",ts:"2026-01-01T00:00:00.000Z",type:"note",note:"ATLAS acceptance fixture only"}]};
+   const oldPage=await page.context().newPage();
+   await oldPage.goto('https://farham2021.github.io/atlas-terminal/desk/',{waitUntil:'domcontentloaded',timeout:45000});
+   await oldPage.waitForFunction(()=>window.AtlasJournal&&document.querySelector('#journalExport'));
+   // Synthetic data only, in a fresh CI browser origin; never use the user's real journal.
+   const seed={schema:"ATLAS_LOCAL_JOURNAL_V1",exported_at:new Date().toISOString(),records:[{id:"atlas-live-import-fixture",ts:"2026-01-01T00:00:00.000Z",type:"note",note:"ATLAS acceptance fixture only"}]};
+   await oldPage.evaluate(data=>window.AtlasJournal.importJSON(JSON.stringify(data)),seed);
+   await oldPage.locator('#atlas-primary-nav button[data-group="home"]').click();
+   await oldPage.locator('#nav button[data-tab="portfolio"]').click();
+   const downloadPromise=oldPage.waitForEvent('download');
+   await oldPage.locator('#journalExport').click();
+   const download=await downloadPromise;
+   const backup=JSON.parse(await fs.readFile(await download.path(),'utf8'));
+   assert.deepEqual(backup.records,seed.records);
+   assert.equal(await oldPage.evaluate(()=>window.AtlasJournal.load().length),1);
+   await oldPage.close();
+   assert.equal(await page.evaluate(()=>window.AtlasJournal.load().length),0,'origins must stay isolated');
+   console.log('LIVE_OLD_ORIGIN_EXPORT_PASS',viewport.width);
    const upload=async data=>page.locator('#journalImport').setInputFiles({name:'acceptance.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
    await upload(backup);
    await page.waitForFunction(()=>window.AtlasJournal.load().some(x=>x.id==="atlas-live-import-fixture"));
