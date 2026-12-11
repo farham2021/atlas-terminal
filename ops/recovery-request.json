@@ -1,5 +1,5 @@
 {
-  "schema": "ATLAS_RECOVERY_REQUEST_V1",
-  "request_id": "2026-12-11-copilot-feed-freshness",
-  "reason": "Authoritative public JEV snapshot exceeds 75-minute Copilot freshness threshold; trigger existing single-writer workflow. No strategy, threshold, credential or delivery changes."
+  "reason": "Refresh stale verified JEV reference for local paper PNL",
+  "requested_at": "2026-12-11T21:15:00Z",
+  "mode": "existing-read-only-feed"
 }
