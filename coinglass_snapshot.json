@@ -2,7 +2,7 @@
   "schema_version": "atlas_coinglass_derivatives_v1",
   "source": "CoinGlass",
   "scope": "MARKET_CONTEXT_ONLY",
-  "fetched_at_utc": "2026-12-11T12:01:12Z",
+  "fetched_at_utc": "2026-12-11T12:33:16Z",
   "status": "UNAVAILABLE",
   "symbols": {},
   "error": "COINGLASS_CODE_401"
