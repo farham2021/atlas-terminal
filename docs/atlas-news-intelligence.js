@@ -4,7 +4,7 @@
 const SCHEMA="ATLAS_NEWS_INTELLIGENCE_V1",BASE="https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-news-feed/";
 const NAMES=["coindesk","cointelegraph","fed","bls","ecb","bea","sec","cryptopanic","newsapi","gdelt","fred","nasdaq","whale_alert","dexscreener","geckoterminal","world_gold_council","cme","usgs","binance","okx","coinbase","codal","tsetmc","cbi","sena"];
 const STATES=["NEWS_OK","DATA_ONLY","INDEX_ONLY","STALE","BLOCKED","UNAVAILABLE"];
-const EVENTS=["MONETARY_POLICY","ECONOMIC_RELEASE","REGULATORY_NOTICE","EXCHANGE_INCIDENT","MINERALS_UPDATE","IRAN_CENTRAL_BANK_RELEASE","EXCHANGE_NOTICE","LISTING","DELISTING"];
+const EVENTS=["MONETARY_POLICY","ECONOMIC_RELEASE","REGULATORY_NOTICE","EXCHANGE_INCIDENT","MINERALS_UPDATE","IRAN_CENTRAL_BANK_RELEASE","EXCHANGE_NOTICE","LISTING","DELISTING","TRADING_SUSPENSION"];
 const age=(t,now)=>now-Date.parse(t);
 const validTime=(t,now,max)=>Number.isFinite(age(t,now))&&age(t,now)>=-120000&&age(t,now)<=max;
 function safeUrl(v){try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password&&(!u.port||u.port==="443")&&v.length<=1500}catch{return false}}
@@ -27,7 +27,7 @@ if(typeof module==="object"&&module.exports){module.exports={validate,NAMES,STAT
 const doc=root.document,$=id=>doc.getElementById(id),host=$("atlas-news-intelligence");if(!host)return;
 const fa=()=>doc.documentElement.lang!=="en",t=(a,b)=>fa()?a:b,el=(tag,text,cls)=>{const x=doc.createElement(tag);if(text!==undefined)x.textContent=String(text);if(cls)x.className=cls;return x};
 const label={NEWS_OK:["خبر معتبر","News validated"],DATA_ONLY:["داده بازار؛ نه خبر","Data only"],INDEX_ONLY:["فهرست خبر؛ زمان انتشار تأیید نشده","Indexed only"],STALE:["قدیمی","Stale"],BLOCKED:["مسدود","Blocked"],UNAVAILABLE:["ناموجود","Unavailable"]};
-const events={MONETARY_POLICY:["سیاست پولی","Monetary policy"],ECONOMIC_RELEASE:["انتشار داده اقتصادی","Economic release"],REGULATORY_NOTICE:["اطلاعیه مقرراتی","Regulatory notice"],EXCHANGE_INCIDENT:["رخداد عملیاتی صرافی","Exchange incident"],MINERALS_UPDATE:["اطلاعیه مواد معدنی","Minerals update"],IRAN_CENTRAL_BANK_RELEASE:["اطلاعیه بانک مرکزی","Iran central bank release"],EXCHANGE_NOTICE:["اطلاعیه بازار","Exchange notice"],LISTING:["اعلان لیست‌شدن","Listing announcement"],DELISTING:["اعلان حذف نماد","Delisting announcement"]};
+const events={MONETARY_POLICY:["سیاست پولی","Monetary policy"],ECONOMIC_RELEASE:["انتشار داده اقتصادی","Economic release"],REGULATORY_NOTICE:["اطلاعیه مقرراتی","Regulatory notice"],EXCHANGE_INCIDENT:["رخداد عملیاتی صرافی","Exchange incident"],MINERALS_UPDATE:["اطلاعیه مواد معدنی","Minerals update"],IRAN_CENTRAL_BANK_RELEASE:["اطلاعیه بانک مرکزی","Iran central bank release"],EXCHANGE_NOTICE:["اطلاعیه بازار","Exchange notice"],LISTING:["اعلان لیست‌شدن","Listing announcement"],DELISTING:["اعلان حذف نماد","Delisting announcement"],TRADING_SUSPENSION:["تعلیق معاملات","Trading suspension"]};
 const time=v=>new Intl.DateTimeFormat(fa()?"fa-IR-u-ca-persian-nu-latn":"en-GB",{timeZone:"Asia/Tehran",dateStyle:"medium",timeStyle:"short"}).format(new Date(v));
 let last=null,delivery=null,busy=false;
 function link(url,txt){const a=el("a",txt);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a}
@@ -40,14 +40,14 @@ function render(){
  if(!last||!validTime(last.generated_at,Date.now(),7200000)){s.textContent=t("فید تازه و معتبر در دسترس نیست؛ هیچ هشدار ساختگی نمایش داده نمی‌شود.","Fresh verified feed unavailable; no synthetic warning.");return}
  const p=last;host.dataset.status=p.status;host.dataset.generatedAt=p.generated_at;
  s.textContent=t("فید پژوهشی · پوشش ناقص · خبر معتبر: ","Research feed · partial coverage · validated news: ")+p.counts.NEWS_OK+"/25 · "+t("داده بازار: ","Data only: ")+p.counts.DATA_ONLY+" · "+time(p.generated_at)+" · X DEFERRED";
- const agents=$("atlas-news-intelligence-agents");for(const [name,a] of Object.entries(p.agents||{})){agents.append(el("span",name+" · "+a.verified_news+"/"+a.sources+" news","news-chip"))}
+ const agents=$("atlas-news-intelligence-agents");if(p.universe)agents.append(el("span",t("دامنه بازار: ","Market universe: ")+JSON.stringify(p.universe),"news-chip"));for(const [name,a] of Object.entries(p.agents||{})){agents.append(el("span",name+" · "+a.verified_news+"/"+a.sources+" news","news-chip"))}
  const wbox=$("atlas-news-intelligence-warnings");wbox.append(el("h3",t("هشدار و اجماع خبری","News consensus and warnings")));
  if(!p.warnings.length)wbox.append(el("p",t("هیچ هشدار دارای اجماع خبری کافی ثبت نشده است. این به معنی نبود ریسک نیست.","No warning with sufficient independent news consensus. This does not imply absence of risk.")));
  for(const w of p.warnings){const d=el("div","","news-row");d.append(el("strong",w.symbol+" · "+w.status+" · "+w.direction),el("small",w.trigger+" · "+t("امتیاز شواهد، نه احتمال: ","Evidence score, not probability: ")+w.impact_score+" · "+time(w.observed_at)));for(const url of w.sources)d.append(link(url,t("منبع","Source")));wbox.append(d)}
  const l=p.learning;$("atlas-news-intelligence-learning").append(el("p",t("Self-Learning پژوهشی · نمونه ارزیابی‌شده: ","Observation-only learning · evaluated: ")+l.evaluated+" · "+t("در انتظار: ","Pending: ")+l.pending+" · "+t("وزن‌ها قفل؛ OOS تأیید نشده","Weights locked; OOS unapproved")));
- const d=$("atlas-news-intelligence-delivery");d.append(el("p",t("تحویل اعلان خبری: ","News delivery: ")+(["telegram","ntfy"].map(k=>k+" "+(delivery?.channels?.[k]?.status||"UNVERIFIED")).join(" · "))));
+ const d=$("atlas-news-intelligence-delivery");d.append(el("p",t("تحویل اعلان خبری: ","News delivery: ")+(["telegram","ntfy"].map(k=>k+" "+(delivery?.channels?.[k]?.status||"UNVERIFIED")+(delivery?.channels?.[k]?.last_receipt?" · API receipt":"")).join(" · "))));
  const health=$("atlas-news-intelligence-health");for(const name of NAMES){const h=p.health[name],row=el("div","","news-row");row.dataset.source=name;row.dataset.status=h.status;row.append(el("strong",name+" · "+label[h.status][fa()?0:1]),el("small",h.items+" "+t("رکورد","records")+" · "+h.fresh_items+" "+t("تازه","fresh")+" · "+(h.latest?time(h.latest):h.reason||"—")));health.append(row)}
- const list=$("atlas-news-intelligence-events");for(const e of p.events.slice().sort((a,b)=>Date.parse(b.published_at)-Date.parse(a.published_at))){const row=el("div","","news-row");row.append(el("strong",e.source+" · "+(events[e.event]?.[fa()?0:1]||e.category)),el("small",time(e.published_at)+" · "+e.clock+" · "+e.direction),link(e.url,t("مشاهده منبع","Open original source")));list.append(row)}
+ const list=$("atlas-news-intelligence-events");for(const e of p.events.slice().sort((a,b)=>Date.parse(b.published_at)-Date.parse(a.published_at))){const row=el("div","","news-row");row.append(el("strong",e.source+" · "+(events[e.event]?.[fa()?0:1]||e.category)),el("small",time(e.published_at)+" · "+e.clock+" · "+e.direction+(Number.isFinite(e.impact_score)?" · "+t("اولویت: ","Priority: ")+e.impact_score:"")),link(e.url,t("مشاهده منبع","Open original source")));list.append(row)}
  }
 async function refresh(){
  if(busy)return;busy=true;$("atlas-news-intelligence-refresh").disabled=true;

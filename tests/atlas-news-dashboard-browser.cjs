@@ -10,7 +10,6 @@ const BASE=process.env.NEWS_TEST_BASE||"http://127.0.0.1:8765",FEED_URL="https:/
  await page.waitForFunction(()=>window.AtlasJournal&&document.querySelector("#atlas-news-intelligence-refresh"));
  await page.evaluate(()=>window.AtlasJournal.add({type:"note",note:"NEWS_REGRESSION_FIXTURE"}));const before=await page.evaluate(()=>JSON.stringify(window.AtlasJournal.load()));
  await page.locator('#atlas-primary-nav button[data-group="macro"]').click();
- await page.locator('#nav button[data-tab="news"]').click();
  await page.locator("#atlas-news-intelligence[data-status=PARTIAL]").waitFor({timeout:30000});
  assert.equal(await page.locator("#atlas-news-intelligence-health [data-source]").count(),25);
  assert(await page.locator("#atlas-news-intelligence-events a").count()>0);
