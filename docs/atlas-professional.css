@@ -1,0 +1,35 @@
+/* Isolated professional shell: existing IDs, controls, trading logic and modules preserved. */
+:root{--pro-bg:#080e18;--pro-card:#111c2d;--pro-border:#26364b;--pro-text:#e8f0fa;--pro-muted:#a0b1c8;--pro-accent:#67d5f5;--pro-fill:#17263a;--pro-green:#65d7ab}
+html[data-pro-theme=light]{--pro-bg:#f2f5fa;--pro-card:#fff;--pro-border:#ced9e8;--pro-text:#15273e;--pro-muted:#52647c;--pro-accent:#005d80;--pro-fill:#e6eef7;--pro-green:#126b47;color-scheme:light}
+html:has(.atlas-professional),body.atlas-professional{background:var(--pro-bg);color:var(--pro-text);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.atlas-professional main{max-width:1440px;padding-inline:clamp(12px,2.6vw,36px)}
+.atlas-professional main>header{padding:18px 0 14px;border-bottom:1px solid var(--pro-border)}
+.atlas-professional main>header h1{font-size:clamp(21px,2.4vw,32px);letter-spacing:-.035em;font-weight:750}
+.atlas-professional .card{background:var(--pro-card);border:1px solid var(--pro-border);border-radius:12px;padding:clamp(12px,1.8vw,22px);box-shadow:none}
+.atlas-professional .card h2{font-weight:700;font-size:16px;letter-spacing:-.015em}
+.atlas-professional .row{border-color:var(--pro-border)}
+.atlas-professional .muted,.atlas-professional small,.atlas-professional .empty{color:var(--pro-muted)}
+.atlas-professional button,.atlas-professional input,.atlas-professional select{background:var(--pro-fill);color:var(--pro-text);border:1px solid var(--pro-border);border-radius:8px}
+.atlas-professional button.active,.atlas-professional .primary{background:#126184;color:white;border-color:#2489ae}
+.atlas-professional button:focus-visible,.atlas-professional input:focus-visible,.atlas-professional select:focus-visible{outline:2px solid var(--pro-accent);outline-offset:2px}
+.atlas-professional button:disabled{opacity:.45;cursor:not-allowed}
+.atlas-professional .up{color:var(--pro-green)}
+.atlas-professional #atlas-primary-nav,.atlas-professional #nav{background:var(--pro-bg);border-bottom:1px solid var(--pro-border)}
+.atlas-professional #atlas-primary-nav button{font-size:13px;min-height:42px}
+.atlas-professional #atlas-live-ticker{background:var(--pro-card);color:var(--pro-text);border-color:var(--pro-border)}
+.atlas-professional .metric{font-variant-numeric:tabular-nums;font-size:clamp(17px,2vw,28px)}
+.atlas-professional table{font-size:13px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.atlas-professional th,.atlas-professional td{padding:9px 10px;border-bottom:1px solid var(--pro-border)}
+.atlas-professional th{color:var(--pro-muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+#atlas-professional-status{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.pro-stat{background:var(--pro-card);border:1px solid var(--pro-border);padding:12px;border-radius:10px;min-width:0}
+.pro-stat small,.pro-stat strong{display:block;overflow-wrap:anywhere}.pro-stat strong{font-size:14px;margin-block-start:5px;font-variant-numeric:tabular-nums}
+.pro-stat[data-level=ok] strong{color:var(--pro-green)}.pro-stat[data-level=warning] strong{color:#c68832}.pro-stat[data-level=bad] strong{color:#e86d7a}
+#atlas-professional-nav{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-block:8px 14px}
+#atlas-professional-nav button{font-size:12px;padding:8px 11px}
+#atlas-professional-nav .pro-theme{margin-inline-start:auto}
+#atlas-professional-nav .pro-transfer{flex-basis:100%;color:var(--pro-muted);font-size:12px;line-height:1.6}
+#atlas-professional-nav .pro-transfer a{color:var(--pro-accent)}
+@media(max-width:768px){#atlas-professional-status{grid-template-columns:repeat(2,minmax(0,1fr))}.pro-stat{padding:9px}.pro-stat strong{font-size:13px}.atlas-professional #atlas-primary-nav{background:var(--pro-bg)!important}.atlas-professional #nav{top:0}.atlas-professional main>header{padding:9px 0}.atlas-professional #atlas-professional-nav .pro-theme{margin-inline-start:0}.atlas-professional table{font-size:12px}}
+/* Existing dark chart surfaces and external widgets retain their own themes. */
+html[data-pro-theme=light] .atlas-professional .tag{color:#e8f0fa}

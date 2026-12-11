@@ -1,0 +1,59 @@
+name: ATLAS Professional Preview
+on:
+  push:
+    branches: [atlas-professional-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: atlas-professional-preview
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build isolated static package
+        run: |
+          node --check docs/atlas-professional.js
+          python scripts/build_professional_preview.py
+      - name: Verify existing panels and module preservation
+        run: |
+          git fetch --depth=1 origin main
+          python - <<'PY'
+          import subprocess
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class P(HTMLParser):
+              def __init__(self): super().__init__();self.ids=set();self.scripts=set()
+              def handle_starttag(self,t,a):
+                  d=dict(a)
+                  if 'id' in d:self.ids.add(d['id'])
+                  if t=='script' and 'src' in d:self.scripts.add(d['src'])
+          old=P();old.feed(subprocess.check_output(['git','show','FETCH_HEAD:docs/index.html'],text=True))
+          new=P();new.feed(Path('_professional/desk/index.html').read_text())
+          assert old.ids<=new.ids,old.ids-new.ids
+          assert old.scripts<=new.scripts,old.scripts-new.scripts
+          print("PRESERVED_IDS",len(old.ids),"PRESERVED_SCRIPT_REFERENCES",len(old.scripts))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atlas-professional-cloudflare-static
+          path: _professional/
+          include-hidden-files: false
+          retention-days: 7
+      - name: Check Cloudflare deployment authorization (no secret output)
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ACCOUNT" ]; then
+            echo 'CLOUDFLARE_AUTHORIZATION_MISSING'
+            echo '### Preview built; Cloudflare account authorization unavailable' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'CLOUDFLARE_CREDENTIALS_PRESENT — require verified E2E and explicit target project before deployment'
+          fi

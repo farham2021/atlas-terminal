@@ -1,0 +1,25 @@
+"""Build a static professional preview, no market/private snapshots or credentials."""
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+root=Path(__file__).resolve().parents[1]
+out=root/"_professional"
+if out.exists():shutil.rmtree(out)
+out.mkdir()
+for name in ("desk","docs","assets","jev"):(out/name).mkdir()
+allowed={".html",".css",".js",".mjs",".svg",".png",".webmanifest",".ico",".woff",".woff2"}
+for src,dsts in [(root/"docs",[out/"desk",out/"docs"]),(root/"assets",[out/"assets"])]:
+    for p in src.iterdir():
+        if p.is_file() and p.suffix in allowed:
+            for dst in dsts:shutil.copy2(p,dst/p.name)
+shutil.copy2(root/"jev.html",out/"jev/index.html")
+shutil.copy2(root/"atlas-dashboard.html",out/"atlas-dashboard.html")
+(out/"index.html").write_text('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="0;url=./desk/"><title>ATLAS Professional Terminal</title></head><body><a href="./desk/">Launch ATLAS Terminal</a></body></html>',encoding="utf8")
+(out/"_redirects").write_text("/ /desk/ 302\n",encoding="utf8")
+(out/"_headers").write_text("/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n/desk/sw.js\n  Cache-Control: no-cache\n/docs/sw.js\n  Cache-Control: no-cache\n",encoding="utf8")
+subprocess.run([sys.executable,str(root/"scripts/build_atlas_app.py"),"--site",str(out)],check=True)
+assert not list(out.rglob("*.json"))
+assert not list(out.rglob("*.py"))
+assert all(p.stat().st_size<=25*1024*1024 for p in out.rglob("*") if p.is_file())
+print("PROFESSIONAL_STATIC_BUILD_PASS",sum(p.is_file() for p in out.rglob("*")))

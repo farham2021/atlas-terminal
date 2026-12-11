@@ -13,7 +13,7 @@ on:
       - 'tests/**'
       - '.github/workflows/atlas-web-e2e.yml'
   push:
-    branches: [main]
+    branches: [main, atlas-professional-preview]
     paths:
       - docs/index.html
       - atlas-dashboard.html
