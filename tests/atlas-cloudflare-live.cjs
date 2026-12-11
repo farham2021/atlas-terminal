@@ -64,11 +64,15 @@ async function main(){
    console.log('LIVE_OLD_ORIGIN_EXPORT_PASS',viewport.width);
    const upload=async data=>page.locator('#journalImport').setInputFiles({name:'acceptance.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
    await upload(backup);
+   await page.locator('#journalCommitImport').click();
    await page.waitForFunction(()=>window.AtlasJournal.load().some(x=>x.id==="atlas-live-import-fixture"));
    await upload(backup);
+   await page.locator('#journalCommitImport').click();
    await page.waitForFunction(()=>document.getElementById("journalImport").value==="");
    assert.equal(await page.evaluate(()=>window.AtlasJournal.load().filter(x=>x.id==="atlas-live-import-fixture").length),1);
    await upload({...backup,records:[{...backup.records[0],note:"CONFLICT"}]});
+   await page.locator("#journalKeepExisting").click();
+   await page.locator("#journalCommitImport").click();
    await page.waitForFunction(()=>document.getElementById("journalImport").value==="");
    assert.equal(await page.evaluate(()=>window.AtlasJournal.load().find(x=>x.id==="atlas-live-import-fixture").note),"ATLAS acceptance fixture only");
    await page.reload({waitUntil:'domcontentloaded'});

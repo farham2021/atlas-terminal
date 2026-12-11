@@ -1,7 +1,7 @@
 /* Local-only personal journal; no network calls. */
 (function(root){
 "use strict";
-const KEY="atlas_personal_journal_v1",SCHEMA="ATLAS_LOCAL_JOURNAL_V1",MAX=2000;
+const KEY="atlas_personal_journal_v1",BACKUP_KEY="atlas_personal_journal_migration_backup_v1",SCHEMA="ATLAS_LOCAL_JOURNAL_V1",MAX=2000;
 const finite=n=>typeof n==="number"&&Number.isFinite(n),positive=n=>finite(n)&&n>0;
 const text=(v,max=2000)=>typeof v==="string"&&v.length<=max;
 const date=v=>text(v,40)&&Number.isFinite(Date.parse(v));
@@ -44,9 +44,39 @@ function create(storage){
  function add(x){const list=load();const id=root.crypto?.randomUUID?.()||String(Date.now())+"-"+Math.random().toString(36).slice(2);return write([...list,{...x,id,ts:new Date().toISOString()}])}
  function close(id,exit,cost){const list=load(),i=list.findIndex(x=>x.id===id&&x.type==="paper"&&x.status==="OPEN");if(i<0)throw Error("Open paper record not found");list[i]={...list[i],exit,cost,status:"CLOSED",closed_at:new Date().toISOString()};return write(list)}
  function exportJSON(){return JSON.stringify({schema:SCHEMA,exported_at:new Date().toISOString(),records:load()},null,2)}
- function importJSON(raw){if(typeof raw!=="string"||raw.length>3000000)throw Error("Backup too large");const obj=JSON.parse(raw);if(obj.schema!==SCHEMA)throw Error("Wrong backup schema");const incoming=validate(obj.records),old=load(),map=new Map(old.map(r=>[r.id,r]));for(const r of incoming){if(map.has(r.id)&&JSON.stringify(map.get(r.id))!==JSON.stringify(r))throw Error("Conflicting record ID; import cancelled");map.set(r.id,r)}return write([...map.values()])}
+ function previewImport(raw,keepExisting=false){
+  if(typeof raw!=="string"||raw.length>3000000)throw Error("Backup too large");
+  const obj=JSON.parse(raw);if(obj?.schema!==SCHEMA)throw Error("Wrong backup schema");
+  const incoming=validate(obj.records),old=load(),map=new Map(old.map(r=>[r.id,r]));
+  const conflicts=[];let added=0,duplicates=0;
+  for(const r of incoming){if(map.has(r.id)){if(JSON.stringify(map.get(r.id))!==JSON.stringify(r))conflicts.push(r.id);else duplicates++}else{map.set(r.id,r);added++}}
+  const canCommit=conflicts.length===0||keepExisting===true;
+  if(canCommit)validate([...map.values()]);
+  return {raw,keepExisting:keepExisting===true,base:JSON.stringify(old),added,duplicates,conflicts,canCommit,existing:old.length,incoming:incoming.length};
+ }
+ function commitImport(plan){
+  if(!plan||typeof plan.base!=="string"||JSON.stringify(load())!==plan.base)throw Error("Journal changed after preview; preview again");
+  const checked=previewImport(plan.raw,plan.keepExisting);
+  if(!checked.canCommit)throw Error("Conflicting record ID; import cancelled");
+  const old=load(),map=new Map(old.map(r=>[r.id,r]));
+  for(const r of validate(JSON.parse(checked.raw).records))if(!map.has(r.id))map.set(r.id,r);
+  const rows=validate([...map.values()]),after=JSON.stringify(rows);
+  if(after.length>1500000)throw Error("Journal limit reached; export existing records");
+  if(after===checked.base)return old;
+  // Backup must succeed before changing any personal records.
+  storage.setItem(BACKUP_KEY,JSON.stringify({schema:SCHEMA,before:checked.base,after,created_at:new Date().toISOString()}));
+  return write(rows);
+ }
+ function importJSON(raw){return commitImport(previewImport(raw))}
+ function rollbackImport(){
+  const raw=storage.getItem(BACKUP_KEY);if(!raw)throw Error("No migration backup");
+  const b=JSON.parse(raw);
+  if(b.schema!==SCHEMA||typeof b.before!=="string"||typeof b.after!=="string")throw Error("Invalid migration backup");
+  if(JSON.stringify(load())!==b.after)throw Error("Journal changed since import; rollback refused to protect later records");
+  return write(validate(JSON.parse(b.before)));
+ }
  function stats(){const rows=load().filter(r=>r.type==="paper"&&r.status==="CLOSED").sort((a,b)=>a.closed_at.localeCompare(b.closed_at));let streak=0,maxLoss=0,sum=0,wins=0;for(const x of rows){sum+=x.realized_r;if(x.pnl>0){wins++;streak=0}else if(x.pnl<0){maxLoss=Math.max(maxLoss,++streak)}else streak=0}return {closed:rows.length,wins,winRate:rows.length?wins/rows.length:null,meanR:rows.length?sum/rows.length:null,maxLossStreak:maxLoss}}
- return {load,add,close,exportJSON,importJSON,stats};
+ return {load,add,close,exportJSON,importJSON,previewImport,commitImport,rollbackImport,stats};
 }
-if(typeof module==="object"&&module.exports)module.exports={create,record,KEY};else root.AtlasJournal=create({getItem:k=>root.localStorage.getItem(k),setItem:(k,v)=>root.localStorage.setItem(k,v)});
+if(typeof module==="object"&&module.exports)module.exports={create,record,KEY,BACKUP_KEY};else root.AtlasJournal=create({getItem:k=>root.localStorage.getItem(k),setItem:(k,v)=>root.localStorage.setItem(k,v)});
 })(typeof window==="object"?window:globalThis);

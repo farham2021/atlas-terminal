@@ -169,6 +169,7 @@ else (async()=>{
   await tab('portfolio','home');await page.locator('#journalNote').fill('offline journal fixture');await page.locator('#journalAddNote').click();
   const backup=await page.evaluate(()=>window.AtlasJournal.exportJSON());assert.equal(JSON.parse(backup).records.length,2);
   await page.locator('#journalImport').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(backup)});
+  await page.locator('#journalCommitImport').click();
   await page.waitForFunction(()=>document.querySelector('#journalStatus').textContent.includes('Backup merged'));
   assert.equal(await page.evaluate(()=>window.AtlasJournal.load().length),2);
   await page.locator('#journalImport').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{"schema":"bad"}')});
