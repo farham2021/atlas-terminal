@@ -27,7 +27,8 @@ jobs:
           p=json.loads(json.loads(raw)['payload'])
           # Replay at recorded observation time only; live freshness assessed separately.
           from datetime import datetime,timezone
-          observed=parse(p['ts_utc'])
+          stamps=[parse(p['ts_utc'])]+[parse(x.get(k)) for x in p['derivatives']['symbols'].values() for k in ('oi_at','funding_observed_at')]
+          observed=max(x for x in stamps if x is not None)
           d=derive(raw,observed)
           assert d['scope']=='EXCHANGE_ONLY' and d['global_oi'] is None and len(d['symbols'])>0
           q=json.loads(Path('/tmp/alternative.json').read_bytes())
