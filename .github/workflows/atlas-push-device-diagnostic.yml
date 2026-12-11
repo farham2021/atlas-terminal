@@ -1,0 +1,56 @@
+name: ATLAS One-time Apple Push Diagnostic
+on:
+  push:
+    branches: [ops/push-device-diagnostic-20261211]
+    paths: ['.github/workflows/atlas-push-device-diagnostic.yml']
+permissions:
+  contents: read
+concurrency:
+  group: atlas-push-device-diagnostic-20261211
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Send labelled diagnostic to previously enrolled Apple devices
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          npm install --ignore-scripts --no-save --package-lock=false --no-audit --no-fund web-push@3.6.7 >/dev/null
+          node <<'JS'
+          const webpush=require('web-push');
+          (async()=>{
+            const base=process.env.SUPABASE_URL, key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+            if(!base||!key||new URL(base).hostname!=='onnyytvtfcvlzkagijzz.supabase.co')throw Error('wrong project');
+            async function read(path){
+              const r=await fetch(base.replace(/\/$/,'')+'/rest/v1/'+path,{headers:{apikey:key,Authorization:'Bearer '+key},signal:AbortSignal.timeout(10000)});
+              if(!r.ok)throw Error('registry HTTP '+r.status);
+              return r.json();
+            }
+            const [config,subs]=await Promise.all([read('atlas_push_config?id=eq.1&select=vapid_public,vapid_private'),read('atlas_push_subscriptions?select=subscription&limit=10')]);
+            const c=config[0];if(!c?.vapid_public||!c?.vapid_private)throw Error('configuration unavailable');
+            const stats={apple_devices:0,accepted:0,unconfirmed:0};
+            for(const row of subs){
+              const sub=row.subscription;
+              let u;try{u=new URL(sub.endpoint)}catch{continue}
+              if(u.protocol!=='https:'||u.username||u.password||u.port||!(u.hostname==='web.push.apple.com'||u.hostname.endsWith('.web.push.apple.com')))continue;
+              stats.apple_devices++;
+              try{
+                const msg={title:'ATLAS · تست دریافت هشدار آیفون',body:'تست اختصاصی مسیر اعلان بازار؛ سیگنال معاملاتی نیست. دریافت این پیام را تأیید کنید.',tag:'atlas-apple-diagnostic-20261211',url:'alerts'};
+                const d=webpush.generateRequestDetails(sub,JSON.stringify(msg),{TTL:900,urgency:'high',vapidDetails:{subject:'https://farham2021.github.io/atlas-terminal/desk/',publicKey:c.vapid_public,privateKey:c.vapid_private}});
+                const res=await fetch(d.endpoint,{method:'POST',headers:d.headers,body:d.body,redirect:'error',signal:AbortSignal.timeout(10000)});
+                console.log('APPLE_DIAGNOSTIC_HTTP',res.status);
+                if(res.ok)stats.accepted++;else stats.unconfirmed++;
+              }catch{stats.unconfirmed++;}
+            }
+            console.log('APPLE_DIAGNOSTIC_RESULT',JSON.stringify(stats));
+            if(!stats.apple_devices||stats.unconfirmed)process.exitCode=1;
+          })().catch(()=>{console.error('Diagnostic failed without printing credentials');process.exitCode=1});
+          JS
