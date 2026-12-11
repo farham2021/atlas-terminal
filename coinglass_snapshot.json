@@ -2,8 +2,219 @@
   "schema_version": "atlas_coinglass_derivatives_v1",
   "source": "CoinGlass",
   "scope": "MARKET_CONTEXT_ONLY",
-  "fetched_at_utc": "2026-12-11T21:20:09Z",
+  "fetched_at_utc": "2026-12-11T21:59:51.950807+00:00",
   "status": "UNAVAILABLE",
   "symbols": {},
-  "error": "COINGLASS_CODE_401"
+  "error": "PAID_AGGREGATE_NOT_AUTHORIZED",
+  "venue_fallback": {
+    "scope": "EXCHANGE_ONLY",
+    "source": "OKX_SWAP",
+    "status": "PARTIAL",
+    "snapshot_at": "2026-12-11T21:54:27.390894+00:00",
+    "input_sha256": "2030636d1e386bbec7afffa574c9fd1fabcaf44cfbc1335d003b38992aebe93a",
+    "symbols": {
+      "AAVE": {
+        "source": "OKX_SWAP",
+        "instrument": "AAVE-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 12055822.842600007,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": -0.00804854452687,
+        "funding_observed_at": "2026-12-11T21:59:30.231000+00:00",
+        "funding_interval_hours": 8.0
+      },
+      "ADA": {
+        "source": "OKX_SWAP",
+        "instrument": "ADA-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 16407720.684,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": -0.00418151129491,
+        "funding_observed_at": "2026-12-11T21:59:30.157000+00:00",
+        "funding_interval_hours": 8.0
+      },
+      "BNB": {
+        "source": "OKX_SWAP",
+        "instrument": "BNB-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 24965308.9467,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": 0.00399423422388,
+        "funding_observed_at": "2026-12-11T21:59:30.243000+00:00",
+        "funding_interval_hours": 8.0
+      },
+      "BTC": {
+        "source": "OKX_SWAP",
+        "instrument": "BTC-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 1463840421.727046,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": -0.00426112292415,
+        "funding_observed_at": "2026-12-11T21:59:30.829000+00:00",
+        "funding_interval_hours": 8.0
+      },
+      "DOGE": {
+        "source": "OKX_SWAP",
+        "instrument": "DOGE-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 36801025.39799998,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": 0.00406542674658,
+        "funding_observed_at": "2026-12-11T21:59:30.499000+00:00",
+        "funding_interval_hours": 8.0
+      },
+      "DOT": {
+        "source": "OKX_SWAP",
+        "instrument": "DOT-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 6803267.032,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": -0.0094967403853,
+        "funding_observed_at": "2026-12-11T21:59:30.576000+00:00",
+        "funding_interval_hours": 8.0
+      },
+      "ETH": {
+        "source": "OKX_SWAP",
+        "instrument": "ETH-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 959133970.4505019,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": -0.00030534719632,
+        "funding_observed_at": "2026-12-11T21:59:30.872000+00:00",
+        "funding_interval_hours": 8.0
+      },
+      "GRAM": {
+        "source": "OKX_SWAP",
+        "instrument": "GRAM-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 4859777.745,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": 0.0028904365331,
+        "funding_observed_at": "2026-12-11T21:59:32.357000+00:00",
+        "funding_interval_hours": 4.0
+      },
+      "HBAR": {
+        "source": "OKX_SWAP",
+        "instrument": "HBAR-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 4258549.8576,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": -0.00837168247537,
+        "funding_observed_at": "2026-12-11T21:59:32.907000+00:00",
+        "funding_interval_hours": 8.0
+      },
+      "HYPE": {
+        "source": "OKX_SWAP",
+        "instrument": "HYPE-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 83013416.724,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": -0.00136549494211,
+        "funding_observed_at": "2026-12-11T21:59:29.860000+00:00",
+        "funding_interval_hours": 8.0
+      },
+      "LAB": {
+        "source": "OKX_SWAP",
+        "instrument": "LAB-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 1297117.9833300002,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": 0.005,
+        "funding_observed_at": "2026-12-11T21:59:29.502000+00:00",
+        "funding_interval_hours": 4.0
+      },
+      "LINK": {
+        "source": "OKX_SWAP",
+        "instrument": "LINK-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 14978443.009200001,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": 0.00913380714076,
+        "funding_observed_at": "2026-12-11T21:59:30.835000+00:00",
+        "funding_interval_hours": 8.0
+      },
+      "MON": {
+        "source": "OKX_SWAP",
+        "instrument": "MON-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 1482087.71312,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": 0.005,
+        "funding_observed_at": "2026-12-11T21:59:29.632000+00:00",
+        "funding_interval_hours": 4.0
+      },
+      "POL": {
+        "source": "OKX_SWAP",
+        "instrument": "POL-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 3583559.6903,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": -0.00866489532525,
+        "funding_observed_at": "2026-12-11T21:59:30.519000+00:00",
+        "funding_interval_hours": 4.0
+      },
+      "RENDER": {
+        "source": "OKX_SWAP",
+        "instrument": "RENDER-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 1693263.432,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": 0.005,
+        "funding_observed_at": "2026-12-11T21:59:29.424000+00:00",
+        "funding_interval_hours": 4.0
+      },
+      "SOL": {
+        "source": "OKX_SWAP",
+        "instrument": "SOL-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 155286603.22890007,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": 0.01,
+        "funding_observed_at": "2026-12-11T21:59:30.934000+00:00",
+        "funding_interval_hours": 8.0
+      },
+      "SUI": {
+        "source": "OKX_SWAP",
+        "instrument": "SUI-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 14492586.9167,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": -0.00049300994727,
+        "funding_observed_at": "2026-12-11T21:59:32.348000+00:00",
+        "funding_interval_hours": 8.0
+      },
+      "TRX": {
+        "source": "OKX_SWAP",
+        "instrument": "TRX-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 17636561.712,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": 0.00305349462167,
+        "funding_observed_at": "2026-12-11T21:59:31.074000+00:00",
+        "funding_interval_hours": 8.0
+      },
+      "XRP": {
+        "source": "OKX_SWAP",
+        "instrument": "XRP-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 60059983.91999998,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": 0.00825314577997,
+        "funding_observed_at": "2026-12-11T21:59:31.054000+00:00",
+        "funding_interval_hours": 8.0
+      },
+      "ZEC": {
+        "source": "OKX_SWAP",
+        "instrument": "ZEC-USDT-SWAP",
+        "status": "OK",
+        "open_interest_usd": 122802240.5283,
+        "oi_at": "2026-12-11T21:59:49.391000+00:00",
+        "funding_rate_pct": 0.01,
+        "funding_observed_at": "2026-12-11T21:59:29.848000+00:00",
+        "funding_interval_hours": 8.0
+      }
+    },
+    "global_oi": null,
+    "global_funding": null
+  }
 }
