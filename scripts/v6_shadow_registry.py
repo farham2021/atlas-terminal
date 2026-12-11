@@ -5,6 +5,7 @@ import math
 from datetime import datetime, timezone
 from pathlib import Path
 from atlas_reliability_policy import budget_state
+from atlas.market_sessions import context as session_context
 
 SCHEMA = "ATLAS_V6_SHADOW_REGISTRY_V1"
 SEVERITY = {"routine": 1, "watch": 2, "high": 3, "critical": 4}
@@ -70,10 +71,11 @@ def evaluate(payload, previous=None, *, now=None):
         elif tf!="funding" or (now-t).total_seconds()>7200:
             return
         event={"symbol":symbol,"source":source,"timeframe":tf,"observed_at":t.astimezone(timezone.utc).isoformat(),"direction":direction,"trigger":trigger,"urgency":urgency,"action":action,"evidence":evidence,"mode":"SHADOW_ONLY","channels":{c:"NOT_ENABLED_SHADOW" for c in CHANNELS},"existing_telegram_delivery":existing}
+        event["market_session"]=session_context(t)
         key=identity(event)
         prior=old.get(key)
         if prior and SEVERITY[prior["urgency"]]>=SEVERITY[urgency]:
-            active[key]=prior
+            active[key]={**prior,"market_session":event["market_session"]}
             return
         event.update(id=key,revision=prior["revision"]+1 if prior else 1,first_seen=prior["first_seen"] if prior else now.isoformat(),last_update=now.isoformat())
         old[key]=event
