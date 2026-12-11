@@ -1,0 +1,36 @@
+name: ATLAS Verified Data Alternatives Acceptance
+on:
+  push:
+    branches: [release/verified-data-alternatives, main]
+    paths: ['atlas_derivatives_fallback.py','atlas_coinglass_snapshot.py','tests/test_derivatives_fallback.py','.github/workflows/atlas-verified-data-alternatives.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s tests -p test_derivatives_fallback.py -v
+      - run: python atlas_core.py --self-test
+      - name: Verify actual latest source bytes without paid API
+        run: |
+          curl -fsS --max-time 20 https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-jev-feed/atlas_state.jev.json -o /tmp/actual.json
+          python atlas_coinglass_snapshot.py /tmp/alternative.json /tmp/actual.json
+          python - <<'PY'
+          import json
+          from atlas_derivatives_fallback import derive,parse
+          from pathlib import Path
+          raw=Path('/tmp/actual.json').read_bytes()
+          p=json.loads(json.loads(raw)['payload'])
+          # Replay at recorded observation time only; live freshness assessed separately.
+          from datetime import datetime,timezone
+          observed=parse(p['ts_utc'])
+          d=derive(raw,observed)
+          assert d['scope']=='EXCHANGE_ONLY' and d['global_oi'] is None and len(d['symbols'])>0
+          q=json.loads(Path('/tmp/alternative.json').read_bytes())
+          assert q['status']=='UNAVAILABLE' and q['error']=='PAID_AGGREGATE_NOT_AUTHORIZED'
+          print('REAL_VENUE_REPLAY_PASS',len(d['symbols']), 'live',q['venue_fallback']['status'],len(q['venue_fallback']['symbols']))
+          PY
