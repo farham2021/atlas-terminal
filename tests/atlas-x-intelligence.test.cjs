@@ -1,0 +1,8 @@
+const {test}=require("node:test"),assert=require("node:assert/strict"),crypto=require("node:crypto"),{validate}=require("../docs/atlas-x-intelligence.js");
+const now=Date.parse("2026-12-11T18:30:00Z"),ts=new Date(now-60000).toISOString(),schema="ATLAS_X_INTELLIGENCE_V1";
+const payload={schema,mode:"SHADOW_ONLY",generated_at:ts,status:"PARTIAL",trade_authorized:false,items:[{asset:"BTC",event:"selloff",direction:"DOWNSIDE",status:"SOCIAL_WATCH_UNCONFIRMED",authors:2,posts:[{post_id:"12",created_at:ts},{post_id:"13",created_at:ts}],action:"REVIEW_ONLY",trade_authorized:false}]};
+const env=p=>{const s=JSON.stringify(p);return {schema,payload:s,sha256:crypto.createHash("sha256").update(s).digest("hex")}};
+test("valid shadow observations",async()=>assert.equal((await validate(env(payload),now,crypto.webcrypto)).items.length,1));
+test("reject modified hash, expired and promoted output",async()=>{await assert.rejects(validate({...env(payload),sha256:"0".repeat(64)},now,crypto.webcrypto));await assert.rejects(validate(env(payload),now+3600000,crypto.webcrypto));await assert.rejects(validate(env({...payload,trade_authorized:true}),now,crypto.webcrypto));});
+test("reject untrusted link ID and duplicate posts",async()=>{for(const posts of [[{post_id:"https://bad.example",created_at:ts},{post_id:"13",created_at:ts}],[{post_id:"12",created_at:ts},{post_id:"12",created_at:ts}]])await assert.rejects(validate(env({...payload,items:[{...payload.items[0],posts}]}),now,crypto.webcrypto));});
+test("blocked feed with no items stays blocked",async()=>assert.equal((await validate(env({...payload,status:"BLOCKED",items:[]}),now,crypto.webcrypto)).status,"BLOCKED"));

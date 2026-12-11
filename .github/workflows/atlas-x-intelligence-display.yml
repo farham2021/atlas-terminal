@@ -1,0 +1,19 @@
+name: ATLAS X Intelligence Display Tests
+on:
+  push:
+    branches: [upgrade/x-intelligence-display]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/atlas-x-intelligence.test.cjs
+      - run: python scripts/build_professional_preview.py
