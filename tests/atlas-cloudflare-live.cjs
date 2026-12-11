@@ -12,6 +12,7 @@ async function main(){
  for(let i=0;i<60;i++){try{const r=await get(base+'/release.txt?check='+Date.now());if(r.ok&&(await r.text()).trim()===expected){deployed=true;break}}catch{}await new Promise(r=>setTimeout(r,5000))}
  assert(deployed,'Expected Cloudflare release not visible');
  const root=await get(base+'/',{redirect:'manual'});assert([301,302,307,308].includes(root.status),'root redirect');assert(new URL(root.headers.get('location'),base).pathname==='/desk/');
+ const secured=await get(base+'/desk/');assert(secured.ok);assert.match(secured.headers.get('strict-transport-security')||'',/max-age=31536000/);assert.match(secured.headers.get('content-security-policy')||'',/object-src 'none'/);assert.match(secured.headers.get('content-security-policy')||'',/frame-ancestors 'self'/);assert.match(secured.headers.get('permissions-policy')||'',/camera=\(\)/);assert.equal(secured.headers.get('x-content-type-options'),'nosniff');console.log('LIVE_SECURITY_HEADERS_PASS');
  const manifest=await get(base+'/desk/manifest.webmanifest');assert(manifest.ok);assert.equal((await manifest.json()).scope,'./');
  const missing=await get(base+'/atlas_state.jev.json');assert.equal(missing.status,404,'static host must not serve fake API or market data');
  const feedUrls=['https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-jev-feed/atlas_state.jev.json','https://huggingface.co/spaces/Alijafarital/atlas-terminal/resolve/atlas-data/atlas_state.jev.json'];
@@ -36,6 +37,7 @@ async function main(){
    assert(Number.isFinite(price.price)&&price.price>0&&price.rendered!=="—");
    console.log('LIVE_SERVICE_AND_BTC_RENDER_MS',viewport.width,Date.now()-begun,JSON.stringify(price));
    assert.equal(await page.locator('#atlas-professional-status .pro-stat').count(),8);
+   const stamps=await page.evaluate(()=>({fa:document.getElementById('atlas-feed-fa').dateTime,en:document.getElementById('atlas-feed-en').dateTime,snapshot:window.atlasJevTransport.ts_utc}));assert.equal(Date.parse(stamps.fa),Date.parse(stamps.snapshot));assert.equal(stamps.fa,stamps.en);console.log('LIVE_DUAL_CALENDAR_TIMESTAMP_PASS',viewport.width);
    assert.equal(await page.locator('#atlas-primary-nav button').count(),4);
    const s=await page.evaluate(()=>window.atlasJevState());assert(valid.some(x=>x.time===s.ts_utc)||Date.now()-Date.parse(s.ts_utc)<=18000000);
    await page.locator('#atlas-professional-nav button[data-pro-tab="home"]').click();assert(await page.locator('#home').isVisible());
