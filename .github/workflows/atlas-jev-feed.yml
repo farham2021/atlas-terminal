@@ -15,6 +15,7 @@ on:
       - 'iran_data_collector_v2.py'
       - 'atlas_coinglass_snapshot.py'
       - '.github/workflows/atlas-jev-feed.yml'
+      - 'ops/recovery-request.json'
 permissions:
   contents: write
   actions: read

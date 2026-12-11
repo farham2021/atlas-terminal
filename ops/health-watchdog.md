@@ -1,0 +1,2 @@
+# Independent operational watchdog
+Supabase Cron invokes atlas-health-watchdog every 10 minutes using a dedicated Vault secret; never expose the secret. JEV warning at 120 minutes and critical at 240 minutes; lab warning at 30 minutes and critical at 120 minutes. Existing device opt-in and claim ledger prevent repeat sends per incident. No orders or engine writes. Actual generation still requires an available GitHub runner. ops/recovery-request.json can trigger a recovery build from an independently scheduled authorized audit; do not modify experiment state or trading rules.
