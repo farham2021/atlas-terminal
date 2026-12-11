@@ -67,9 +67,13 @@ def decode(kind,raw):
         if d.get("code")!="0":raise ValueError("API_REJECTED")
         return [(x.get("title"),x.get("url"),x.get("pTime"),"PUBLISHED") for page in d["data"] for x in page["details"]],None
     if kind=="coinbase":
-        return [(x.get("name"),"https://status.coinbase.com/incidents/"+x["id"],x.get("created_at"),"INCIDENT_CREATED") for x in d["incidents"] if isinstance(x.get("id"),str) and re.fullmatch(r"[a-zA-Z0-9_-]{4,80}",x["id"])],None
+        return [(x.get("name"),"https://status.coinbase.com/incidents/"+x["id"],x.get("created_at"),"INCIDENT_CREATED",x.get("status") in ("investigating","identified","monitoring")) for x in d["incidents"] if isinstance(x.get("id"),str) and re.fullmatch(r"[a-zA-Z0-9_-]{4,80}",x["id"])],None
     if kind=="gdelt":
         return [(x.get("title"),x.get("url"),x.get("seendate"),"INDEXED_NOT_PUBLISHED") for x in d["articles"]],None
+    if kind=="binance_data":
+        try:ok=d.get("symbol")=="BTCUSDT" and math.isfinite(float(d["lastPrice"])) and float(d["lastPrice"])>0 and int(d["closeTime"])>0
+        except (TypeError,ValueError,KeyError):ok=False
+        return [],int(ok)
     if kind=="bls_data":
         if d.get("status")!="REQUEST_SUCCEEDED":raise ValueError("BLS_REJECTED")
         rows=[x for series in d["Results"]["series"] if series.get("seriesID")=="CUUR0000SA0" for x in series["data"] if re.fullmatch(r"M(0[1-9]|1[0-2])",x.get("period","")) and re.fullmatch(r"\d{4}",x.get("year","")) and re.fullmatch(r"\d+(?:\.\d+)?",x.get("value",""))]
@@ -95,13 +99,14 @@ def source_agent(name,now,fetch=read):
             if not count:raise ValueError("NO_VALID_DATA")
             return name,{**h,"status":"DATA_ONLY","last_success":now.isoformat(),"items":count,"reason":"NO_VERIFIED_NEWS_PUBLICATION_TIME"},[]
         valid=[];seen=set()
-        for title,link,t,clock in rows[:150]:
+        for row in rows[:150]:
+            title,link,t,clock=row[:4];active_incident=bool(len(row)>4 and row[4] is True)
             p=stamp(t)
             # Coinbase shortlink redirect is not trusted; allow its official Statuspage host only.
             safe=clean_url(link) if kind=="gdelt" else official_link(link,origin,url)
             if not safe or not p or not isinstance(title,str) or not title.strip() or p>now+dt.timedelta(seconds=120) or safe in seen:continue
             seen.add(safe)
-            valid.append({"source":name,"origin_group":origin,"category":category,"url":safe,"published_at":p.isoformat(),"clock":clock,"_title":title[:500],"verified":clock=="PUBLISHED","direction":"NEUTRAL","symbols":[]})
+            valid.append({"source":name,"origin_group":origin,"category":category,"url":safe,"published_at":p.isoformat(),"clock":clock,"_title":title[:500],"verified":clock=="PUBLISHED","active_incident":active_incident,"direction":"NEUTRAL","symbols":[]})
         if not valid:
             h["format_diagnostic"]={"parsed":len(rows),"valid_timestamp":sum(stamp(x[2]) is not None for x in rows),"official_link":sum(bool(clean_url(x[1]) if kind=="gdelt" else official_link(x[1],origin,url)) for x in rows)}
             raise ValueError("NO_VALID_DATED_RECORD")
@@ -142,13 +147,36 @@ def classify(e,symbols):
     elif e["source"]=="cbi":e["event"]="IRAN_CENTRAL_BANK_RELEASE"
     elif e["source"]=="cme":e["event"]="EXCHANGE_NOTICE"
     elif e["source"]=="nasdaq":e["event"]="EXCHANGE_NOTICE"
-    if e["source"]!="okx" or re.search(r"\b(?:not|rumou?r|may|might|potential|consider|if)\b",title,re.I):return
+    if re.search(r"\b(?:not|rumou?r|may|might|potential|consider|if|reopen|resum(?:e|ed|ing)|resolved)\b",title,re.I):return
     syms={s for s in re.findall(r"\(([A-Z0-9]{2,15})\)",title) if s in symbols}
     if len(syms)!=1:return
-    if re.search(r"\b(?:delist|delisting)\b",title,re.I):kind,side="DELISTING","BEARISH"
-    elif re.search(r"\b(?:to list|new listing)\b",title,re.I):kind,side="LISTING","BULLISH"
+    source=e["source"]
+    if source=="okx" and e["verified"]:
+        if re.search(r"\b(?:delist|delisting)\b",title,re.I):kind,side="DELISTING","BEARISH"
+        elif re.search(r"\b(?:to list|new listing)\b",title,re.I):kind,side="LISTING","BULLISH"
+        elif re.search(r"\b(?:suspend(?:s|ed|ing)? trading|trading suspension)\b",title,re.I):kind,side="TRADING_SUSPENSION","BEARISH"
+        else:return
+    elif source=="coinbase" and e.get("active_incident") is True and re.search(r"\b(?:suspend(?:s|ed|ing)? trading|trading suspension|trading halt)\b",title,re.I):
+        kind,side="TRADING_SUSPENSION","BEARISH";e["verified"]=True
+    elif source=="sec" and e["verified"] and re.search(r"\b(?:crypto|digital asset|token)\b",title,re.I) and re.search(r"\b(?:suspend(?:s|ed|ing)? trading|trading suspension)\b",title,re.I):
+        kind,side="TRADING_SUSPENSION","BEARISH"
     else:return
     e.update(symbols=sorted(syms),direction=side,event=kind)
+def ranked_symbols(p,now,fetch):
+    rows=[{"symbol":a.get("symbol"),"id":a.get("id"),"rank":a.get("rank")} for a in (p.get("top50") or {}).get("items",[])]
+    coverage="JEV_TOP50_ONLY"
+    try:
+        q=unpack(fetch("https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-market-shadow/latest.json"),"ATLAS_SHADOW_V2")
+        t=stamp(q.get("generated_at"))
+        if t and 0<=(now-t).total_seconds()<=1800 and q.get("mode")=="SHADOW" and q.get("status") in ("OK","PARTIAL"):
+            rows=[{"symbol":a.get("symbol"),"id":a.get("id"),"rank":a.get("rank")} for a in q.get("rows",[]) if type(a.get("rank")) is int and 1<=a["rank"]<=100]
+            coverage="VERIFIED_TOP100_SNAPSHOT"
+    except Exception:pass
+    ranked=[a for a in rows if isinstance(a["symbol"],str) and re.fullmatch(r"[A-Z0-9]{2,15}",a["symbol"]) and type(a["rank"]) is int and 1<=a["rank"]<=100]
+    by={}
+    for x in ranked:by.setdefault(x["symbol"],set()).add(x["id"] or x["rank"])
+    symbols={s for s,ids in by.items() if len(ids)==1}
+    return symbols,{"status":coverage,"ranked":len({a["rank"] for a in ranked}),"unique_symbols":len(symbols)}
 def market_evidence(p,s,now):
     # Existing research warning must be independently fresh, same instrument; no WAIT promotion.
     match=[]
@@ -168,32 +196,52 @@ def quote(p,s,now):
         if t and 0<=(now-t).total_seconds()<=4500 and type(v) in (float,int) and math.isfinite(v) and v>0 and x.get("status")=="OK":
             return {"at":t.isoformat(),"price":v,"venue":x.get("source")}
     return None
-def learning(prior,warnings,p,now):
-    # Prospective observational ledger only. No coefficient change without independent OOS.
-    old={x["id"]:x for x in prior.get("learning",{}).get("records",[]) if isinstance(x,dict) and isinstance(x.get("id"),str)}
+def learning(prior,events,warnings,p,now):
+    """Prospective samples. First quote at/after observation; 24h outcome, never backfill."""
+    old={x["id"]:dict(x) for x in prior.get("learning",{}).get("records",[]) if isinstance(x,dict) and isinstance(x.get("id"),str)}
     for x in old.values():
-        t=stamp(x.get("created_at"))
-        if x.get("outcome")!="PENDING" or not t or now<t+dt.timedelta(hours=24):continue
-        q=quote(p,x["symbol"],now);start=x.get("entry")
-        if not q or not start or q["venue"]!=start["venue"]:continue
-        end=stamp(q["at"])
-        if not end or end<t+dt.timedelta(hours=24):continue
-        if end>t+dt.timedelta(hours=26):x["outcome"]="MISSED_WINDOW";continue
-        x.update(outcome="OBSERVED",exit=q,signed_return=(q["price"]/start["price"]-1)*(1 if x["direction"]=="BULLISH" else -1))
+        t=stamp(x.get("created_at"));state=x.get("outcome")
+        if not t or state not in ("AWAITING_ENTRY","PENDING"):continue
+        q=quote(p,x["symbol"],now);qt=stamp(q["at"]) if q else None
+        if state=="AWAITING_ENTRY":
+            if qt and t<=qt<=t+dt.timedelta(hours=2):
+                x.update(entry=q,outcome="PENDING")
+            elif now>t+dt.timedelta(hours=3):x["outcome"]="MISSED_ENTRY_WINDOW"
+            continue
+        start=x.get("entry");entry=stamp(start.get("at")) if start else None
+        if not entry or now<entry+dt.timedelta(hours=24):continue
+        if qt and q["venue"]==start["venue"] and entry+dt.timedelta(hours=24)<=qt<=entry+dt.timedelta(hours=26):
+            ret=q["price"]/start["price"]-1
+            x.update(outcome="OBSERVED",exit=q,absolute_return=abs(ret),signed_return=ret*(1 if x["direction"]=="BULLISH" else -1) if x["direction"] in ("BULLISH","BEARISH") else None)
+        elif now>entry+dt.timedelta(hours=27):x["outcome"]="MISSED_OUTCOME_WINDOW"
+    # Classify only prospective direction hypotheses or neutral event study.
+    samples=[]
     for w in warnings:
-        if w["status"]!="RESEARCH_WARNING" or w["id"] in old:continue
-        q=quote(p,w["symbol"],now)
-        if q:old[w["id"]]={"id":w["id"],"created_at":now.isoformat(),"symbol":w["symbol"],"direction":w["direction"],"entry":q,"outcome":"PENDING"}
+        if w["status"]=="RESEARCH_WARNING":samples.append((w["id"],w["symbol"],w["direction"],w["trigger"]))
+    for e in events:
+        if e.get("source") not in ("fed","ecb","bea","cbi") or e.get("event") not in ("MONETARY_POLICY","ECONOMIC_RELEASE","IRAN_CENTRAL_BANK_RELEASE") or e["clock"]!="PUBLISHED":continue
+        if not 0<=(now-stamp(e["published_at"])).total_seconds()<=86400:continue
+        # Neutral BTC/ETH context study only; not a claim that an Iranian or macro release moves crypto.
+        for s in ("BTC","ETH"):
+            if quote(p,s,now):samples.append((sha([e["source"],e["url"],s]),s,"NEUTRAL",e["event"]))
+    for key,s,d,trigger in samples:
+        if key not in old and quote(p,s,now):
+            old[key]={"id":key,"created_at":now.isoformat(),"symbol":s,"direction":d,"trigger":trigger,"entry":None,"outcome":"AWAITING_ENTRY"}
     records=sorted(old.values(),key=lambda x:x["created_at"])[-500:]
     observed=[x for x in records if x.get("outcome")=="OBSERVED"]
-    return {"mode":"OBSERVATION_ONLY","records":records,"evaluated":len(observed),"pending":sum(x.get("outcome")=="PENDING" for x in records),"hit_rate":sum(x["signed_return"]>0 for x in observed)/len(observed) if observed else None,"weights_changed":False,"reason":"INDEPENDENT_OOS_NOT_ESTABLISHED"}
+    directional=[x for x in observed if type(x.get("signed_return")) in (int,float)]
+    return {"mode":"OBSERVATION_ONLY","records":records,"evaluated":len(observed),"directional_evaluated":len(directional),"pending":sum(x.get("outcome") in ("AWAITING_ENTRY","PENDING") for x in records),"hit_rate":sum(x["signed_return"]>0 for x in directional)/len(directional) if directional else None,"weights_changed":False,"reason":"INDEPENDENT_OOS_NOT_ESTABLISHED"}
 def run(now,prior=None,fetch=read):
     prior=prior or {};p=market(now,fetch)
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:results=list(pool.map(lambda n:source_agent(n,now,fetch),SOURCES))
     health={n:h for n,h,e in results}
     events=[x for n,h,e in results for x in e]
-    symbols={x.get("symbol") for x in p.get("assets",[]) if isinstance(x.get("symbol"),str)}
-    for e in events:classify(e,symbols)
+    symbols,universe=ranked_symbols(p,now,fetch)
+    symbols.update(x.get("symbol") for x in p.get("assets",[]) if isinstance(x.get("symbol"),str))
+    for e in events:
+        classify(e,symbols)
+        e["impact_score"]=60 if e.get("event") in ("MONETARY_POLICY","TRADING_SUSPENSION","DELISTING") else 40 if e.get("event") else 0
+        e["score_type"]="UNVALIDATED_EVENT_PRIORITY"
     warnings=[]
     for s in sorted(symbols):
         es=[e for e in events if s in e["symbols"]]
@@ -208,10 +256,10 @@ def run(now,prior=None,fetch=read):
         trigger=same[0].get("event","UNCLASSIFIED")
         warnings.append({**c,"id":sha([s,trigger,sorted(e["url"] for e in same)]),"trigger":trigger,"impact_score":min(100,25*max(c["independent_bullish"],c["independent_bearish"])+25*int(m["verified"])),"score_type":"EVIDENCE_HEURISTIC","urgency":"watch","action":"REVIEW_ONLY","observed_at":now.isoformat(),"timeframe":"1h","sources":[e["url"] for e in same],"market_session":session_context(now)})
     # Do not publish copyrighted headlines; retain link, timestamp semantics and derived event only.
-    public=[{k:v for k,v in e.items() if k not in ("_title","verified","origin_group")} for e in events]
+    public=[{k:v for k,v in e.items() if k not in ("_title","verified","origin_group","active_incident")} for e in events]
     counts={s:sum(h["status"]==s for h in health.values()) for s in ("NEWS_OK","DATA_ONLY","INDEX_ONLY","STALE","BLOCKED","UNAVAILABLE")}
     agents={category:{"sources":len([h for h in health.values() if h["category"]==category]),"verified_news":sum(h["category"]==category and h["status"]=="NEWS_OK" for h in health.values()),"data_only":sum(h["category"]==category and h["status"]=="DATA_ONLY" for h in health.values())} for category in sorted({h["category"] for h in health.values()})}
-    return {"agents":agents,"schema":SCHEMA,"generated_at":now.isoformat(),"status":"PARTIAL" if counts["NEWS_OK"] else "UNAVAILABLE","mode":"RESEARCH_ONLY","x":"DEFERRED","source_count":len(health),"counts":counts,"health":health,"events":public[:400],"warnings":warnings,"market_verified":bool(p),"learning":learning(prior,warnings,p,now),"execution_authorized":False}
+    return {"agents":agents,"universe":universe,"schema":SCHEMA,"generated_at":now.isoformat(),"status":"PARTIAL" if counts["NEWS_OK"] else "UNAVAILABLE","mode":"RESEARCH_ONLY","x":"DEFERRED","source_count":len(health),"counts":counts,"health":health,"events":public[:400],"warnings":warnings,"market_verified":bool(p),"learning":learning(prior,events,warnings,p,now),"execution_authorized":False}
 def main():
     a=argparse.ArgumentParser();a.add_argument("--previous");a.add_argument("--output",required=True);a=a.parse_args()
     prior={}

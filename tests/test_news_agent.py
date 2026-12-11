@@ -28,8 +28,26 @@ class NewsAgentTests(unittest.TestCase):
         classify(e,{"BTC"});self.assertEqual(e["direction"],"BULLISH")
         c=consensus([e,e],"BTC",{"verified":True,"fresh":True,"direction":"BULLISH"},now=NOW)
         self.assertEqual(c["status"],"WATCH");self.assertFalse(c["execution_authorized"])
+    def test_independent_primary_consensus_and_conflict(self):
+        base={"verified":True,"symbols":["BTC"],"direction":"BEARISH","published_at":NOW.isoformat(),"event":"TRADING_SUSPENSION"}
+        a={**base,"source":"okx","origin_group":"okx.com","url":"https://www.okx.com/help/test"}
+        b={**base,"source":"coinbase","origin_group":"status.coinbase.com","url":"https://status.coinbase.com/incidents/test"}
+        m={"verified":True,"fresh":True,"direction":"BEARISH"}
+        self.assertEqual(consensus([a,b],"BTC",m,now=NOW)["status"],"RESEARCH_WARNING")
+        self.assertEqual(consensus([a,a],"BTC",m,now=NOW)["status"],"WATCH")
+        self.assertEqual(consensus([a,{**b,"direction":"BULLISH"}],"BTC",m,now=NOW)["status"],"WATCH")
+        self.assertEqual(consensus([a,b],"BTC",{**m,"fresh":False},now=NOW)["status"],"WATCH")
+    def test_learning_first_quote_after_observation(self):
+        e={"source":"fed","event":"MONETARY_POLICY","clock":"PUBLISHED","published_at":NOW.isoformat(),"url":"https://www.federalreserve.gov/release"}
+        def snap(at,price):return {"assets":[{"symbol":"BTC","timeframes":{"1h":{"closed_at":at.isoformat(),"price":price,"source":"OKX_SWAP","status":"OK"}}}]}
+        first=learning({},[e],[],snap(NOW-d.timedelta(minutes=5),100),NOW)
+        self.assertEqual(first["pending"],1);self.assertIsNone(first["records"][0]["entry"])
+        second=learning({"learning":first},[],[],snap(NOW+d.timedelta(hours=1),101),NOW+d.timedelta(hours=1))
+        self.assertEqual(second["records"][0]["entry"]["price"],101)
+        third=learning({"learning":second},[],[],snap(NOW+d.timedelta(hours=25),103),NOW+d.timedelta(hours=25))
+        self.assertEqual(third["evaluated"],1);self.assertIsNone(third["hit_rate"]);self.assertFalse(third["weights_changed"])
     def test_hash_tamper(self):
         e=envelope({"schema":SCHEMA});self.assertEqual(unpack(json.dumps(e),SCHEMA)["schema"],SCHEMA)
         e["payload"]+=" ";self.assertRaises(ValueError,unpack,json.dumps(e),SCHEMA)
     def test_learning_no_fake_samples(self):
-        q=learning({},[],{},NOW);self.assertEqual(q["evaluated"],0);self.assertFalse(q["weights_changed"])
+        q=learning({},[],[],{},NOW);self.assertEqual(q["evaluated"],0);self.assertFalse(q["weights_changed"])

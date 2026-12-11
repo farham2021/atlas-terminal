@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 import math
+from atlas_news_sources import SOURCES
 
 def consensus(events, symbol, market, *, now=None, max_age=3600):
     now = now or datetime.now(timezone.utc)
@@ -15,8 +16,11 @@ def consensus(events, symbol, market, *, now=None, max_age=3600):
             if not 0 <= age <= max_age or url.scheme != "https" or not url.hostname or url.username or url.password:
                 continue
             # Independence must be assigned by a trusted source registry, not the article.
-            if event.get("verified") is not True or not event.get("origin_group"):
+            source=event.get("source"); registered=SOURCES.get(source)
+            if event.get("verified") is not True or not registered or source not in ("okx","coinbase","sec") or event.get("origin_group")!=registered[4]:
                 continue
+            if event.get("event") not in ("LISTING","DELISTING","TRADING_SUSPENSION"):continue
+            if not (url.hostname==registered[4] or url.hostname.endswith("."+registered[4])):continue
             key = (event["origin_group"],event["direction"])
             accepted[key] = event
         except (KeyError, TypeError, ValueError, AttributeError):

@@ -27,6 +27,16 @@ def configured(channel):
     if not topic:
         u=urlsplit(os.getenv("NTFY_URL",""))
         if u.scheme=="https" and u.netloc=="ntfy.sh" and not u.query and not u.fragment:topic=u.path.strip("/")
+    if not topic:
+        base=os.getenv("SUPABASE_URL","").rstrip("/");key=os.getenv("SUPABASE_SERVICE_ROLE_KEY","")
+        if urlsplit(base).scheme=="https" and urlsplit(base).netloc=="onnyytvtfcvlzkagijzz.supabase.co" and key:
+            try:
+                class NoRedirect(urllib.request.HTTPRedirectHandler):
+                    def redirect_request(self,*a,**k):return None
+                req=urllib.request.Request(base+"/rest/v1/atlas_news_ntfy_config?id=eq.1&select=topic",headers={"apikey":key,"Authorization":"Bearer "+key})
+                with urllib.request.build_opener(NoRedirect()).open(req,timeout=10) as res:rows=json.loads(res.read(4096))
+                if len(rows)==1:topic=rows[0]["topic"]
+            except Exception:pass
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}",topic):return None
     return topic,os.getenv("NTFY_TOKEN","").strip()
 def send(channel,cfg,message):
@@ -53,6 +63,7 @@ def main():
         if not cfg:
             state["channels"][channel]={"status":"NOT_CONFIGURED","checked_at":now.isoformat()};continue
         entries=[("diagnostic-20261211",None)] if diagnostic else [(w["id"],w) for w in warnings]
+        if sum(k.startswith(channel+":") and v["at"][:10]==now.date().isoformat() for k,v in claims.items())>=24:entries=[]
         pending=[(channel+":"+i,w) for i,w in entries if channel+":"+i not in claims]
         if not pending:
             state["channels"][channel]={"status":"NO_NEW_WARNINGS","checked_at":now.isoformat(),"last_receipt":state["channels"].get(channel,{}).get("last_receipt")};continue

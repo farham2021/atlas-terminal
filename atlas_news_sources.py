@@ -20,7 +20,7 @@ SOURCES={
 "world_gold_council":("metals","blocked","NO_VERIFIED_PERMITTED_FEED",0,"world_gold_council"),
 "cme":("metals","rss","https://investor.cmegroup.com/rss/news-releases.xml",168,"cmegroup.com"),
 "usgs":("metals","rss","https://www.usgs.gov/news/minerals/feed",2160,"usgs.gov"),
-"binance":("crypto","blocked","ANNOUNCEMENT_AUTH_REQUIRED",0,"binance"),
+"binance":("crypto","binance_data","https://data-api.binance.vision/api/v3/ticker/24hr?symbol=BTCUSDT",0,"binance.com"),
 "okx":("crypto","okx","https://www.okx.com/api/v5/support/announcements",168,"okx.com"),
 "coinbase":("crypto","coinbase","https://status.coinbase.com/api/v2/incidents.json",168,"status.coinbase.com"),
 "codal":("iran","blocked","NO_VERIFIED_PERMITTED_FEED",0,"codal"),

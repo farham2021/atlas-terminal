@@ -94,6 +94,8 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           NTFY_URL: ${{ secrets.NTFY_URL }}
           NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           NEWS_DIAGNOSTIC: ${{ contains(github.event.head_commit.message, '[news-delivery-diagnostic]') && 'YES' || 'NO' }}
         run: |
           set -euo pipefail
