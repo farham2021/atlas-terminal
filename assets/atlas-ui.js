@@ -38,6 +38,19 @@ async function readEnvelope(url,native){
  if(!fresh(data.ts_utc,5*3600000))throw Error("JEV stale — snapshot UTC: "+String(data.ts_utc||"unknown"));
  return {data,hash,url};
 }
+function v6Policy(data){
+ const out=JSON.parse(JSON.stringify(data));
+ const blocked=new Set();
+ for(const a of out.assets||[]){
+  const d=a.timeframes?.["1d"];
+  if(!Number.isInteger(d?.bars)||d.bars<220||d.status!=="OK"||!currentClosed4h(a.candle_closed_at)||!["LONG","SHORT"].includes(a.side)){
+   blocked.add(a.symbol);a.side="WAIT";for(const k of ["entry","sl","tp1","tp2","rr"])a[k]=null;
+  }
+ }
+ if(out.observations?.candidates)out.observations.candidates=out.observations.candidates.filter(a=>!blocked.has(a.symbol));
+ out.v6_governance={policy_applied:true,blocked_symbols:[...blocked]};
+ return out;
+}
 async function state(){
  if(navigator.onLine===false){pending=null;throw Error("Offline — market snapshot not refreshed");}
  if(pending&&Date.now()-checked<60000)return pending;
@@ -68,7 +81,7 @@ async function state(){
   }
   lastVerified=good;
   window.atlasJevTransport={source:new URL(good.url).hostname,ts_utc:good.data.ts_utc,sha256:good.hash};
-  return good.data;
+  return v6Policy(good.data);
  })();
  const request=pending;
  try{return await request}catch(e){if(pending===request)pending=null;throw e}
