@@ -33,3 +33,5 @@ html:has(.atlas-professional),body.atlas-professional{background:var(--pro-bg);c
 @media(max-width:768px){#atlas-professional-status{grid-template-columns:repeat(2,minmax(0,1fr))}.pro-stat{padding:9px}.pro-stat strong{font-size:13px}.atlas-professional #atlas-primary-nav{background:var(--pro-bg)!important}.atlas-professional #nav{top:0}.atlas-professional main>header{padding:9px 0}.atlas-professional #atlas-professional-nav .pro-theme{margin-inline-start:0}.atlas-professional table{font-size:12px}}
 /* Existing dark chart surfaces and external widgets retain their own themes. */
 html[data-pro-theme=light] .atlas-professional .tag{color:#e8f0fa}
+
+.pro-stat-detail{margin-top:5px;font-size:11px;line-height:1.5}#atlas-professional-nav .pro-transfer button{margin-inline:4px}

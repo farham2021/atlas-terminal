@@ -26,8 +26,10 @@ async function main(){
    const page=await browser.newPage({viewport});
    // Avoid opening third-party chart/news widgets during acceptance; leave actual JEV, lab and push endpoints enabled.
    await page.route('**/*',route=>{const host=new URL(route.request().url()).hostname;return /tradingview|telegram\.org|unpkg|jsdelivr/.test(host)?route.abort():route.continue()});
-   await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:45000});
-   await page.waitForFunction(()=>document.querySelector('#atlas-professional-status .pro-stat[data-level="ok"],#atlas-professional-status .pro-stat[data-level="warning"]'),{timeout:30000});
+   const begun=Date.now();await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:45000});
+   await page.waitForFunction(()=>document.querySelector('#atlas-professional-status [data-key="integrity"][data-level="ok"]'),null,{timeout:30000});
+   console.log('LIVE_VERIFIED_FEED_LOAD_MS',viewport.width,Date.now()-begun);
+   assert.equal(await page.locator('#atlas-professional-status .pro-stat').count(),8);
    assert.equal(await page.locator('#atlas-primary-nav button').count(),4);
    const s=await page.evaluate(()=>window.atlasJevState());assert(valid.some(x=>x.time===s.ts_utc)||Date.now()-Date.parse(s.ts_utc)<=18000000);
    await page.locator('#atlas-professional-nav button[data-pro-tab="home"]').click();assert(await page.locator('#home').isVisible());
@@ -36,6 +38,21 @@ async function main(){
    await page.locator('#atlas-professional-nav button[data-pro-tab="auto-lab"]').click();await page.locator('#auto-lab-body').getByText(/SHA-256 verified/).waitFor({timeout:35000});
    assert.match(await page.locator('#auto-lab-body').innerText(),/4,000/);
    await page.locator('#atlas-professional-nav button[data-pro-tab="futures"]').click();assert(await page.locator('#paper-calculator').isVisible());
+   // Disposable context: exercise the real import UI, idempotency and conflict rejection.
+   await page.locator('#atlas-professional-nav button[data-pro-tab="portfolio"]').click();
+   const backup={schema:"ATLAS_LOCAL_JOURNAL_V1",exported_at:new Date().toISOString(),records:[{id:"atlas-live-import-fixture",ts:"2026-01-01T00:00:00.000Z",type:"note",note:"ATLAS acceptance fixture only"}]};
+   const upload=async data=>page.locator('#journalImport').setInputFiles({name:'acceptance.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+   await upload(backup);
+   await page.waitForFunction(()=>window.AtlasJournal.load().some(x=>x.id==="atlas-live-import-fixture"));
+   await upload(backup);
+   await page.waitForFunction(()=>document.getElementById("journalImport").value==="");
+   assert.equal(await page.evaluate(()=>window.AtlasJournal.load().filter(x=>x.id==="atlas-live-import-fixture").length),1);
+   await upload({...backup,records:[{...backup.records[0],note:"CONFLICT"}]});
+   await page.waitForFunction(()=>document.getElementById("journalImport").value==="");
+   assert.equal(await page.evaluate(()=>window.AtlasJournal.load().find(x=>x.id==="atlas-live-import-fixture").note),"ATLAS acceptance fixture only");
+   await page.reload({waitUntil:'domcontentloaded'});
+   await page.waitForFunction(()=>window.AtlasJournal?.load().some(x=>x.id==="atlas-live-import-fixture"));
+   console.log("LIVE_JOURNAL_IMPORT_DEDUP_CONFLICT_PERSISTENCE_PASS",viewport.width);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'horizontal overflow');
    assert(await page.evaluate(()=>Promise.race([navigator.serviceWorker.ready.then(r=>Boolean(r.active)),new Promise((_,rej)=>setTimeout(()=>rej(Error('PWA registration timeout')),20000))])),'PWA active');
    await page.screenshot({path:'atlas-cloudflare-'+viewport.width+'.png',fullPage:false});
