@@ -839,6 +839,69 @@ def tgju_self_test():
         state=tgju_fallback({"fx":[{"symbol":"GOLD18","price_toman":7000000,"captured_at":iso(now),"source":"PRIMARY"}]},now,lambda *a:raw)
         assert state["fx"][0]["source"]=="PRIMARY" and len(state["fx"])==1
 
+# NerkhAra public aggregation API permits commercial use with attribution,
+# a link and observation time. It is an indicative market reading, not an order quote.
+# https://nerkhara.com/en/api/ ; methodology: https://nerkhara.com/en/methodology/
+NERKHARA_URL="https://nerkhara.com/api/v1/latest.json"
+NERKHARA_MAP={"usd":"USD_IRR","eur":"EUR_IRR","aed":"AED_IRR","try":"TRY_IRR","gold-18k":"GOLD18","gold-mesghal":"MITHQAL","coin-emami":"COIN_EMAMI","coin-bahar-azadi":"COIN_AZADI","coin-half":"COIN_HALF","coin-quarter":"COIN_QUARTER","coin-gram":"COIN_GERAMI","silver-999":"SILVER999"}
+def nerkhara_rows(raw,now):
+    def stamp(v):
+        if not isinstance(v,str) or len(v)>40:raise ValueError("timestamp")
+        d=dt.datetime.fromisoformat(v.replace("Z","+00:00"))
+        # Provider documents updated_utc/generated_utc as UTC even without offset.
+        return d.replace(tzinfo=UTC) if d.tzinfo is None else d.astimezone(UTC)
+    if not isinstance(raw,dict) or raw.get("api")!="nerkhara/v1" or not isinstance(raw.get("items"),list):raise ValueError("provider schema")
+    generated=stamp(raw.get("generated_utc"))
+    if not -300<=(now-generated).total_seconds()<=3600:raise ValueError("provider snapshot stale")
+    out=[]
+    for native,sym in NERKHARA_MAP.items():
+        found=[r for r in raw["items"] if isinstance(r,dict) and r.get("id")==native]
+        if len(found)!=1:continue
+        r=found[0];p=num(r.get("price"));method=r.get("method");n=r.get("sources");spread=num(r.get("spread_pct"))
+        if r.get("unit")!="IRT" or r.get("stale") is not False or p is None or p<=0:continue
+        try:t=stamp(r.get("updated_utc"))
+        except (TypeError,ValueError,OverflowError):continue
+        if not -300<=(now-t).total_seconds()<=3600 or (t-generated).total_seconds()>300:continue
+        derived=method=="derived"
+        if derived:
+            # Derived FX is a reference, never counted as an observed market quote.
+            if native not in ("eur","aed","try"):continue
+            sym=native.upper()+"_PROXY"
+        elif not (type(n) is int and ((method=="average" and n>=2) or (method=="lead" and n>=1))):continue
+        if spread is not None and not 0<=spread<=5:continue
+        out.append({"symbol":sym,"price":p*10,"price_toman":p,"unit":"IRR","source":"NerkhAra","source_url":"https://nerkhara.com/","captured_at":iso(t),"timestamp_type":"provider read time; not exchange trade time","method":"NerkhAra derived FX reference; not cash quote" if derived else "NerkhAra market reading ("+method+"); indicative, not executable","derived":derived,"source_count":n if type(n) is int else None,"spread_pct":spread,"pct":num(r.get("change_pct"))})
+    return out
+
+def nerkhara_fallback(iran,now,read=get):
+    rows=iran.setdefault("fx",[]);existing={x.get("symbol") for x in rows}
+    try:
+        observed=nerkhara_rows(read(NERKHARA_URL,{}),now)
+        added=[]
+        for r in observed:
+            sym=r["symbol"]
+            if sym in existing or r["derived"] and sym.replace("_PROXY","_IRR") in existing:continue
+            rows.append(r);existing.add(sym);added.append(sym)
+        iran["nerkhara_status"]="AVAILABLE" if added else "NO_ADDITIONAL_VALID_QUOTES"
+        iran["nerkhara_added"]=added
+    except Exception as exc:
+        iran["nerkhara_status"]="UNAVAILABLE";iran.setdefault("errors",{})["NERKHARA"]=type(exc).__name__
+    return iran
+
+def nerkhara_self_test():
+    now=dt.datetime(2026,1,1,12,tzinfo=UTC)
+    row={"id":"usd","unit":"IRT","price":100000,"method":"average","sources":2,"updated_utc":"2026-01-01T11:55:00","stale":False,"spread_pct":.5}
+    raw={"api":"nerkhara/v1","generated_utc":"2026-01-01T11:56:00","items":[row,{**row,"id":"eur","method":"derived"},{**row,"id":"gold-18k","stale":True},{**row,"id":"coin-half","unit":"USD"},{**row,"id":"coin-emami","spread_pct":9},{**row,"id":"aed","updated_utc":"2026-01-01T08:00:00"}]}
+    result=nerkhara_rows(raw,now)
+    assert len(result)==2 and result[0]["symbol"]=="USD_IRR" and result[0]["price"]==1000000 and result[0]["price_toman"]==100000
+    assert result[1]["symbol"]=="EUR_PROXY" and result[1]["derived"] is True
+    assert not nerkhara_rows({**raw,"items":[row,row]},now)
+    existing={"fx":[{"symbol":"USD_IRR","price_toman":99000,"source":"PRIMARY"}]}
+    nerkhara_fallback(existing,now,lambda *a:raw)
+    assert len(existing["fx"])==2 and existing["fx"][0]["source"]=="PRIMARY"
+    try:nerkhara_rows({**raw,"generated_utc":"2026-01-01T08:00:00"},now)
+    except ValueError:pass
+    else:raise AssertionError("stale provider accepted")
+
 def iran_fx_fallback(iran,metals,now,read=get,ranking=None):
     """Keep local prices separate from inferred valuation. Never substitute USDT for cash USD."""
     rows=iran["fx"];errors=iran.setdefault("errors",{})
@@ -876,11 +939,11 @@ def iran_fx_fallback(iran,metals,now,read=get,ranking=None):
         if peg is not None and .8<=peg<=1.2:
             rows.append({"symbol":"USD_PROXY","price":usdt["price_toman"]/peg,"price_toman":usdt["price_toman"]/peg,"unit":"TOMAN","derived":True,"source":str(usdt["source"])+" x CoinGecko USDT/USD","captured_at":iso(now),"inputs_at":[usdt.get("captured_at"),tether.get("price_at")],"method":"USDT local / USDTUSD; indicative, not cash dollar"})
     base=next((x for x in rows if x["symbol"]=="USD_IRR"),None) or next((x for x in rows if x["symbol"]=="USD_BRS_QUOTE"),None) or next((x for x in rows if x["symbol"]=="USD_PROXY"),None)
-    if base and not {"EUR_IRR","AED_IRR","TRY_IRR"}<=symbols:
+    if base and any(code+"_IRR" not in symbols and code+"_PROXY" not in symbols for code in ("EUR","AED","TRY")):
         try:
             rates=read("https://api.frankfurter.dev/v2/rates",{"base":"USD","quotes":"EUR,AED,TRY"})
             for code in ("EUR","AED","TRY"):
-                if code+"_IRR" in symbols:continue
+                if code+"_IRR" in symbols or code+"_PROXY" in symbols:continue
                 matches=[x for x in rates if isinstance(x,dict) and x.get("base")=="USD" and x.get("quote")==code]
                 if len(matches)!=1:continue
                 r=matches[0];value=num(r.get("rate"));day=dt.date.fromisoformat(r["date"])
@@ -1109,6 +1172,7 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapsho
     iran=iran_fn(now)
     if iran_fn is iran_snapshot:
         iran=tgju_fallback(iran,utc_now() if live_clock else now,read)
+        iran=nerkhara_fallback(iran,utc_now() if live_clock else now,read)
         iran=iran_fx_fallback(iran,metals,utc_now() if live_clock else now,read,ranking)
     iran["intrinsic_matrix"]=build_iran_intrinsic_matrix(iran,metals,utc_now() if live_clock else now)
     if iran["status"]!="OK":errors["iran"]="UNAVAILABLE"
@@ -1224,6 +1288,7 @@ def self_test():
     iran_intrinsic_self_test()
     iran_bourse_self_test()
     tgju_self_test()
+    nerkhara_self_test()
     track_self_test()
     from unittest.mock import patch
     now=dt.datetime(2026,1,1,0,5,tzinfo=UTC)
