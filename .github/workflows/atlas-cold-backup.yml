@@ -1,0 +1,34 @@
+name: ATLAS Independent Private Archive Backup
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['ATLAS Private Cold Archive']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: atlas-independent-private-archive
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install 'huggingface_hub==1.20.1'
+      - name: Copy only fully reconciled archive to dedicated private HF dataset and verify each downloaded file
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_PROGRESS_BARS: '1'
+          HF_HUB_VERBOSITY: error
+          HF_HUB_DISABLE_TELEMETRY: '1'
+        run: python scripts/atlas_cold_backup.py
