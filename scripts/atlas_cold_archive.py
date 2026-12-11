@@ -16,6 +16,9 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError
 
 TABLES={"atlas_deep_4h_snapshots":48,"atlas_tse_snapshots":500}
+# Independently computed by PostgreSQL management SQL on 2026-12-11.
+# Do not refresh these digests from a partially archived source.
+BASELINE={"atlas_deep_4h_snapshots":{"count":6503,"digest":"f6a79b0e2e56d01801b059430079f85a5d2ffc1249613804398fdfe51d7c1ff4","max_id":6509,"min_id":1,"last_at":"2026-11-30T10:40:29.251632+00:00","first_at":"2026-09-06T19:34:20.629824+00:00"},"atlas_tse_snapshots":{"count":83332,"digest":"3e0b417a94b98a2a749ce38cea65a59070ea24dc7c28d1de44ab0fed22d1c20a","max_id":83332,"min_id":1,"last_at":"2026-11-30T09:53:08.986515+00:00","first_at":"2026-09-17T18:16:44.306718+00:00"}}
 BUCKET="atlas-cold-history-v1"
 MAX_OBJECT=5_000_000
 MAX_TOTAL=350_000_000
@@ -42,11 +45,20 @@ class Client:
                 if r.headers.get("Content-Encoding","").lower()=="gzip":b=gzip.decompress(b)
                 if len(b)>MAX_RESPONSE:raise ValueError("decoded response limit")
                 return b
-        except HTTPError as e:raise HTTPError(path,e.code,"restricted request failed",None,None) from None
+        except HTTPError as e:
+            code=""
+            try:
+                x=json.loads(e.read(4096));candidate=str(x.get("code",""))
+                if re.fullmatch(r"[A-Za-z0-9_]{1,32}",candidate):code=candidate
+            except Exception:pass
+            raise HTTPError(path,e.code,"restricted request failed "+code+" "+path.split("?")[0],None,None) from None
     def rpc(self,name,body):
         return json.loads(self.request("/rest/v1/rpc/"+name,"POST",canonical(body)))
     def inventory(self,table):
-        return self.rpc("atlas_archive_inventory_v1",{"p_table":table})
+        live=self.rpc("atlas_archive_inventory_light_v1",{"p_table":table})
+        expected=BASELINE[table]
+        if live!={k:v for k,v in expected.items() if k!="digest"}:raise ValueError("source inventory differs from independently pinned baseline")
+        return dict(expected)
     def page(self,table,after,upper,size):
         return self.rpc("atlas_archive_page_v1",{"p_table":table,"p_after":after,"p_upper":upper,"p_limit":size})
     def bucket(self):
@@ -98,7 +110,11 @@ def archive(c,table,pilot=False,budget=MAX_TOTAL):
     manifest={"schema":"ATLAS_COLD_ARCHIVE_V1","table":table,"inventory":inv,"mode":"PILOT" if pilot else "FULL","chunks":[],"rows":0,"compressed_bytes":0}
     after=0;h=hashlib.sha256();last=0;size=3 if pilot else TABLES[table]
     while after<inv["max_id"]:
-        rows=c.page(table,after,inv["max_id"],size)
+        try:rows=c.page(table,after,inv["max_id"],size)
+        except HTTPError as e:
+            if e.code in (500,502,504) and size>3:
+                size=max(3,size//2);continue
+            raise
         if not rows:break
         raw,hashes,next_id=check_page(rows,after,inv["max_id"])
         blob=gzip.compress(raw,compresslevel=6,mtime=0)
