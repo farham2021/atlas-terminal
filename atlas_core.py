@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from atlas_futures_v2 import MS, candles, indicators, make_setup
 from atlas_macro_events import collect_macro_snapshot
+from scripts.v6_policy_adapter import apply_policy as apply_v6_policy
 
 WATCHLIST = ("BTC","ETH","BNB","ADA","SUI","SOL","LINK","DOGE","CAKE","XRP","TRX","GRAM","HYPE","RENDER","DOT","HBAR","MON","ZEC","AAVE","LAB","POL")
 CG = "https://api.coingecko.com/api/v3/coins/markets"
@@ -1109,10 +1110,14 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapsho
         add_market_context(row,daily,hourly,derivatives["symbols"].get(row["symbol"],{}))
         for name,value in (("1d",daily),("1h",hourly)):
             if value["status"]!="OK":errors["mtf:"+row["symbol"]+":"+name]=value["status"]
+    # Additive V6 policy runs on the canonical observations before all reports and tracking.
+    # It can only remove an upstream setup, never create one.
+    governed=apply_v6_policy({"schema":VERSION,"assets":assets,"iran":iran},now=utc_now() if live_clock else now)
+    assets=governed["assets"]
     assets.sort(key=lambda r:(0 if r["side"]!="WAIT" and r["mtf_aligned"] is True else 1 if r["side"]!="WAIT" else 2,r["symbol"]))
     radar=build_radar_and_reports(assets,metals,iran,now)
     observed=public_observations(assets,liquidity,utc_now() if live_clock else now)
-    return {"schema":VERSION,"engine_version":"3.2","observations":observed,"derivatives":derivatives,"radar":radar,"reports":radar["cycles"],"iran":iran,"metals":metals,"us":us,"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"spot_fallback":spot_fallback([s for s in WATCHLIST if s not in {a["symbol"] for a in assets}],ranking,utc_now() if live_clock else now,read),"top50":ranking,"macro":macro,"oos_baseline":read_oos(oos_path),"errors":errors}
+    return {"schema":VERSION,"engine_version":"3.2","v6_governance":governed["v6_governance"],"observations":observed,"derivatives":derivatives,"radar":radar,"reports":radar["cycles"],"iran":iran,"metals":metals,"us":us,"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"spot_fallback":spot_fallback([s for s in WATCHLIST if s not in {a["symbol"] for a in assets}],ranking,utc_now() if live_clock else now,read),"top50":ranking,"macro":macro,"oos_baseline":read_oos(oos_path),"errors":errors}
 
 def encode(state):
     # Store canonical JSON as text to avoid Python/JS number serialization differences.
