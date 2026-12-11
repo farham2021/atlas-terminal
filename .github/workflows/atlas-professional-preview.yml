@@ -33,7 +33,7 @@ jobs:
               def handle_starttag(self,t,a):
                   d=dict(a)
                   if 'id' in d:self.ids.add(d['id'])
-                  if t=='script' and 'src' in d:self.scripts.add(d['src'])
+                  if t=='script' and 'src' in d:self.scripts.add(d['src'].split('?',1)[0])
           old=P();old.feed(subprocess.check_output(['git','show','FETCH_HEAD:docs/index.html'],text=True))
           new=P();new.feed(Path('_professional/desk/index.html').read_text())
           assert old.ids<=new.ids,old.ids-new.ids

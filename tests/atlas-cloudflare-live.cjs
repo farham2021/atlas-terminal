@@ -37,7 +37,7 @@ async function main(){
    assert.match(await page.locator('#auto-lab-body').innerText(),/4,000/);
    await page.locator('#atlas-professional-nav button[data-pro-tab="futures"]').click();assert(await page.locator('#paper-calculator').isVisible());
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'horizontal overflow');
-   await page.evaluate(()=>Promise.race([navigator.serviceWorker.ready,new Promise((_,rej)=>setTimeout(()=>rej(Error('PWA registration timeout')),20000))]).then(r=>!!r.active));
+   assert(await page.evaluate(()=>Promise.race([navigator.serviceWorker.ready.then(r=>Boolean(r.active)),new Promise((_,rej)=>setTimeout(()=>rej(Error('PWA registration timeout')),20000))])),'PWA active');
    await page.screenshot({path:'atlas-cloudflare-'+viewport.width+'.png',fullPage:false});
    console.log('LIVE_BROWSER_PASS',viewport.width);
    await page.close();
