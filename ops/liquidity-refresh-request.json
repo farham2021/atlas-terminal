@@ -1,0 +1,6 @@
+{
+  "schema": "ATLAS_RESEARCH_REFRESH_V1",
+  "request_id": "2026-12-11-live-research-warning-recovery",
+  "mode": "RESEARCH_ONLY",
+  "reason": "Refresh existing closed-candle liquidity and derivatives observations and invoke existing opted-in Telegram/Web Push delivery. No strategy threshold change, no simulated alerts, no orders."
+}

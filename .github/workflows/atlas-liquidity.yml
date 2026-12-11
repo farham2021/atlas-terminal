@@ -5,7 +5,7 @@ on:
     - cron: '7,37 * * * *'
   push:
     branches: [main]
-    paths: ['research/atlas-liquidity.cjs','atlas/research/liquidity_*.py','atlas/research/backup_alert_delivery.py','atlas/research/restore_liquidity_storage.py','.github/workflows/atlas-liquidity.yml']
+    paths: ['research/atlas-liquidity.cjs','atlas/research/liquidity_*.py','atlas/research/backup_alert_delivery.py','atlas/research/restore_liquidity_storage.py','.github/workflows/atlas-liquidity.yml','ops/liquidity-refresh-request.json']
 permissions:
   contents: write
 concurrency:
@@ -64,7 +64,7 @@ jobs:
           cd "$RUNNER_TEMP/atlas-analysis"
           python3 -m atlas.research.backup_alert_delivery
       - name: One-time P0 Telegram delivery acceptance test
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[telegram-p0-probe]')
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_GROUP_CHAT_ID: ${{ secrets.TELEGRAM_GROUP_CHAT_ID }}
