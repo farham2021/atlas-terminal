@@ -30,6 +30,13 @@ def clean_url(u,origin=None):
         if origin and not (p.hostname==origin or p.hostname.endswith("."+origin)):return None
         return urllib.parse.urlunsplit((p.scheme,p.netloc,p.path,p.query,""))
     except (ValueError,TypeError,AttributeError):return None
+def official_link(u,origin,base):
+    if not isinstance(u,str):return None
+    u=urllib.parse.urljoin(base,u.strip())
+    parsed=urllib.parse.urlsplit(u)
+    if parsed.scheme=="http" and parsed.hostname and (parsed.hostname==origin or parsed.hostname.endswith("."+origin)):
+        u=urllib.parse.urlunsplit(("https",parsed.netloc,parsed.path,parsed.query,""))
+    return clean_url(u,origin)
 def read(url):
     if not clean_url(url):raise ValueError("INVALID_ENDPOINT")
     req=urllib.request.Request(url,headers={"User-Agent":UA,"Accept":"application/rss+xml, application/atom+xml, application/json, text/xml;q=0.9","Accept-Language":"en-US"})
@@ -60,9 +67,13 @@ def decode(kind,raw):
         if d.get("code")!="0":raise ValueError("API_REJECTED")
         return [(x.get("title"),x.get("url"),x.get("pTime"),"PUBLISHED") for page in d["data"] for x in page["details"]],None
     if kind=="coinbase":
-        return [(x.get("name"),x.get("shortlink"),x.get("created_at"),"INCIDENT_CREATED") for x in d["incidents"]],None
+        return [(x.get("name"),"https://status.coinbase.com/incidents/"+x["id"],x.get("created_at"),"INCIDENT_CREATED") for x in d["incidents"] if isinstance(x.get("id"),str) and re.fullmatch(r"[a-zA-Z0-9_-]{4,80}",x["id"])],None
     if kind=="gdelt":
         return [(x.get("title"),x.get("url"),x.get("seendate"),"INDEXED_NOT_PUBLISHED") for x in d["articles"]],None
+    if kind=="bls_data":
+        if d.get("status")!="REQUEST_SUCCEEDED":raise ValueError("BLS_REJECTED")
+        rows=[x for series in d["Results"]["series"] if series.get("seriesID")=="CUUR0000SA0" for x in series["data"] if re.fullmatch(r"M(0[1-9]|1[0-2])",x.get("period","")) and re.fullmatch(r"\d{4}",x.get("year","")) and re.fullmatch(r"\d+(?:\.\d+)?",x.get("value",""))]
+        return [],len(rows)
     if kind=="dex":
         rows=[x for x in d if isinstance(x,dict) and x.get("chainId") and x.get("tokenAddress") and clean_url(x.get("url"))] if isinstance(d,list) else []
         return [],len(rows)
@@ -87,11 +98,13 @@ def source_agent(name,now,fetch=read):
         for title,link,t,clock in rows[:150]:
             p=stamp(t)
             # Coinbase shortlink redirect is not trusted; allow its official Statuspage host only.
-            safe=clean_url(link,None if kind=="gdelt" else origin)
+            safe=clean_url(link) if kind=="gdelt" else official_link(link,origin,url)
             if not safe or not p or not isinstance(title,str) or not title.strip() or p>now+dt.timedelta(seconds=120) or safe in seen:continue
             seen.add(safe)
             valid.append({"source":name,"origin_group":origin,"category":category,"url":safe,"published_at":p.isoformat(),"clock":clock,"_title":title[:500],"verified":clock=="PUBLISHED","direction":"NEUTRAL","symbols":[]})
-        if not valid:raise ValueError("NO_VALID_DATED_RECORD")
+        if not valid:
+            h["format_diagnostic"]={"parsed":len(rows),"valid_timestamp":sum(stamp(x[2]) is not None for x in rows),"official_link":sum(bool(clean_url(x[1]) if kind=="gdelt" else official_link(x[1],origin,url)) for x in rows)}
+            raise ValueError("NO_VALID_DATED_RECORD")
         fresh=[x for x in valid if 0<=(now-stamp(x["published_at"])).total_seconds()<=age_limit*3600]
         h.update(status=("INDEX_ONLY" if kind=="gdelt" else "NEWS_OK") if fresh else "STALE",last_success=now.isoformat(),items=len(valid),fresh_items=len(fresh),latest=max(x["published_at"] for x in valid))
         return name,h,fresh[:30]
@@ -118,6 +131,17 @@ def market(now,fetch=read):
 def classify(e,symbols):
     # Restrict to clear, single-asset listing/delisting announcements.
     title=e["_title"]
+    # Neutral subject labels from primary publisher metadata are not directional votes.
+    lower=title.lower()
+    if e["source"]=="fed" and ("monetary" in e["url"] or re.search(r"\b(?:fomc|monetary policy|federal funds)\b",lower)):e["event"]="MONETARY_POLICY"
+    elif e["source"]=="ecb" and re.search(r"\b(?:monetary|interest rate|policy decision)\b",lower):e["event"]="MONETARY_POLICY"
+    elif e["source"]=="bea" and re.search(r"\b(?:gross domestic product|gdp|personal income|outlays|international trade)\b",lower):e["event"]="ECONOMIC_RELEASE"
+    elif e["source"]=="sec":e["event"]="REGULATORY_NOTICE"
+    elif e["source"]=="coinbase":e["event"]="EXCHANGE_INCIDENT"
+    elif e["source"]=="usgs":e["event"]="MINERALS_UPDATE"
+    elif e["source"]=="cbi":e["event"]="IRAN_CENTRAL_BANK_RELEASE"
+    elif e["source"]=="cme":e["event"]="EXCHANGE_NOTICE"
+    elif e["source"]=="nasdaq":e["event"]="EXCHANGE_NOTICE"
     if e["source"]!="okx" or re.search(r"\b(?:not|rumou?r|may|might|potential|consider|if)\b",title,re.I):return
     syms={s for s in re.findall(r"\(([A-Z0-9]{2,15})\)",title) if s in symbols}
     if len(syms)!=1:return
@@ -186,7 +210,8 @@ def run(now,prior=None,fetch=read):
     # Do not publish copyrighted headlines; retain link, timestamp semantics and derived event only.
     public=[{k:v for k,v in e.items() if k not in ("_title","verified","origin_group")} for e in events]
     counts={s:sum(h["status"]==s for h in health.values()) for s in ("NEWS_OK","DATA_ONLY","INDEX_ONLY","STALE","BLOCKED","UNAVAILABLE")}
-    return {"schema":SCHEMA,"generated_at":now.isoformat(),"status":"PARTIAL" if counts["NEWS_OK"] else "UNAVAILABLE","mode":"RESEARCH_ONLY","x":"DEFERRED","source_count":len(health),"counts":counts,"health":health,"events":public[:400],"warnings":warnings,"market_verified":bool(p),"learning":learning(prior,warnings,p,now),"execution_authorized":False}
+    agents={category:{"sources":len([h for h in health.values() if h["category"]==category]),"verified_news":sum(h["category"]==category and h["status"]=="NEWS_OK" for h in health.values()),"data_only":sum(h["category"]==category and h["status"]=="DATA_ONLY" for h in health.values())} for category in sorted({h["category"] for h in health.values()})}
+    return {"agents":agents,"schema":SCHEMA,"generated_at":now.isoformat(),"status":"PARTIAL" if counts["NEWS_OK"] else "UNAVAILABLE","mode":"RESEARCH_ONLY","x":"DEFERRED","source_count":len(health),"counts":counts,"health":health,"events":public[:400],"warnings":warnings,"market_verified":bool(p),"learning":learning(prior,warnings,p,now),"execution_authorized":False}
 def main():
     a=argparse.ArgumentParser();a.add_argument("--previous");a.add_argument("--output",required=True);a=a.parse_args()
     prior={}

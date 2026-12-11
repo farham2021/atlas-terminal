@@ -2,7 +2,7 @@ name: ATLAS V6 News Intelligence — Free Public Sources
 on:
   push:
     branches: [upgrade/v6-production-base, main]
-    paths: ['atlas_news_sources.py','atlas_news_agent.py','atlas_news_consensus.py','tests/test_news_agent.py','.github/workflows/atlas-news-intelligence.yml']
+    paths: ['atlas_news_sources.py','atlas_news_agent.py','atlas_news_consensus.py','tests/test_news_agent.py','atlas_news_delivery.py','.github/workflows/atlas-news-intelligence.yml']
   schedule:
     - cron: '13 * * * *'
   workflow_dispatch:
@@ -79,3 +79,24 @@ jobs:
           git -c user.name=ATLAS -c user.email=github-actions[bot]@users.noreply.github.com commit -m "Publish verified source health and research-only news evidence"
           git push origin "HEAD:refs/heads/$branch"
           echo NEWS_FEED_PUBLISHED
+  delivery:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deliver claimed research alerts or one explicitly labeled diagnostic
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_URL: ${{ secrets.NTFY_URL }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          NEWS_DIAGNOSTIC: ${{ contains(github.event.head_commit.message, '[news-delivery-diagnostic]') && 'YES' || 'NO' }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin atlas-news-feed
+          git worktree add --detach "$RUNNER_TEMP/news-publish" FETCH_HEAD
+          python3 atlas_news_delivery.py "$RUNNER_TEMP/news-publish"

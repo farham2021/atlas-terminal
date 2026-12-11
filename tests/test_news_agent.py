@@ -16,6 +16,10 @@ class NewsAgentTests(unittest.TestCase):
     def test_invalid_and_unsafe(self):
         for b in [b"<html>blocked</html>",b'<!DOCTYPE rss [<!ENTITY a "test">]><rss/>',b'<rss><channel><item><title>Fake</title><link>https://fake.example/x</link><pubDate>Fri, 11 Dec 2026 19:00:00 GMT</pubDate></item></channel></rss>']:
             self.assertEqual(source_agent("fed",NOW,lambda u:b)[1]["status"],"UNAVAILABLE")
+    def test_official_http_and_relative_links(self):
+        self.assertEqual(official_link("http://www.nasdaqtrader.com/a","nasdaqtrader.com","https://nasdaqtrader.com/rss"),"https://www.nasdaqtrader.com/a")
+        self.assertEqual(official_link("/news/a","usgs.gov","https://www.usgs.gov/news/feed"),"https://www.usgs.gov/news/a")
+        self.assertIsNone(official_link("https://evil.example/a","usgs.gov","https://www.usgs.gov/news/feed"))
     def test_data_not_news(self):
         _,h,e=source_agent("dexscreener",NOW,lambda u:b'[{"chainId":"solana","tokenAddress":"abc","url":"https://dexscreener.com/solana/abc"}]')
         self.assertEqual(h["status"],"DATA_ONLY");self.assertEqual(e,[])
