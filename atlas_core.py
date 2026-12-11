@@ -113,7 +113,7 @@ def spot_fallback(symbols,ranking,now,read=get):
         except Exception:pass
     return list(found.values())
 
-def top50(now, read=get):
+def _top50_snapshot(now, read=get):
     params={"vs_currency":"usd","order":"market_cap_desc","per_page":60,"page":1,"sparkline":"false","price_change_percentage":"24h"}
     rows=cg_market_rows(params,read)
     result=[];ids=set();ranks=set();rejected={}
@@ -133,6 +133,21 @@ def top50(now, read=get):
     if not primary:raise ValueError("no valid top 50 rows")
     result=primary
     return {"reserve_items":reserve,"checked_at":iso(now),"ranking_source":"CoinGecko","status":"OK" if len(result)==50 else "PARTIAL","missing_ranks":sorted(set(range(1,51))-ranks),"rejected":rejected,"timeframe":"4h","signal_data_available":False,"items":result,"eligible":0,"paper_only":True,"method":"Spot ranking only; separate venue-labelled perpetual research below."}
+
+def top50(now, read=get):
+    """Bounded retry of complete ranking observations; never splice different ranks."""
+    best=None
+    for attempt in range(2):
+        try:
+            candidate=_top50_snapshot(now,read)
+            if best is None or len(candidate["items"])>=len(best["items"]):
+                best=candidate
+            if len(best["items"])==50:break
+        except Exception:
+            if attempt==1 and best is None:raise
+    if best is None:raise ValueError("no verified ranking")
+    best["ranking_attempts"]=attempt+1
+    return best
 
 def public_observations(assets,liquidity,now):
     """Research only. WATCH is not a trigger or an executable setup."""
@@ -172,6 +187,20 @@ def perp_bars(symbol,bar,now,read,source,min_bars=220):
         d=read(OKX,{"instId":inst,"bar":bar,"limit":260})
         if d.get("code")!="0":raise ValueError("provider")
         raw=[[*r[:5],r[7]] for r in d.get("data",[]) if len(r)>=9 and str(r[8])=="1"]
+        # Same instrument and venue only. Older closed daily bars may fill a
+        # provider pagination limit; a young listing remains SHORT_HISTORY.
+        if bar=="1Dutc" and raw:
+            for _ in range(2):
+                stamps={int(t) for r in raw if (t:=num(r[0])) is not None and t==int(t) and t>0}
+                if not stamps or len(stamps)>=220:break
+                oldest=min(stamps)
+                try:
+                    hist=read("https://www.okx.com/api/v5/market/history-candles",{"instId":inst,"bar":bar,"after":str(oldest),"limit":100})
+                    if hist.get("code")!="0":break
+                    older=[[*r[:5],r[7]] for r in hist.get("data",[]) if len(r)>=9 and str(r[8])=="1" and num(r[0]) is not None and 0<num(r[0])<oldest]
+                    if not older:break
+                    raw.extend(older)
+                except Exception:break
     elif source=="BYBIT_LINEAR":
         d=read("https://api.bybit.com/v5/market/kline",{"category":"linear","symbol":inst,"interval":{"4H":"240","1H":"60","1Dutc":"D"}[bar],"limit":260})
         result=d.get("result") or {}
@@ -679,7 +708,7 @@ def iran_snapshot(now, provider=None):
                 seen.add(sym)
                 fx.append({"symbol":sym,"price":price,"price_toman":price/10 if unit=="IRR" else price,"unit":unit,"captured_at":r.get("captured_at"),"source":p.get("provider"),"method":p.get("method"),"timestamp_type":p.get("timestamp_type","retrieved_at; quote time unverified"),"pct":p.get("pct")})
         except Exception as exc:errors["FX"]=type(exc).__name__
-    else:errors["FX"]="BRSAPI_FX_PUBLICATION_DISABLED" if public_build else "BRSAPI_KEY_UNAVAILABLE"
+    else:errors["FX"]="BRSAPI_FX_SERVICE_DISCONTINUED_PUBLICATION_PROHIBITED" if public_build else "BRSAPI_KEY_UNAVAILABLE"
     if not fx:errors.setdefault("FX","NO_VALID_UNIT_AND_SYMBOL_ROWS")
     return {"status":"OK" if rows else "UNAVAILABLE","source":source,"items":rows,"funds":funds,"fx":fx,"fx_status":"OK" if fx else "UNAVAILABLE","retrieved_at":iso(now),"errors":errors,"coverage":"up to 350 priority, fund and most active symbols; not entire exchange","bourse_coverage":bourse_coverage}
 
@@ -1242,6 +1271,32 @@ def self_test():
     assert s["derivatives"]["status"]=="OK" and len(s["derivatives"]["symbols"])==len(WATCHLIST) and s["derivatives"]["symbols"]["BTC"]["funding_rate_pct"]==0.01
     assert s["engine_version"]=="3.2" and all(x["d1_trend"]=="BULLISH" and x["h1_trend"]=="BULLISH" and x["mtf_aligned"] is None for x in s["assets"])
     assert s["assets"][0]["oi_usd"]==1000000 and s["assets"][0]["crowding"]=="NEUTRAL"
+    # Top50 retry must replace a complete observation rather than merge ranks.
+    attempts=[]
+    def retry_ranking(url,params,headers=None):
+        rows=fixture(CG,params,headers)
+        attempts.append(1)
+        if len(attempts)==1:rows[7]["last_updated"]=iso(now-dt.timedelta(hours=2))
+        return rows
+    recovered=top50(now,retry_ranking)
+    assert len(recovered["items"])==50 and recovered["ranking_attempts"]==2 and not recovered["missing_ranks"]
+    def always_partial(url,params,headers=None):
+        rows=fixture(CG,params,headers);rows[7]["current_price"]=None;return rows
+    incomplete=top50(now,always_partial)
+    assert incomplete["status"]=="PARTIAL" and incomplete["missing_ranks"]==[8] and len(incomplete["items"])==49
+    day_end=int(now.timestamp()*1000)//86400000*86400000
+    calls=[]
+    def paged_daily(url,params,headers=None):
+        assert params["instId"]=="GRAM-USDT-SWAP" and params["bar"]=="1Dutc"
+        calls.append(url)
+        if url==OKX:return {"code":"0","data":[[str(day_end-i*86400000),"100","102","98","100","10","10","1000","1"] for i in range(1,178)]}
+        assert int(params["after"])==day_end-177*86400000
+        return {"code":"0","data":[[str(day_end-i*86400000),"100","102","98","100","10","10","1000","1"] for i in range(178,251)]}
+    assert timeframe_observation("GRAM","1Dutc",now,paged_daily)["bars"]==250 and len(calls)==2
+    def young_daily(url,params,headers=None):
+        return paged_daily(url,params,headers) if url==OKX else {"code":"0","data":[]}
+    young=timeframe_observation("GRAM","1Dutc",now,young_daily)
+    assert young["status"]=="SHORT_HISTORY" and young["bars"]==177 and young["ema200"] is None
     daily=timeframe_observation("BTC","1Dutc",now,fixture);hourly=timeframe_observation("BTC","1H",now,fixture)
     assert daily["closed_at"]==iso(dt.datetime(2026,1,1,tzinfo=UTC)) and daily["price"]==360 and daily["rsi14"]==100
     def gapped(url,params):

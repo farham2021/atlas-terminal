@@ -52,6 +52,9 @@ jobs:
           print("INDEPENDENT_FEED_HEALTHY",age)
           PY
           then echo "refresh=false" >> "$GITHUB_OUTPUT"; else echo "refresh=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Verify engine regression before publishing
+        if: steps.gate.outputs.refresh == 'true'
+        run: python atlas_core.py --self-test
       - name: Retrieve latest compatible historical research artifact
         if: steps.gate.outputs.refresh == 'true'
         env:
