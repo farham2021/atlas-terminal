@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import sys
 root=Path(__file__).resolve().parents[1]
-subprocess.run(["node","--test","tests/atlas-copilot.test.cjs"],cwd=root,check=True)
+subprocess.run(["node","--test","tests/atlas-copilot.test.cjs","tests/atlas-market-sessions.test.cjs"],cwd=root,check=True)
 out=root/"_professional"
 if out.exists():shutil.rmtree(out)
 out.mkdir()

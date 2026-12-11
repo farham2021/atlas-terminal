@@ -37,6 +37,7 @@ async function main(){
    assert(Number.isFinite(price.price)&&price.price>0&&price.rendered!=="—");
    console.log('LIVE_SERVICE_AND_BTC_RENDER_MS',viewport.width,Date.now()-begun,JSON.stringify(price));
    assert.equal(await page.locator('#atlas-professional-status .pro-stat').count(),8);
+   await page.waitForFunction(()=>document.querySelector("#atlas-session-tracker")?.dataset.ready==="true");assert.equal(await page.locator(".session-clock").count(),6);assert.equal(await page.locator(".session-card").count(),8);console.log("LIVE_SESSION_TRACKER_PASS",viewport.width);
    const stamps=await page.evaluate(()=>({fa:document.getElementById('atlas-feed-fa').dateTime,en:document.getElementById('atlas-feed-en').dateTime,snapshot:window.atlasJevTransport.ts_utc}));assert.equal(Date.parse(stamps.fa),Date.parse(stamps.snapshot));assert.equal(stamps.fa,stamps.en);console.log('LIVE_DUAL_CALENDAR_TIMESTAMP_PASS',viewport.width);
    assert.equal(await page.locator('#atlas-primary-nav button').count(),4);
    const s=await page.evaluate(()=>window.atlasJevState());assert(valid.some(x=>x.time===s.ts_utc)||Date.now()-Date.parse(s.ts_utc)<=18000000);

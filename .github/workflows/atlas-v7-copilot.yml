@@ -1,7 +1,7 @@
 name: ATLAS V7 Copilot Acceptance
 on:
   push:
-    branches: [upgrade/v7-ai-copilot, release/copilot-stable-origin, release/header-security-journal]
+    branches: [upgrade/v7-ai-copilot, release/copilot-stable-origin, release/header-security-journal, release/market-session-tracker]
   workflow_dispatch:
 permissions:
   contents: read

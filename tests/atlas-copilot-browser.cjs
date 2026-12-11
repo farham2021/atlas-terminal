@@ -4,7 +4,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   const c=await b.newContext({viewport,serviceWorkers:"block"}),p=await c.newPage();
   await p.route("**/*",r=>new URL(r.request().url()).origin==="http://localhost:8765"?r.continue():r.abort());
   await p.goto("http://localhost:8765/desk/?utm_source=chatgpt.com",{waitUntil:"domcontentloaded"});assert.equal(p.url(),"http://localhost:8765/desk/");
-  await p.waitForFunction(()=>window.AtlasCopilot&&window.AtlasJournal);
+  await p.waitForFunction(()=>window.AtlasCopilot&&window.AtlasJournal&&document.querySelector("#atlas-session-tracker")?.dataset.ready==="true");assert.equal(await p.locator(".session-clock").count(),6);assert.equal(await p.locator(".session-card").count(),8);const clock=await p.locator(".session-clock time").first().innerText();await p.waitForFunction(old=>document.querySelector(".session-clock time").textContent!==old,clock);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));console.log("SESSION_BROWSER_PASS",viewport.width);
   await p.evaluate(()=>{window.AtlasJournal.add({type:"note",note:"PRIVATE_FIXTURE_NEVER_SEND"});for(let i=0;i<2;i++)window.AtlasJournal.add({type:"paper",symbol:"BTC",side:"SHORT",entry:100,sl:110,tp1:80,tp2:70,equity_usdt:1000,risk_pct:1,leverage:2,qty:1,planned_risk:10,mmr_pct:.5,fee_pct:.05,status:"OPEN"})});
   await p.reload({waitUntil:"domcontentloaded"});await p.waitForFunction(()=>window.AtlasJournal?.load().some(x=>x.note==="PRIVATE_FIXTURE_NEVER_SEND"));
   await p.waitForFunction(()=>document.querySelector("#atlas-journal-count")?.dataset.count==="2");
