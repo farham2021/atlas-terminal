@@ -60,6 +60,16 @@ def main():
         from atlas_cold_restore import restore
         proof=restore(readback)
         print("ATLAS_RESTORE_ACCEPTANCE",json.dumps({"revision":rev,"backup":DATASET,**proof}),flush=True)
+        # Explicitly enabled only by the authorized migration workflow after all independent checks.
+        if os.environ.get("ATLAS_COMPACT_VERIFIED_HISTORY")=="1":
+            if proof!={"status":"PASS","tables":2,"rows":89835}:raise ValueError("restore acceptance mismatch")
+            # Test precisely the same SQL against the isolated restored data first.
+            from atlas_cold_restore import test_compaction
+            test_compaction(Path(__file__).resolve().parents[1]/"ops/compact-verified-history.sql",rev)
+            result=c.rpc("atlas_compact_history_v1",{"p_revision":rev,"p_run_id":os.environ["GITHUB_RUN_ID"],"p_restore_rows":89835})
+            if result.get("atlas_deep_4h_snapshots",{}).get("hot_count")!=162 or result.get("atlas_tse_snapshots",{}).get("hot_count")!=5020:raise ValueError("compaction receipt mismatch")
+            print("ATLAS_COMPACTION_COMMITTED",json.dumps(result),flush=True)
+
 if __name__=="__main__":
     try:main()
     except Exception as e:

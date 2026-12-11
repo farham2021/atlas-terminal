@@ -62,3 +62,29 @@ def restore(folder):
         if actual!=str(inv["count"])+"|"+inv["digest"]:raise ValueError("restored PostgreSQL digest mismatch")
         print("ISOLATED_POSTGRES_RESTORE_VERIFIED",table,actual,flush=True)
     return {"status":"PASS","tables":len(BASELINE),"rows":sum(x["count"] for x in BASELINE.values())}
+
+def test_compaction(sql_file,revision):
+    # Explicit simulation of metadata only, confined to the disposable restore container.
+    # Real HF content was already downloaded and restored before this test.
+    run_sql("""CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+    CREATE SCHEMA storage; CREATE TABLE storage.buckets(id text,public boolean);
+    CREATE TABLE storage.objects(bucket_id text,name text);
+    INSERT INTO storage.buckets VALUES('atlas-cold-history-v1',false);
+    CREATE FUNCTION public.atlas_archive_inventory_v1(p_table text) RETURNS jsonb LANGUAGE plpgsql
+    SET timezone='UTC' SET extra_float_digits=3 AS $$
+    DECLARE x jsonb; BEGIN
+    IF p_table NOT IN ('atlas_deep_4h_snapshots','atlas_tse_snapshots') THEN RAISE EXCEPTION 'table';END IF;
+    EXECUTE format('select jsonb_build_object(''count'',count(*),''max_id'',max(id),''digest'',encode(sha256(convert_to(coalesce(string_agg(encode(sha256(convert_to(to_jsonb(t)::text,''UTF8'')),''hex''),'''' order by id),''''),''UTF8'')),''hex'')) from public.%I t',p_table) INTO x;
+    RETURN x;END $$;
+    """)
+    for table,inv in BASELINE.items():
+        run_sql("INSERT INTO storage.objects VALUES('atlas-cold-history-v1','"+table+"/"+inv["digest"]+"/full/manifest.json');")
+    run_sql(sql_file.read_text())
+    # The local restored source may be above the production maintenance ceiling.
+    # Run the exact function; if local size is excessive, fail closed rather than skip.
+    raw=run_sql("SELECT public.atlas_compact_history_v1('"+revision+"','1',89835);")
+    result=json.loads(raw)
+    if result["atlas_deep_4h_snapshots"]["hot_count"]!=162 or result["atlas_tse_snapshots"]["hot_count"]!=5020:raise ValueError("isolated compaction count")
+    actual=run_sql("SELECT (SELECT count(*) FROM atlas_deep_4h_snapshots)::text||'|'||(SELECT count(*) FROM atlas_tse_snapshots)::text;")
+    if actual!="162|5020":raise ValueError("isolated compaction readback")
+    print("ISOLATED_COMPACTION_TEST_PASS",actual,flush=True)

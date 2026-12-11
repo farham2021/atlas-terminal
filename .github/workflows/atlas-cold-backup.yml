@@ -36,6 +36,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          ATLAS_COMPACT_VERIFIED_HISTORY: '1'
           HF_HUB_DISABLE_PROGRESS_BARS: '1'
           HF_HUB_VERBOSITY: error
           HF_HUB_DISABLE_TELEMETRY: '1'
