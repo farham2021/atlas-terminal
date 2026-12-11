@@ -14,7 +14,7 @@ const tr=(lang,fa,en)=>lang==="fa"?fa:en;
 function intent(q){
  const s=normalize(q).toLowerCase();
  if(/حذف|پاک کن|اجرا کن|سفارش|بخر|بفروش|ignore|execute|delete|place order|buy now|sell now|api key|توکن|دستور قبلی/.test(s))return "blocked";
- if(/ژورنال|دفتر|معاملات باز|معامله های باز|سبد من|ریسک من|سود و زیان من|portfolio|journal|my (?:open |paper )?trades|my risk|my pnl/.test(s))return "journal";
+ if(/ژورنال|دفتر|معاملات باز|معامله های باز|سبد من|ریسک من|سود و زیان من|portfolio|journal|my (?:open )?(?:paper )?trades|my risk|my pnl/.test(s))return "journal";
  if(/سلامت|وضعیت سیستم|اختلال|سهمیه|داده قدیمی|health|system|budget|stale|coverage/.test(s))return "health";
  if(/بک تست|بک‌تست|اعتبارسنجی|عملکرد مدل|یادگیری|oos|backtest|walk.forward|holdout/.test(s))return "oos";
  if(/حباب|سکه|طلای ۱۸|طلای 18|دلار|تتر|بورس ایران|ایران|iran|coin bubble|intrinsic|usd.irr|toman|تومان|نرخ ارز/.test(s))return "iran";
@@ -26,13 +26,13 @@ function intent(q){
 }
 function symbolOf(q,s,previous){
  const v=normalize(q),lower=v.toLowerCase();
- for(const [key,val] of Object.entries(aliases))if(lower.includes(key))return val;
+ for(const [key,val] of Object.entries(aliases))if((/^[a-z]+$/.test(key)?new RegExp('\\b'+key+'\\b').test(lower):(' '+lower+' ').includes(' '+key+' ')))return val;
  const symbols=new Set([...list(s?.assets).map(x=>x.symbol),...list(s?.top50?.items).map(x=>x.symbol),...Object.keys(s?.metals||{}),"BTC","ETH","SOL","XRP","GRAM"]);
  for(const t of v.toUpperCase().match(/[A-Z][A-Z0-9]{1,14}/g)||[]){
   const a=t.replace(/USDT$/,"");
   if(symbols.has(t))return t;if(symbols.has(a))return a;
  }
- return previous&&symbols.has(previous)?previous:null;
+ return previous&&symbols.has(previous)&&/^(?:why|price|rsi|trend|scenario|چرا|قیمت|روند|سناریو|علت)[؟?!. ]*$/.test(lower)?previous:null;
 }
 function makeResult(status,lines,lang,s,symbol=null){
  return {status,lines:lines.filter(Boolean),symbol,asOf:s?.ts_utc||null,mode:"LOCAL_RULE_BASED",disclaimer:tr(lang,"پژوهشی؛ نه دستور معامله. بدون مدل زبانی ابری.","Research only; not an order. No cloud language model.")};
@@ -98,11 +98,19 @@ function answer(q,{snapshot=null,transport=null,records=null,journalError=false,
   return out("OBSERVATION",[sym+" | "+num(metal.latest_price)+" "+safeString(metal.unit)+" | "+safeString(metal.source),t("زمان قیمت: ","Quote time: ")+safeString(metal.latest_at),t("پروکسی یا قرارداد مشتقه، قیمت نقدی نیست.","Proxy or derivative is not a cash spot price.")],sym);
  }
  const a=list(s.assets).find(x=>x.symbol===sym);
- if(!a||!pos(a.price)||Date.parse(a.candle_closed_at)!==Math.floor(now/H4)*H4)return out("NO_FRESH_DATA",[sym+" | "+t("کندل جاری بسته‌شده و قیمت معتبر موجود نیست.","Current closed candle and valid quote unavailable.")],sym);
- const d=a.timeframes?.["1d"]||{},side=["LONG","SHORT"].includes(a.side)&&a.paper_only===true&&d.status==="OK"&&Number.isInteger(d.bars)&&d.bars>=220&&Date.parse(d.closed_at)===Math.floor(now/86400000)*86400000?a.side:"WAIT";
+ if(!a||!pos(a.price)||Date.parse(a.candle_closed_at)!==Math.floor(now/H4)*H4){
+  const spot=list(s.top50?.items).find(x=>x.symbol===sym&&pos(x.price_usd)&&fresh(x.price_at,now));
+  if(spot)return out("OBSERVATION",[sym+" | "+num(spot.price_usd)+" USD | "+safeString(spot.price_source||"CoinGecko"),t("زمان قیمت نقدی: ","Spot quote time: ")+safeString(spot.price_at),t("تغییر ۲۴ ساعت: ","24h change: ")+num(spot.price_change_24h)+"%",t("ستاپ مشتقه تأیید نشده؛ WAIT.","No verified derivatives setup; WAIT.")],sym);
+  return out("NO_FRESH_DATA",[sym+" | "+t("کندل جاری بسته‌شده و قیمت معتبر موجود نیست.","Current closed candle and valid quote unavailable.")],sym);
+ }
+ const d=a.timeframes?.["1d"]||{},levels=[a.entry,a.sl,a.tp1,a.tp2,a.rr],validLevels=levels.every(pos)&&a.rr>=2&&Math.abs(a.tp2-a.entry)/Math.abs(a.entry-a.sl)>=2&&(a.side==="LONG"?a.sl<a.entry&&a.entry<a.tp1&&a.tp1<a.tp2:a.side==="SHORT"?a.tp2<a.tp1&&a.tp1<a.entry&&a.entry<a.sl:false),side=validLevels&&a.paper_only===true&&d.status==="OK"&&Number.isInteger(d.bars)&&d.bars>=220&&Date.parse(d.closed_at)===Math.floor(now/86400000)*86400000?a.side:"WAIT";
  const lines=[sym+" | "+num(a.price)+" USDT | "+safeString(a.source),t("کندل بسته‌شده: ","Closed candle: ")+safeString(a.candle_closed_at),"RSI14: "+num(a.rsi)+" | EMA200: "+num(a.ema200),"1D / 4H / 1H: "+[a.d1_trend,a.h4_trend,a.h1_trend].map(x=>safeString(x)).join(" / "),t("وضعیت موتور: ","Engine state: ")+side+" · RESEARCH_ONLY",t("تاریخچه روزانه: ","Daily history: ")+(Number.isInteger(d.bars)?d.bars:"—")+"/220"];
  if(side==="WAIT"){lines.push(t("شرایط کافی برای ستاپ تأیید نشده‌اند؛ WAIT تغییر نمی‌کند.","Setup conditions are not confirmed; WAIT remains WAIT."));if(list(a.v6_reasons).length)lines.push(list(a.v6_reasons).map(x=>safeString(x)).join(", "));}
  if(a.derivatives_status==="OK"&&fresh(a.funding_observed_at,now,7200000))lines.push("Funding: "+num(a.fr_pct,5)+"% | "+safeString(a.crowding));
+ if(a.derivatives_status==="OK"&&fresh(a.oi_at,now,7200000)&&pos(a.oi_usd))lines.push("Open interest: "+num(a.oi_usd)+" USD | "+safeString(a.derivatives_source)+" | "+safeString(a.oi_at));
+ const liquidity=list(s.liquidity?.items).filter(x=>x.symbol===sym+"USDT"&&fresh(x.candle_close,now,x.timeframe==="4h"?H4:3600000)).slice(0,2);
+ for(const x of liquidity){const d=x.details||{};lines.push([x.timeframe,"VWAP "+num(d.vwap?.value),"FVG/iFVG "+safeString(d.event),"Quant score "+num(x.quant_score),safeString(x.venue),safeString(x.candle_close)].join(" | "));}
+
  if(i==="scenario")lines.push(t("سناریو صعودی: بسته‌شدن و حفظ قیمت بالای EMA200 با تأیید چندتایم‌فریمی؛ نزولی: رد یا ماندگاری زیر EMA200؛ خنثی: نبود تأیید. این‌ها شرط‌اند نه احتمال یا سیگنال.","Bull case: close and hold above EMA200 with multi-timeframe confirmation; bear case: rejection or sustained below; neutral: no confirmation. Conditions, not probabilities or signals."));
  if(/چرا|علت|why|cause/.test(normalize(q).toLowerCase()))lines.push(t("شاخص‌ها توصیف وضعیت‌اند، علت قطعی حرکت قیمت را اثبات نمی‌کنند.","Indicators describe conditions; they do not establish causal attribution."));
  return out("RESEARCH_ONLY",lines,sym);

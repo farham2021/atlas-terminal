@@ -12,3 +12,6 @@ test("journal computes without market and does not mutate",()=>{const r={symbol:
 test("unsupported prompts and write requests never execute",()=>{assert.equal(call("tell me a joke").status,"UNSUPPORTED");assert.equal(call("delete my journal").status,"READ_ONLY");assert.equal(intent("ریسک معاملات باز من"),"journal")});
 test("shadow only warning; no claim of no risk",()=>{assert.equal(call("Early warnings").status,"SHADOW_ONLY");assert.match(call("Early warnings").lines.join(" "),/DOWNSIDE_RISK/);assert.match(call("Early warnings",{snapshot:{...snapshot,v6_early_warning:null}}).lines.join(" "),/does not mean no risk/)});
 test("health available even offline",()=>{assert.equal(call("system health",{snapshot:null,transport:null}).status,"DEGRADED")});
+
+test("unsupported followup does not reuse prior symbol",()=>assert.equal(call("tell me a joke",{previousSymbol:"BTC"}).status,"UNSUPPORTED"));
+test("invalid levels cannot be promoted",()=>assert.match(call("BTC",{snapshot:{...snapshot,assets:[{...a,side:"LONG",entry:100,sl:110,tp1:120,tp2:130,rr:3}]}}).lines.join(" "),/Engine state: WAIT/));
