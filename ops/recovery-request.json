@@ -1,5 +1,5 @@
 {
-  "reason": "Feed older than 60 minutes; missing current closed 1H and 4H BTC/ETH/SOL",
-  "requested_at": "2026-12-12T00:30:51.461Z",
+  "reason": "Recover stale JEV and enable guarded 15-minute scheduler health checks",
+  "requested_at": "2026-12-12T05:40:04Z",
   "mode": "existing-read-only-feed"
 }

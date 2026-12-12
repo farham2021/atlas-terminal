@@ -54,7 +54,16 @@ async function checkFeed(name:string,url:string){
   const e=JSON.parse(await read(url));if(e.schema!=="ATLAS_JEV_V3"||typeof e.payload!=="string"||await hash(e.payload)!==e.sha256)throw Error("integrity");
   const p=JSON.parse(e.payload),age=(Date.now()-Date.parse(p.ts_utc))/1000;
   if(p.schema!=="ATLAS_JEV_V3"||p.tokens_used!==0||p.supabase_reads!==0||!Array.isArray(p.assets)||!Number.isFinite(age)||age < -300)throw Error("contract");
-  return {name,valid:true,age:Math.round(age),ts:p.ts_utc,sha:e.sha256,assets:p.assets.length};
+  const now=Date.now(),hour=3600000,four=4*hour;
+  // A 10-minute observation grace after a bar boundary; never changes the trading freshness gate.
+  const expected=(step:number)=>Math.floor((now-600000)/step)*step;
+  const core=["BTC","ETH","SOL"].every(symbol=>{
+    const rows=p.assets.filter((a:any)=>a.symbol===symbol);if(rows.length!==1)return false;
+    const a=rows[0],h=a.timeframes?.["1h"],f=a.timeframes?.["4h"];
+    const match=(value:string,step:number)=>{const n=Date.parse(value);return Number.isFinite(n)&&n>=expected(step)&&n<=Math.floor(now/step)*step&&n%step===0};
+    return h?.status==="OK"&&f?.status==="OK"&&h.source===a.source&&f.source===a.source&&typeof h.price==="number"&&Number.isFinite(h.price)&&h.price>0&&match(h.closed_at,hour)&&match(f.closed_at,four)&&a.candle_closed_at===f.closed_at;
+  });
+  return {name,valid:true,age:Math.round(age),ts:p.ts_utc,sha:e.sha256,assets:p.assets.length,core};
  }catch(e){return {name,valid:false,reason:String((e as Error).message).slice(0,80)}}
 }
 async function checkLab(){
@@ -73,25 +82,29 @@ async function checkLab(){
   return {valid:true,status:s.status,age,observed:s.observed,cursor:s.cursor,end:s.end,journal_count:s.journal_count};
  }catch(e){return {valid:false,reason:String((e as Error).message).slice(0,80)}}
 }
-function severity(age:number){return age>=14400?"CRITICAL":age>=7200?"WARNING":"HEALTHY"}
+function severity(age:number){return age>=4500?"CRITICAL":age>=3600?"WARNING":"HEALTHY"}
 async function transition(target:string,level:string,evidence:any,body:string,c:any,subs:any[]){
  const old=(await db("atlas_health_state?target=eq."+target+"&select=*"))[0];
- // Stable incident across repeated runs at same severity; record recovery as separate transition.
- const changed=!old||old.severity!==level;
- const incident=changed?await hash(target+"|"+level+"|"+new Date().toISOString()):old.incident_id;
- await db("atlas_health_state?on_conflict=target","POST",{target,severity:level,incident_id:incident,checked_at:new Date().toISOString(),evidence},"resolution=merge-duplicates,return=representation");
- if(level==="HEALTHY"&&(!old||old.severity==="HEALTHY"))return {target,level,accepted:0};
+ const wasDown=!!old&&old.severity!=="HEALTHY",down=level!=="HEALTHY";
+ const changed=wasDown!==down;
+ const incident=old&&!changed?old.incident_id:await hash(target+"|"+(old?.incident_id||"initial")+"|"+(down?"OUTAGE":"RECOVERED"));
+ const now=new Date().toISOString();
+ // Compare-and-swap prevents overlapping cron invocations claiming separate incidents.
+ const next={target,severity:level,incident_id:incident,checked_at:now,evidence};
+ const won=old?await db("atlas_health_state?target=eq."+target+"&checked_at=eq."+encodeURIComponent(old.checked_at)+"&incident_id=eq."+old.incident_id,"PATCH",next):await db("atlas_health_state?on_conflict=target","POST",next,"resolution=ignore-duplicates,return=representation");
+ if(!won.length)return {target,level,accepted:0,status:"CONCURRENT_CHECK"};
+ if(!changed)return {target,level,accepted:0,status:"UNCHANGED_INCIDENT"};
  let accepted=0,unconfirmed=0;
  for(const s of subs){
   const id=await hash("health|"+incident);
   const claim=await db("atlas_push_claims?on_conflict=subscription_id,event_id","POST",{subscription_id:s.id,event_id:id},"resolution=ignore-duplicates,return=representation");
   if(!claim.length)continue;
-  let code=0;try{code=await send(c,s.subscription,{title:level==="HEALTHY"?"ATLAS · سرویس بازیابی شد":level==="CRITICAL"?"ATLAS · اختلال جدی سرویس":"ATLAS · هشدار سلامت سرویس",body,tag:"health-"+target,url:"alerts"})}catch{}
+  let code=0;try{code=await send(c,s.subscription,{title:down?"ATLAS · اختلال فنی "+target:"ATLAS · بازیابی سرویس "+target,body:body+" | فنی؛ نه سیگنال معاملاتی",tag:"health-"+target,url:"alerts",category:"TECHNICAL_HEALTH"})}catch{}
   const status=code>=200&&code<300?"ACCEPTED":"UNCONFIRMED";
   await db("atlas_push_claims?subscription_id=eq."+s.id+"&event_id=eq."+id,"PATCH",{status});
   if(status==="ACCEPTED")accepted++;else unconfirmed++;
  }
- return {target,level,accepted,unconfirmed};
+ return {target,level,accepted,unconfirmed,status:down?"OUTAGE":"RECOVERY"};
 }
 Deno.serve(async req=>{
  const reply=(d:unknown,status=200)=>new Response(JSON.stringify(d),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
@@ -104,12 +117,12 @@ Deno.serve(async req=>{
   const [raw,mirror,pages,hf,lab]=await Promise.all([checkFeed("raw",urls.raw),checkFeed("mirror",urls.mirror),checkFeed("pages",urls.pages),checkFeed("hf",urls.hf),checkLab()]);
   const sources=[raw,mirror,pages,hf],verified=sources.filter(x=>x.valid&&Number.isFinite(x.age)&&x.assets!>0).sort((a,b)=>a.age!-b.age!);
   const conflict=verified.some(x=>verified[0]&&x.ts===verified[0].ts&&x.sha!==verified[0].sha);
-  const age=verified[0]?.age??Infinity;
-  const level=conflict?"CRITICAL":severity(age);
+  const age=raw.valid?raw.age??Infinity:Infinity;
+  const level=conflict||!raw.valid?"CRITICAL":!raw.core?"CRITICAL":severity(age);
   const labLevel=!lab.valid?"CRITICAL":lab.status!=="ACTIVE"?"HEALTHY":lab.age!>=7200?"CRITICAL":lab.age!>=1800?"WARNING":"HEALTHY";
   const c=await config(),subs=await db("atlas_push_subscriptions?select=id,subscription&limit=10");
   const result=await Promise.all([
-   transition("JEV",level,{sources,conflict,best_age_sec:Number.isFinite(age)?age:null},conflict?"تعارض هش فیدهای JEV؛ داده معتبر بررسی شود.":Number.isFinite(age)?"تازگی JEV: "+Math.round(age/60)+" دقیقه؛ وضعیت "+level+". این پیام سیگنال معاملاتی نیست.":"هیچ فید JEV قابل اعتبارسنجی نیست.",c,subs),
+   transition("JEV",level,{sources,conflict,authoritative_age_sec:Number.isFinite(age)?age:null,core_current:raw.core??false},conflict?"تعارض هش فیدهای JEV؛ داده معتبر بررسی شود.":Number.isFinite(age)?"تازگی JEV: "+Math.round(age/60)+" دقیقه؛ وضعیت "+level+"؛ کندل‌های اصلی "+(raw.core?"معتبر":"نامعتبر یا قدیمی")+". این پیام سیگنال معاملاتی نیست.":"هیچ فید JEV قابل اعتبارسنجی نیست.",c,subs),
    transition("LAB",labLevel,{...lab},lab.valid?"آزمایشگاه ۳۳۶ ساعته: "+lab.status+"؛ تأخیر "+Math.round(lab.age!/60)+" دقیقه. قوانین آزمایش تغییر نکرده‌اند.":"دفتر آزمایشگاه در دسترس یا قابل اعتبارسنجی نیست.",c,subs)
   ]);
   return reply({status:"HEALTH_CHECKED",targets:result,sources,lab});

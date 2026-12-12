@@ -2,8 +2,7 @@ name: ATLAS Independent JEV Feed
 on:
   workflow_dispatch:
   schedule:
-    - cron: '17 * * * *'
-    - cron: '47 * * * *'
+    - cron: '11,26,41,56 * * * *'
   workflow_run:
     workflows: ['ATLAS Liquidity Research', 'ATLAS Public JEV Reliability Gate', 'ATLAS Scheduled Market Reports']
     types: [completed]
@@ -30,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.sha }}
+          ref: main
       - name: Check authoritative snapshot age and current candle
         id: gate
         env:
@@ -38,7 +37,7 @@ jobs:
           SLOT: ${{ github.event.schedule }}
         run: |
           mkdir -p _site
-          if [[ "$EVENT" == "push" || "$EVENT" == "workflow_dispatch" || "$SLOT" == "17 * * * *" ]]; then
+          if [[ "$EVENT" == "push" || "$EVENT" == "workflow_dispatch" ]]; then
             echo "refresh=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           if curl -fsSL --max-time 15 -H 'Cache-Control: no-cache' "https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-jev-feed/atlas_state.jev.json?v=$(date +%s)" -o /tmp/atlas-current.json && python - <<'PY'
@@ -47,7 +46,7 @@ jobs:
           from atlas_core import validate_snapshot,utc_now
           now=utc_now();s=validate_snapshot(Path('/tmp/atlas-current.json').read_bytes(),now=now)
           age=(now-dt.datetime.fromisoformat(s['ts_utc'].replace('Z','+00:00'))).total_seconds()
-          assert age<=4500, "independent feed needs refresh"
+          assert age<=3600, "independent feed needs refresh"
           end=int(now.timestamp())//14400*14400
           from atlas_derivatives_fallback import needs_refresh
           assert not needs_refresh(Path("/tmp/atlas-current.json").read_bytes(),now), "core closed 1H/4H references not current"
