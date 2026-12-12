@@ -83,8 +83,27 @@ async function checkLab(){
  }catch(e){return {valid:false,reason:String((e as Error).message).slice(0,80)}}
 }
 function severity(age:number){return age>=4500?"CRITICAL":age>=3600?"WARNING":"HEALTHY"}
+function recoveryGate(old:any, observed:string, nowMs:number) {
+  if (!old || old.severity === "HEALTHY" || observed !== "HEALTHY") return {level:observed, count:0, first:null, last:null};
+  const p=old.evidence?.recovery;
+  const prior=Number(p?.count)||0, last=Date.parse(p?.last||""), first=Date.parse(p?.first||"");
+  if(prior>0 && prior<3 && Number.isFinite(last) && Number.isFinite(first) && nowMs>=last && nowMs-last<480000)
+    return {level:old.severity,count:prior,first:p.first,last:p.last};
+  const consecutive=prior>0&&prior<3&&Number.isFinite(last)&&Number.isFinite(first)&&nowMs-last>=480000&&nowMs-last<=1200000;
+  const count=consecutive?prior+1:1, stamp=new Date(nowMs).toISOString();
+  return {level:count>=3?"HEALTHY":old.severity,count,first:consecutive?p.first:stamp,last:stamp};
+}
 async function transition(target:string,level:string,evidence:any,body:string,c:any,subs:any[]){
  const old=(await db("atlas_health_state?target=eq."+target+"&select=*"))[0];
+ // JEV only: immediate fault detection; recovery requires three spaced successful checks.
+ // Store the actual observed level separately; never change candle/trading validation.
+ if(target==="JEV"){
+  const observed=level;
+  const recovery=recoveryGate(old,observed,Date.now());
+  level=recovery.level;
+  evidence={...evidence,observed_level:observed,recovery};
+  if(observed==="HEALTHY"&&level==="HEALTHY"&&old&&old.severity!=="HEALTHY")body+=" | بازیابی پایدار: سه پایش متوالی معتبر";
+ }
  const wasDown=!!old&&old.severity!=="HEALTHY",down=level!=="HEALTHY";
  const changed=wasDown!==down;
  const incident=old&&!changed?old.incident_id:await hash(target+"|"+(old?.incident_id||"initial")+"|"+(down?"OUTAGE":"RECOVERED"));
