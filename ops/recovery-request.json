@@ -1,5 +1,5 @@
 {
-  "reason": "Verified JEV CRITICAL: authoritative snapshot age exceeded 60 min and BTC/ETH/SOL 1H not current; guarded recovery",
-  "requested_at": "2026-12-12T13:42:19.988Z",
+  "reason": "JEV snapshot timestamp older than 60 minutes; SHA-256 unverified; recovery only",
+  "requested_at": "2026-12-12T15:46:19.779Z",
   "mode": "existing-read-only-feed"
 }
