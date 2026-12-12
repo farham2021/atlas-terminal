@@ -1,5 +1,5 @@
 {
-  "reason": "JEV snapshot timestamp older than 60 minutes; SHA-256 unverified; recovery only",
-  "requested_at": "2026-12-12T15:46:19.779Z",
+  "reason": "Stale/missing JEV candles: BTC 1h 2026-12-12T15:00:00+00:00; BTC 4h 2026-12-12T12:00:00+00:00; ETH 1h 2026-12-12T15:00:00+00:00; ETH 4h 2026-12-12T12:00:00+00:00; SOL 1h 2026-12-12T15:00:00+00:00; SOL 4h 2026-12-12T12:00:00+00:00; SHA-256 unverified; recovery only",
+  "requested_at": "2026-12-12T16:45:59.560Z",
   "mode": "existing-read-only-feed"
 }
