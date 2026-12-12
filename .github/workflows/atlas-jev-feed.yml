@@ -2,7 +2,8 @@ name: ATLAS Independent JEV Feed
 on:
   workflow_dispatch:
   schedule:
-    - cron: '11,26,41,56 * * * *'
+    # Start near the hourly close, before the monitoring grace expires; keep four gated slots.
+    - cron: '2,17,32,47 * * * *'
   workflow_run:
     workflows: ['ATLAS Liquidity Research', 'ATLAS Public JEV Reliability Gate', 'ATLAS Scheduled Market Reports']
     types: [completed]
