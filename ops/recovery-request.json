@@ -1,5 +1,5 @@
 {
-  "reason": "JEV feed older than 60 minutes; BTC/ETH/SOL 1H and 4H stale; guarded recovery",
-  "requested_at": "2026-12-12T12:30:59.083Z",
+  "reason": "Verified JEV CRITICAL: authoritative snapshot age exceeded 60 min and BTC/ETH/SOL 1H not current; guarded recovery",
+  "requested_at": "2026-12-12T13:42:19.988Z",
   "mode": "existing-read-only-feed"
 }
