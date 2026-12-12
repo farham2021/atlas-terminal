@@ -15,7 +15,9 @@ the JEV strategy, journals, laboratory runs, GitHub credentials or order routing
   external paid APIs. Request and CPU limits still apply and are not uptime guarantees.
 - Storage: separate KV namespace `ATLAS_OBSERVATORY_MONITOR_V1`; latest snapshots,
   bounded movement/source events and bounded news receipts. Not a full market archive.
-- Public API: GET `/health`, `/api/quotes`, `/api/news`. No user data. Temporary
+- Public API: GET `/health`, `/api/quotes`, `/api/news`. An entirely empty store is
+  initialized on first data retrieval; this does not count as a scheduled run.
+  No user data. Temporary
   bootstrap route requires a secret binding and is disabled when that binding is removed.
 - No push delivery is implied. Events remain visible through the site and API.
   Trading scenarios continue to require valid original JEV data and its original gates.
