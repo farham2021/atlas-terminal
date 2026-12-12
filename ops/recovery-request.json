@@ -1,5 +1,5 @@
 {
-  "reason": "Stale/missing JEV candles: BTC 1h 2026-12-12T15:00:00+00:00; BTC 4h 2026-12-12T12:00:00+00:00; ETH 1h 2026-12-12T15:00:00+00:00; ETH 4h 2026-12-12T12:00:00+00:00; SOL 1h 2026-12-12T15:00:00+00:00; SOL 4h 2026-12-12T12:00:00+00:00; SHA-256 unverified; recovery only",
-  "requested_at": "2026-12-12T16:45:59.560Z",
+  "reason": "Stale 1H candles: BTC, ETH, SOL; SHA-256 unverified; recovery only",
+  "requested_at": "2026-12-12T17:46:14.945Z",
   "mode": "existing-read-only-feed"
 }
