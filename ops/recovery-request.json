@@ -1,5 +1,5 @@
 {
-  "reason": "JEV feed older than 60 minutes; guarded recovery",
-  "requested_at": "2026-12-12T07:30:43.312Z",
+  "reason": "JEV feed older than 60 minutes; BTC/ETH/SOL 1H and 4H stale; guarded recovery",
+  "requested_at": "2026-12-12T09:31:00.967Z",
   "mode": "existing-read-only-feed"
 }
