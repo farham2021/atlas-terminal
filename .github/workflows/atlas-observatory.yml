@@ -15,4 +15,6 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/atlas-observatory.test.cjs
+      - run: node --test tests/atlas-continuous-monitor.test.mjs
       - run: node --check docs/atlas-observatory.js
+      - run: node --check workers/observatory-monitor.mjs
