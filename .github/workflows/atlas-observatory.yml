@@ -1,0 +1,18 @@
+name: ATLAS isolated observatory checks
+on:
+  push:
+    branches: [upgrade/opportunity-observatory]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/atlas-observatory.test.cjs
+      - run: node --check docs/atlas-observatory.js
