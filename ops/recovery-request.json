@@ -1,5 +1,5 @@
 {
-  "reason": "Missing current closed 1H candles BTC/ETH/SOL after grace period",
-  "requested_at": "2026-12-11T22:31:04.374Z",
+  "reason": "Feed older than 60 minutes; missing current closed 1H and 4H BTC/ETH/SOL",
+  "requested_at": "2026-12-12T00:30:51.461Z",
   "mode": "existing-read-only-feed"
 }
