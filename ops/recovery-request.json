@@ -1,5 +1,5 @@
 {
-  "reason": "Stale 1H candles: BTC, ETH, SOL; SHA-256 unverified; recovery only",
-  "requested_at": "2026-12-12T17:46:14.945Z",
+  "reason": "Stale or invalid candles: BTC 1h, BTC 4h, ETH 1h, ETH 4h, SOL 1h, SOL 4h; SHA-256 unverified; recovery only",
+  "requested_at": "2026-12-13T00:46:02.808Z",
   "mode": "existing-read-only-feed"
 }
