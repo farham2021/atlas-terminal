@@ -5,7 +5,7 @@ the JEV strategy, journals, laboratory runs, GitHub credentials or order routing
 
 - Quotes: 22 explicitly listed cryptocurrencies and two explicitly identified OKX
   perpetual metals proxies. Every two minutes; source data timestamp required.
-- Primary: OKX public ticker. Spot fallback: Binance public market-data endpoint.
+- Primary: two OKX bulk ticker requests. Spot fallbacks: Coinbase Exchange (explicit USD) then Binance public market data (USDT).
   Venue/market/quote changes reset the comparison baseline. Metals never fall back
   to a fabricated spot instrument.
 - News: seven public source/status feeds, every 15 minutes. Headlines remain

@@ -24,9 +24,23 @@ async function read(url,kind='json',max=1000000){
  if(!r.ok)throw Error('HTTP_'+r.status);if(Number(r.headers.get('content-length'))>max)throw Error('SIZE_LIMIT');
  const raw=await r.text();if(raw.length>max)throw Error('SIZE_LIMIT');return kind==='json'?JSON.parse(raw):raw;
 }
-async function quote(symbol){const attempts={};try{const q=parseOKX(await read('https://www.okx.com/api/v5/market/ticker?instId='+symbol+(METALS.has(symbol)?'-USDT-SWAP':'-USDT')),symbol,Date.now());return {...q,attempts}}catch(e){attempts.OKX=e.message}
- if(!METALS.has(symbol))try{const q=parseBinance(await read('https://data-api.binance.vision/api/v3/ticker/24hr?symbol='+symbol+'USDT'),symbol,Date.now());return {...q,attempts}}catch(e){attempts.BINANCE_PUBLIC_DATA=e.message}
+export function parseCoinbase(j,symbol,now){
+ if(METALS.has(symbol))throw Error('INSTRUMENT_MISMATCH');
+ const p=price(j.price),bid=price(j.bid),ask=price(j.ask),ts=Date.parse(j.time);
+ if(!pos(p)||!pos(bid)||!pos(ask)||ask<bid||!Number.isFinite(ts)||ts>now||now-ts>QUOTE_TTL)throw Error('STALE_OR_INVALID_QUOTE');
+ return {symbol,instrument:symbol+'-USD',venue:'COINBASE_EXCHANGE',market:'SPOT',quote:'USD',price:p,bid,ask,spread_bps:(ask-bid)/((ask+bid)/2)*10000,source_at:iso(ts),status:'OK'};
+}
+export async function batchQuotes(){
+ const batches={};
+ await Promise.all(['SPOT','SWAP'].map(async type=>{try{const j=await read('https://www.okx.com/api/v5/market/tickers?instType='+type);if(j.code!=='0'||!Array.isArray(j.data))throw Error('INVALID_BATCH');batches[type]={rows:new Map(j.data.map(r=>[r.instId,r]))}}catch(e){batches[type]={error:e.message}}}));
+ return pooled(SYMBOLS,async symbol=>{const type=METALS.has(symbol)?'SWAP':'SPOT',id=symbol+(type==='SWAP'?'-USDT-SWAP':'-USDT'),b=batches[type],attempts={};
+ try{return {...parseOKX({code:'0',data:[b.rows?.get(id)]},symbol,Date.now()),attempts}}catch(e){attempts.OKX=b.error||e.message}
+ if(!METALS.has(symbol)){
+  try{return {...parseCoinbase(await read('https://api.exchange.coinbase.com/products/'+symbol+'-USD/ticker'),symbol,Date.now()),attempts}}catch(e){attempts.COINBASE_EXCHANGE=e.message}
+  try{return {...parseBinance(await read('https://data-api.binance.vision/api/v3/ticker/24hr?symbol='+symbol+'USDT'),symbol,Date.now()),attempts}}catch(e){attempts.BINANCE_PUBLIC_DATA=e.message}
+ }
  return {symbol,status:'UNAVAILABLE',attempts};
+ },2);
 }
 async function pooled(values,fn,n=4){const out=new Array(values.length);let next=0;await Promise.all(Array.from({length:Math.min(n,values.length)},async()=>{while(next<values.length){const i=next++;out[i]=await fn(values[i])}}));return out}
 export function movement(current,previous,now){
@@ -71,7 +85,7 @@ async function newsSource(source){try{const raw=await read(source.url,source.jso
  if(source.json){if(!Array.isArray(raw.incidents))throw Error('INVALID_INCIDENTS');items=raw.incidents.slice(0,20).filter(x=>allowedUrl(x.shortlink,source.hosts)&&fresh(x.created_at,now,7*86400000)).map(x=>({source:source.id,category:source.category,title:clean(x.name),url:x.shortlink,published_at:iso(Date.parse(x.created_at)),incident_status:clean(x.status),direction:'UNASSESSED',kind:'EXCHANGE_STATUS_NOT_TRADE_SIGNAL'}))}else items=parseRSS(raw,source,now);
  return {source:source.id,status:'OK',fetched_at:iso(now),items,recent_items:items.filter(e=>fresh(e.published_at,now,72*3600000)).length};
  }catch(e){return {source:source.id,status:'UNAVAILABLE',reason:e.message,items:[]}}}
-export async function collectQuotes(env,trigger){const started=Date.now(),previous=await env.OBSERVATORY.get('quotes','json'),rows=await pooled(SYMBOLS,quote),data=reduceQuotes(previous,rows,started,Date.now(),trigger);await env.OBSERVATORY.put('quotes',JSON.stringify(data));return {status:data.status,coverage:data.coverage,runs:data.runs}}
+export async function collectQuotes(env,trigger){const started=Date.now(),previous=await env.OBSERVATORY.get('quotes','json'),rows=await batchQuotes(),data=reduceQuotes(previous,rows,started,Date.now(),trigger);await env.OBSERVATORY.put('quotes',JSON.stringify(data));return {status:data.status,coverage:data.coverage,runs:data.runs}}
 export async function collectNews(env,trigger){const started=Date.now(),previous=await env.OBSERVATORY.get('news','json'),results=await pooled(SOURCES,newsSource,3),items=results.flatMap(r=>r.items).sort((a,b)=>Date.parse(b.published_at)-Date.parse(a.published_at)),known=new Set(previous?.seen||[]),seen=items.map(x=>x.url+'|'+x.published_at),events=[...(previous?.events||[])];
  for(const item of items)if(!known.has(item.url+'|'+item.published_at))events.push({...item,first_observed_at:iso(started)});
  const valid=results.filter(r=>r.status==='OK').length,data={schema:'ATLAS_CONTINUOUS_NEWS_V1',mode:'OBSERVATION_ONLY',execution_authorized:false,generated_at:iso(started),completed_at:iso(Date.now()),last_cron_at:trigger==='CRON'?iso(started):previous?.last_cron_at||null,last_trigger:trigger,runs:(previous?.runs||0)+1,cron_runs:(previous?.cron_runs||0)+(trigger==='CRON'?1:0),status:valid===SOURCES.length?'OK':valid?'PARTIAL':'UNAVAILABLE',coverage:{requested:SOURCES.length,valid},sources:results.map(({items,...r})=>r),items:items.slice(0,45),events:events.slice(-80),seen:[...new Set([...seen,...(previous?.seen||[])])].slice(0,400),max_cycle_age_ms:NEWS_TTL};
