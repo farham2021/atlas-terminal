@@ -1,1 +1,1 @@
-{"schema":"ATLAS_OBSERVATORY_DELIVERY_V1","records":[{"id":"diagnostic-v1","status":"CLAIMED_NO_AUTOMATIC_RETRY","at":"2026-12-14T03:04:24.817437+00:00"}],"generated_at":"2026-12-14T03:04:24.817449+00:00"}
+{"schema":"ATLAS_OBSERVATORY_DELIVERY_V1","records":[{"id":"diagnostic-v1","status":"API_ACKNOWLEDGED","at":"2026-12-14T03:04:24.817437+00:00"}],"generated_at":"2026-12-14T03:04:26.305065+00:00"}
