@@ -1,7 +1,7 @@
 /* Additive public research UI; no account, journal migration, order, or production parameter write. */
 (function(root){'use strict';
 const SCHEMA='ATLAS_V61_V1',BASE='https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-v61-feed/latest.json';
-const SOURCE_LINKS={TradingView:'https://www.tradingview.com/chart/',CoinMarketCap:'https://coinmarketcap.com/',CoinGecko:'https://www.coingecko.com/',CoinGlass:'https://www.coinglass.com/',TradingSignals:null,FreeCryptoSignals:null,OKX:'https://www.okx.com/markets/prices',Binance:'https://www.binance.com/en/markets/overview',DexScreener:'https://dexscreener.com/',GeckoTerminal:'https://www.geckoterminal.com/'};
+const SOURCE_LINKS={TradingView:'https://www.tradingview.com/chart/',CoinMarketCap:'https://coinmarketcap.com/',CoinGecko:'https://www.coingecko.com/',CoinGlass:'https://www.coinglass.com/',TradingSignals:'https://tradingsignals.app/',FreeCryptoSignals:'https://cryptet.com/en/',TradingSignal:'https://tradingsignal.io/',OKX:'https://www.okx.com/markets/prices',Binance:'https://www.binance.com/en/markets/overview',DexScreener:'https://dexscreener.com/',GeckoTerminal:'https://www.geckoterminal.com/'};
 const pos=v=>typeof v==='number'&&Number.isFinite(v)&&v>0;
 function boundary(value,tf){const d=new Date(value);if(tf==='1M')return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1);if(tf==='1W'){d.setUTCHours(0,0,0,0);d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return +d}const step={'15M':900000,'1H':3600000,'4H':14400000,'1D':86400000}[tf];return Math.floor(+d/step)*step}
 function fresh(p,now=Date.now()){const age=now-Date.parse(p?.generated_at);return Number.isFinite(age)&&age>=0&&age<=1800000}

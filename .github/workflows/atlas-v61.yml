@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   contracts:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +31,7 @@ jobs:
           node tests/atlas-v61-e2e.cjs
   collect:
     needs: contracts
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 25
     permissions:
       contents: write
