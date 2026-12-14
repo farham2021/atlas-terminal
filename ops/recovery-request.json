@@ -1,5 +1,5 @@
 {
   "reason": "Stale or invalid core candles: BTC 1h, ETH 1h, SOL 1h; recovery only; SHA-256 unverified",
-  "requested_at": "2026-12-14T01:46:02.300Z",
+  "requested_at": "2026-12-14T02:46:01.592Z",
   "mode": "existing-read-only-feed"
 }
