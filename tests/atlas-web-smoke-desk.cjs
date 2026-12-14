@@ -53,7 +53,7 @@ else (async()=>{
    await page.locator('#'+id).waitFor({state:'visible'});
   }
   // Test actual menu visibility and unique coverage, rather than source-code substrings.
-  const groups={home:['futures','auto-lab','home','opportunities','portfolio'],markets:['charts','crypto','metals','iran','us'],macro:['news'],ai:['radar','market-shadow','operations','reports','alerts']};
+  const groups={home:['futures','auto-lab','home','opportunities','portfolio'],markets:['charts','crypto','metals','iran','us'],macro:['news'],ai:['radar','market-shadow','operations','reports','alerts','v61']};
   assert.equal(await page.locator('#atlas-primary-nav button').count(),4);
   await page.locator('#futures').waitFor({state:'visible'});
   assert.equal(await page.locator('footer').count(),1);
@@ -140,6 +140,20 @@ else (async()=>{
   await page.locator('#newsLoad').click();
   await page.waitForFunction(()=>document.querySelector('#newsRows').textContent.includes('Bitcoin fixture headline'));
   await tab('charts','markets');await page.locator('#chartShow').click();
+  // Source changes stay in the current page; validate actual closed-candle rendering.
+  const chartPage=page.url(), chartTabs=context.pages().length;
+  const chartNow=Date.now(), hour=3600000, chartEdge=Math.floor(chartNow/hour)*hour;
+  await page.route('https://www.okx.com/api/v5/market/candles*',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({code:'0',data:[1,2,3].map(n=>[String(chartEdge-n*hour),'100','105','95','102','1','1','1','1'])})}));
+  await page.locator('#atlas-chart-provider').selectOption('OKX');
+  await page.locator('#tvChart svg').waitFor();
+  assert.match(await page.locator('#tvChart').innerText(),/OKX.*102/s);
+  await page.locator('#atlas-chart-provider').selectOption('TradingSignals');
+  assert.match(await page.locator('#tvChart').innerText(),/هنوز فعال نیست/);
+  assert.equal(await page.locator('#tvChart iframe,#tvChart svg').count(),0);
+  assert.equal(page.url(),chartPage);assert.equal(context.pages().length,chartTabs);
+  assert.equal(await page.locator('#externalCharts a').count(),0);
+  await page.locator('#atlas-chart-provider').selectOption('TradingView');
+  assert.equal(await page.locator('#tvChart script[src*="embed-widget-advanced-chart"]').count(),1);
   await tab('radar','ai');await page.waitForFunction(()=>document.querySelector('#radarRows').textContent.includes('BTC'));assert.match(await page.locator('#desk-jev-oos').innerText(),/SCENARIO_ONLY_NOT_ACCEPTED/);assert.match(await page.locator('#auditStats').innerText(),/Trades: 12/);
   const shadowPayload=JSON.stringify({schema:'ATLAS_SHADOW_V2',mode:'SHADOW',status:'PARTIAL',generated_at:new Date().toISOString(),coverage:{top100_ranked:100,top100_observed:65,deep_selected:30,deep_complete:12,shadow_warnings:1},regime:{label:'MIXED'},rows:[{rank:1,symbol:'BTC',venue:'GATE_USDT',status:'OBSERVED',technical:{rsi14:55,macd_hist:1,rvol_quote:1.5,change_pct:2},quant_v2:{status:'SHADOW_EARLY_WARNING',score:75,direction:'LONG',trigger:'breakout'}}],limitations:[]});
   let shadowTampered=false;
