@@ -46,20 +46,21 @@ function render(){
  const p=valid?observation:null;
  const age=valid?Math.max(0,Math.floor(ms/60000)):null;
  stat("integrity",t("اعتبار فید موتور","Engine integrity"),valid?t("معتبر","Verified"):t("داده ناموجود","Unavailable"),valid?"ok":"bad",valid?t("کنترل هش و زمان","Hash and time verified"):"");
- stat("coverage",t("پوشش کلی","Overall coverage"),p?(p.status==="OK"?t("کامل","Complete"):p.status==="PARTIAL"?t("ناقص","Partial"):t("نامشخص","Unknown")):"—",p?.status==="OK"?"ok":p?"warning":"",p?String(Object.keys(p.errors||{}).length)+" "+t("محدودیت ثبت‌شده","reported limitations"):"");
+ stat("coverage",t("پوشش تحلیلی موتور","Engine analytical coverage"),p?(p.status==="OK"?t("کامل","Complete"):p.status==="PARTIAL"?t("ناقص","Partial"):t("نامشخص","Unknown")):"—",p?.status==="OK"?"ok":p?"warning":"",p?Object.keys(p.errors||{}).map(k=>k==="iran_fx"?t("نرخ مستقیم ارز ایران ناقص","Incomplete direct Iran FX"):k==="mtf:GRAM:1d"?t("تاریخچه روزانه GRAM کوتاه","Short GRAM daily history"):k).join(" · "):"");
  const count=p?.top50?.items?.length;
  const missing=p?.top50?.missing_ranks||[];
  stat("top50","Crypto Top50",Number.isInteger(count)?count+"/50":"—",count===50?"ok":p?"warning":"",missing.length?t("رتبه‌های غایب: ","Missing ranks: ")+missing.join(", "):"");
  const required=["USD_IRR","EUR_IRR","AED_IRR","TRY_IRR","USDT_IRR","GOLD18","COIN_EMAMI","COIN_AZADI","COIN_HALF","COIN_QUARTER"];
+ const effective=window.AtlasV61Public?.snapshot?.()?.fx;
  const missingFx=p?.iran?.fx_missing_market_quotes;
  const observed=new Set((p?.iran?.fx||[]).filter(x=>x.derived!==true&&Number.isFinite(x.price_toman)&&x.price_toman>0).map(x=>x.symbol));
  const fxCount=p?required.filter(x=>observed.has(x)).length:null;
  const absent=required.filter(x=>!observed.has(x));
- stat("iranfx",t("نرخ مشاهده‌شده ایران","Iran market quotes"),fxCount!==null?fxCount+"/10":"—",fxCount===10?"ok":p?"warning":"",p&&absent.length?t("فاقد نرخ مستقیم: ","Missing direct quotes: ")+absent.join(", "):"");
+ stat("iranfx",effective?t("پوشش مؤثر نرخ‌های ایران","Effective Iran rate coverage"):t("نرخ مستقیم ایران","Direct Iran quotes"),effective?effective.effective+"/10":fxCount!==null?fxCount+"/10":"—",effective?.effective===10?"ok":p?"warning":"",effective?t("مستقیم: ","Direct: ")+effective.direct+"/10 · "+t("محاسباتی معتبر: ","Valid derived: ")+effective.computed+" · V6.1":p&&absent.length?t("فاقد نرخ مستقیم: ","Missing direct quotes: ")+absent.join(", "):"");
  const deriv=p?.derivatives?.status;
  stat("derivatives",t("مشتقات","Derivatives"),deriv||"—",deriv==="OK"?"ok":p?"warning":"");
  const gram=p?.assets?.find(a=>a.symbol==="GRAM")?.timeframes?.["1d"];
- stat("gram","GRAM · 1D",gram?.status==="OK"?"OK":gram?.status==="SHORT_HISTORY"?String(gram.bars)+" / 220":gram?.status||"—",gram?.status==="OK"?"ok":p?"warning":"",gram?.status==="SHORT_HISTORY"?t("قرارداد OKX از 17 June 2026؛ "+Math.max(0,220-gram.bars)+" کندل معتبر دیگر لازم است؛ معیار EMA200 ثابت","OKX contract since 17 June 2026; "+Math.max(0,220-gram.bars)+" more valid bars needed; EMA200 gate unchanged"):"");
+ stat("gram",t("GRAM · تاریخچه روزانه","GRAM · daily history"),gram?.status==="OK"?"OK":gram?.status==="SHORT_HISTORY"?String(gram.bars)+" / 220":gram?.status||"—",gram?.status==="OK"?"ok":p?"warning":"",gram?.status==="SHORT_HISTORY"?t("داده هم‌منبع موجود: "+gram.bars+" روز؛ "+Math.max(0,220-gram.bars)+" کندل معتبر دیگر لازم است؛ معیار EMA200 ثابت","OKX contract since 17 June 2026; "+Math.max(0,220-gram.bars)+" more valid bars needed; EMA200 gate unchanged"):"");
  stat("age",t("سن داده","Snapshot age"),age!==null?age+" min":"—",valid?(ms>7200000?"warning":"ok"):"bad",valid?(observation.source||"JEV"):"");
  const left=14400000-Date.now()%14400000;stat("clock",t("تا بسته‌شدن 4H","Next 4H close"),Math.floor(left/3600000)+"h "+String(Math.floor(left/60000)%60).padStart(2,"0")+"m","");
  if(lastError)root.title=lastError;else root.removeAttribute("title");
@@ -68,6 +69,7 @@ async function refresh(){if(busy)return;busy=true;try{if(typeof window.atlasJevS
 try{document.documentElement.dataset.proTheme=localStorage.getItem("atlas-pro-theme")==="light"?"light":"dark"}catch{}
 renderNav();render();refresh();
 new MutationObserver(()=>{renderNav();render()}).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
+document.addEventListener("atlas-v61-update",render);
 window.addEventListener("offline",()=>{observation=null;render()});window.addEventListener("online",refresh);
 setInterval(()=>{if(!document.hidden)refresh()},60000);setInterval(render,15000);
 })();
