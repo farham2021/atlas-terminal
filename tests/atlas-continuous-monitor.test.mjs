@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import worker,{SYMBOLS,QUOTE_CRON,NEWS_CRON,parseOKX,parseBinance,parseCoinbase,movement,reduceQuotes,parseRSS,SOURCES,batchQuotes} from '../workers/observatory-monitor.mjs';
+import worker,{SYMBOLS,QUOTE_CRON,NEWS_CRON,parseOKX,parseBinance,parseCoinbase,movement,reduceQuotes,parseRSS,SOURCES,batchQuotes,parseGateBook} from '../workers/observatory-monitor.mjs';
 import UI from '../docs/atlas-continuous-monitor.js';
 const now=Date.parse('2026-12-12T22:00:00Z'),iso=t=>new Date(t).toISOString();
 const okx=(symbol='BTC',at=now)=>({code:'0',data:[{instId:symbol+'-USDT',last:'100',bidPx:'99.9',askPx:'100.1',ts:String(at)}]});
@@ -26,4 +26,15 @@ test('bulk quote collection retries transient limits once without extending fres
  const original=globalThis.fetch,counts=new Map();
  globalThis.fetch=async url=>{const type=new URL(url).searchParams.get('instType');assert(['SPOT','SWAP'].includes(type));const n=(counts.get(type)||0)+1;counts.set(type,n);if(n===1)return new Response('',{status:429,headers:{'retry-after':'0'}});return Response.json({code:'0',data:SYMBOLS.filter(s=>['XAU','XAG'].includes(s)===(type==='SWAP')).map(s=>({instId:s+'-USDT'+(type==='SWAP'?'-SWAP':''),last:'100',bidPx:'99',askPx:'101',ts:String(Date.now())}))});};
  try{const rows=await batchQuotes();assert.equal(rows.filter(r=>r.status==='OK').length,24);assert.deepEqual([...counts.values()],[2,2]);}finally{globalThis.fetch=original;}
+});
+test('Gate midpoint requires exact tradable catalog mapping, fresh book clocks and valid spread',()=>{
+ const meta={id:'BTC_USDT',base:'BTC',quote:'USDT',trade_status:'tradable'},book={current:now,update:now-1,bids:[['99','2']],asks:[['101','3']]};
+ const r=parseGateBook(book,meta,'BTC',now);assert.equal(r.price,100);assert.equal(r.price_kind,'ORDER_BOOK_MIDPOINT');assert.throws(()=>parseGateBook(book,{...meta,base:'OTHER'},'BTC',now));assert.throws(()=>parseGateBook({...book,update:now-120001},meta,'BTC',now));assert.throws(()=>parseGateBook({...book,asks:[['98','1']]},meta,'BTC',now));
+ assert.equal(movement({...q(),price_kind:'ORDER_BOOK_MIDPOINT'},q('BTC',90,now-120000),now),null);
+ const metal={name:'XAU_USDT',type:'direct',status:'trading',in_delisting:false,contract_type:'metals'},depth={current:now/1000,update:(now-1)/1000,bids:[{p:'3700',s:1}],asks:[{p:'3702',s:1}]};
+ assert.equal(parseGateBook(depth,metal,'XAU',now).market,'PERPETUAL_PROXY');assert.throws(()=>parseGateBook(depth,{...metal,in_delisting:true},'XAU',now));
+});
+test('shared quote request budget bounds combined provider outages',async()=>{
+ const original=globalThis.fetch;let calls=0;globalThis.fetch=async()=>{calls++;return new Response('',{status:503,headers:{'retry-after':'60'}})};
+ try{const rows=await batchQuotes();assert.equal(rows.length,24);assert.equal(rows.filter(r=>r.status==='OK').length,0);assert(calls<=48);}finally{globalThis.fetch=original;}
 });

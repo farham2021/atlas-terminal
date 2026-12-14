@@ -19,13 +19,14 @@ export function parseBinance(j,symbol,now){
  if(!pos(p)||!pos(bid)||!pos(ask)||ask<bid||!Number.isFinite(ts)||ts>now||now-ts>QUOTE_TTL)throw Error('STALE_OR_INVALID_QUOTE');
  return {symbol,instrument:j.symbol,venue:'BINANCE_PUBLIC_DATA',market:'SPOT',quote:'USDT',price:p,bid,ask,spread_bps:(ask-bid)/((ask+bid)/2)*10000,source_at:iso(ts),status:'OK'};
 }
-async function read(url,kind='json',max=1000000){
+async function read(url,kind='json',max=1000000,permit=()=>true){
+ if(!permit())throw Error('REQUEST_BUDGET');
  const options=()=>({headers:{'Accept':kind==='json'?'application/json':'application/rss+xml, application/xml, text/xml','User-Agent':'ATLAS-public-observatory/1.0'},signal:AbortSignal.timeout(8000),redirect:'follow',cf:{cacheTtl:0}});
  let r=await fetch(url,options());
  // One bounded retry only; honor long Retry-After by leaving this cycle unavailable.
  if([429,503].includes(r.status)){
   const header=r.headers.get('retry-after'),seconds=header===null?1:Number(header),delay=Number.isFinite(seconds)?seconds*1000:Date.parse(header)-Date.now();
-  if(delay>=0&&delay<=2000){await r.body?.cancel();await new Promise(resolve=>setTimeout(resolve,delay));r=await fetch(url,options())}
+  if(delay>=0&&delay<=2000){await r.body?.cancel();await new Promise(resolve=>setTimeout(resolve,delay));if(!permit())throw Error('REQUEST_BUDGET');r=await fetch(url,options())}
  }
  if(!r.ok)throw Error('HTTP_'+r.status);if(Number(r.headers.get('content-length'))>max)throw Error('SIZE_LIMIT');
  const raw=await r.text();if(raw.length>max)throw Error('SIZE_LIMIT');return kind==='json'?JSON.parse(raw):raw;
@@ -36,21 +37,33 @@ export function parseCoinbase(j,symbol,now){
  if(!pos(p)||!pos(bid)||!pos(ask)||ask<bid||!Number.isFinite(ts)||ts>now||now-ts>QUOTE_TTL)throw Error('STALE_OR_INVALID_QUOTE');
  return {symbol,instrument:symbol+'-USD',venue:'COINBASE_EXCHANGE',market:'SPOT',quote:'USD',price:p,bid,ask,spread_bps:(ask-bid)/((ask+bid)/2)*10000,source_at:iso(ts),status:'OK'};
 }
+// Gate REST order books have source clocks; midpoint is explicitly distinct from last trade.
+export function parseGateBook(book,meta,symbol,now){
+ const metal=METALS.has(symbol),instrument=symbol+'_USDT';
+ if(metal?meta?.name!==instrument||meta.type!=='direct'||meta.in_delisting!==false||meta.status!=='trading'||meta.contract_type!=='metals':meta?.id!==instrument||meta.base!==symbol||meta.quote!=='USDT'||meta.trade_status!=='tradable')throw Error('INSTRUMENT_MISMATCH');
+ const bid=price(metal?book?.bids?.[0]?.p:book?.bids?.[0]?.[0]),ask=price(metal?book?.asks?.[0]?.p:book?.asks?.[0]?.[0]);
+ const ts=Number(book?.current)*(metal?1000:1),updated=Number(book?.update)*(metal?1000:1);
+ if(!pos(bid)||!pos(ask)||ask<bid||![ts,updated].every(t=>Number.isFinite(t)&&t<=now&&now-t<=QUOTE_TTL)||updated>ts)throw Error('STALE_OR_INVALID_QUOTE');
+ return {symbol,instrument,venue:'GATE_PUBLIC',market:metal?'PERPETUAL_PROXY':'SPOT',quote:'USDT',price:(bid+ask)/2,price_kind:'ORDER_BOOK_MIDPOINT',bid,ask,spread_bps:(ask-bid)/((ask+bid)/2)*10000,source_at:iso(ts),book_updated_at:iso(updated),status:'OK'};
+}
 export async function batchQuotes(){
- const batches={};
- await Promise.all(['SPOT','SWAP'].map(async type=>{try{const j=await read('https://www.okx.com/api/v5/market/tickers?instType='+type);if(j.code!=='0'||!Array.isArray(j.data))throw Error('INVALID_BATCH');batches[type]={rows:new Map(j.data.map(r=>[r.instId,r]))}}catch(e){batches[type]={error:e.message}}}));
+ const batches={};let requests=0,catalogPromise;
+ const quoteRead=(url,max=1000000)=>read(url,'json',max,()=>++requests<=48);
+ const catalogs=()=>catalogPromise??=(async()=>{const result={};await Promise.all([['SPOT','spot/currency_pairs'],['SWAP','futures/usdt/contracts']].map(async([type,path])=>{try{const rows=await quoteRead('https://api.gateio.ws/api/v4/'+path,5000000);if(!Array.isArray(rows))throw Error('INVALID_CATALOG');result[type]=new Map(rows.map(r=>[r.id||r.name,r]))}catch(e){result[type]={error:e.message}}}));return result})();
+ await Promise.all(['SPOT','SWAP'].map(async type=>{try{const j=await quoteRead('https://www.okx.com/api/v5/market/tickers?instType='+type);if(j.code!=='0'||!Array.isArray(j.data))throw Error('INVALID_BATCH');batches[type]={rows:new Map(j.data.map(r=>[r.instId,r]))}}catch(e){batches[type]={error:e.message}}}));
  return pooled(SYMBOLS,async symbol=>{const type=METALS.has(symbol)?'SWAP':'SPOT',id=symbol+(type==='SWAP'?'-USDT-SWAP':'-USDT'),b=batches[type],attempts={};
  try{return {...parseOKX({code:'0',data:[b.rows?.get(id)]},symbol,Date.now()),attempts}}catch(e){attempts.OKX=b.error||e.message}
+ try{const c=(await catalogs())[type],meta=c instanceof Map?c.get(symbol+'_USDT'):null;if(!meta)throw Error(c?.error||'CATALOG_MISSING');const path=METALS.has(symbol)?'futures/usdt/order_book?contract=':'spot/order_book?currency_pair=';return {...parseGateBook(await quoteRead('https://api.gateio.ws/api/v4/'+path+symbol+'_USDT&limit=1'),meta,symbol,Date.now()),attempts}}catch(e){attempts.GATE_PUBLIC=e.message}
  if(!METALS.has(symbol)){
-  try{return {...parseCoinbase(await read('https://api.exchange.coinbase.com/products/'+symbol+'-USD/ticker'),symbol,Date.now()),attempts}}catch(e){attempts.COINBASE_EXCHANGE=e.message}
-  try{return {...parseBinance(await read('https://data-api.binance.vision/api/v3/ticker/24hr?symbol='+symbol+'USDT'),symbol,Date.now()),attempts}}catch(e){attempts.BINANCE_PUBLIC_DATA=e.message}
+  try{return {...parseCoinbase(await quoteRead('https://api.exchange.coinbase.com/products/'+symbol+'-USD/ticker'),symbol,Date.now()),attempts}}catch(e){attempts.COINBASE_EXCHANGE=e.message}
+  try{return {...parseBinance(await quoteRead('https://data-api.binance.vision/api/v3/ticker/24hr?symbol='+symbol+'USDT'),symbol,Date.now()),attempts}}catch(e){attempts.BINANCE_PUBLIC_DATA=e.message}
  }
  return {symbol,status:'UNAVAILABLE',attempts};
  },2);
 }
 async function pooled(values,fn,n=4){const out=new Array(values.length);let next=0;await Promise.all(Array.from({length:Math.min(n,values.length)},async()=>{while(next<values.length){const i=next++;out[i]=await fn(values[i])}}));return out}
 export function movement(current,previous,now){
- if(current.status!=='OK'||previous?.status!=='OK'||current.venue!==previous.venue||current.instrument!==previous.instrument||current.market!==previous.market||current.quote!==previous.quote||!pos(previous.price))return null;
+ if(current.status!=='OK'||previous?.status!=='OK'||current.venue!==previous.venue||current.instrument!==previous.instrument||current.market!==previous.market||current.quote!==previous.quote||(current.price_kind||'LAST_TRADE')!==(previous.price_kind||'LAST_TRADE')||!pos(previous.price))return null;
  const elapsed=Date.parse(current.source_at)-Date.parse(previous.source_at);
  if(elapsed<60000||elapsed>LOOP_TTL||!fresh(current.source_at,now,QUOTE_TTL))return null;
  const change=100*(current.price/previous.price-1),direction=change>=3?'UP':change<=-2?'DOWN':null;
@@ -60,7 +73,7 @@ export function reduceQuotes(previous,rows,started,completed,trigger){
  const before=new Map((previous?.rows||[]).map(r=>[r.symbol,r])),events=[...(previous?.events||[])],active={};
  const add=e=>events.push({id:completed+':'+e.kind+':'+(e.symbol||''),at:iso(completed),...e});
  for(const r of rows){const old=before.get(r.symbol),outage='OUTAGE:'+r.symbol,move='MOVE:'+r.symbol;
-  if(r.status!=='OK'){active[outage]=true;if(!previous?.active?.[outage])add({kind:'SOURCE_UNAVAILABLE',symbol:r.symbol});if(old?.status==='OK')r.last_valid={price:old.price,source_at:old.source_at,venue:old.venue,instrument:old.instrument,quote:old.quote,market:old.market};else if(old?.last_valid)r.last_valid=old.last_valid;continue}
+  if(r.status!=='OK'){active[outage]=true;if(!previous?.active?.[outage])add({kind:'SOURCE_UNAVAILABLE',symbol:r.symbol});if(old?.status==='OK')r.last_valid={price:old.price,source_at:old.source_at,venue:old.venue,instrument:old.instrument,quote:old.quote,market:old.market,price_kind:old.price_kind};else if(old?.last_valid)r.last_valid=old.last_valid;continue}
   if(previous?.active?.[outage])add({kind:'SOURCE_RECOVERED',symbol:r.symbol});
   const m=movement(r,old,completed);if(m){active[move]=m.direction;if(previous?.active?.[move]!==m.direction)add(m)}
  }
