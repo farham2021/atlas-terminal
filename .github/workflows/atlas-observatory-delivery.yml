@@ -1,0 +1,30 @@
+name: ATLAS Observatory Telegram delivery
+on:
+  schedule:
+    - cron: '4,9,14,19,24,29,34,39,44,49,54,59 * * * *'
+  push:
+    branches: [main]
+    paths: ['scripts/observatory_telegram_delivery.py', '.github/workflows/atlas-observatory-delivery.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: atlas-observatory-telegram-delivery
+  cancel-in-progress: false
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Send deduplicated observer events to existing ATLAS destination
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          OBS_DIAGNOSTIC: ${{ github.event_name == 'push' && 'YES' || 'NO' }}
+        run: python scripts/observatory_telegram_delivery.py

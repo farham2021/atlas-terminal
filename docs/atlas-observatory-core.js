@@ -74,6 +74,7 @@ function model(feeds,errors={},now=Date.now(),costBps=15){
  const state=degraded?'DATA_ISSUE':ready.length?'RESEARCH_AVAILABLE':warnings.length||radar.length?'WATCH':'NO_QUALIFIED_OPPORTUNITY';
  return {state,statuses,scenarios,warnings,radar,ready,checked_at:new Date(now).toISOString(),partial:Object.values(statuses).some(h=>h.state==='PARTIAL')};
 }
-const api={FEEDS,fresh,stamp,safeUrl,verify,health,usable,scenario,newsWarnings,model};
+function rewardCost(levels,costBps){if(!levels||![levels.entry,levels.tp1,levels.tp2].every(positive)||!finite(costBps)||costBps<=0)return null;const costPct=costBps/100;return {costPct,tp1NetCost:(100*Math.abs(levels.tp1-levels.entry)/levels.entry-costPct)/costPct,tp2NetCost:(100*Math.abs(levels.tp2-levels.entry)/levels.entry-costPct)/costPct};}
+const api={rewardCost,FEEDS,fresh,stamp,safeUrl,verify,health,usable,scenario,newsWarnings,model};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.AtlasObservatoryPolicy=api;
 })(typeof window==='object'?window:globalThis);
