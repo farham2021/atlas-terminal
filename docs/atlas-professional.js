@@ -1,5 +1,24 @@
 /* Presentation only. Never generate prices, orders or synthetic account values. */
 (()=>{"use strict";
+function analyticalCoverage(p,effective,now=Date.now()){
+ const fail={state:'PARTIAL',limited:[],reasons:[]};if(!p)return {...fail,state:'UNAVAILABLE'};
+ const age=now-Date.parse(p.ts_utc);const required=['USD_IRR','EUR_IRR','AED_IRR','TRY_IRR','USDT_IRR','GOLD18','COIN_EMAMI','COIN_AZADI','COIN_HALF','COIN_QUARTER'];
+ const validRows=new Set((effective?.rows||[]).filter(r=>['OBSERVED','COMPUTED'].includes(r.data_class)&&Number.isFinite(r.price_toman)&&r.price_toman>0&&now-Date.parse(r.captured_at)>=0&&now-Date.parse(r.captured_at)<=7200000&&(r.inputs_at||[]).every(t=>/^\d{4}-\d{2}-\d{2}$/.test(t)?now-Date.parse(t)>=0&&now-Date.parse(t)<=5*86400000:now-Date.parse(t)>=0&&now-Date.parse(t)<=7200000)).map(r=>r.covers));
+ const fxOK=effective?.effective===10&&required.every(k=>validRows.has(k));
+ const reasons=[],limited=[];for(const k of Object.keys(p.errors||{})){
+  if(k==='iran_fx'&&fxOK)continue;
+  const m=k.match(/^mtf:([A-Z0-9]+):1d$/),row=m&&(p.assets||[]).find(a=>a.symbol===m[1])?.timeframes?.['1d'];
+  if(m&&row?.status==='SHORT_HISTORY'&&Number.isInteger(row.bars)&&row.bars>=0&&row.bars<220)limited.push(m[1]);else reasons.push(k);
+ }
+ if(!Number.isFinite(age)||age<0||age>4500000)reasons.push('STALE_ENGINE');
+ if(p.top50?.items?.length!==50)reasons.push('TOP50_INCOMPLETE');
+ if(p.derivatives?.status!=='OK')reasons.push('DERIVATIVES_UNAVAILABLE');
+ if(!fxOK)reasons.push('EFFECTIVE_FX_UNVERIFIED');
+ if(!Array.isArray(p.assets)||!p.assets.length)reasons.push('NO_ANALYTICAL_ASSETS');
+ if(!['OK','PARTIAL'].includes(p.status)||p.status==='PARTIAL'&&!Object.keys(p.errors||{}).length)reasons.push('UNEXPLAINED_ENGINE_STATUS');
+ return {state:reasons.length?'PARTIAL':limited.length?'SYMBOL_LIMITED':'AVAILABLE',limited:[...new Set(limited)],reasons:[...new Set(reasons)]};
+}
+if(typeof module==='object'&&module.exports){module.exports={analyticalCoverage};return}
 const $=id=>document.getElementById(id),root=$("atlas-professional-status"),nav=$("atlas-professional-nav");
 if(!root||!nav)return;
 const en=()=>document.documentElement.lang==="en",t=(fa,enText)=>en()?enText:fa;
@@ -46,12 +65,14 @@ function render(){
  const p=valid?observation:null;
  const age=valid?Math.max(0,Math.floor(ms/60000)):null;
  stat("integrity",t("اعتبار فید موتور","Engine integrity"),valid?t("معتبر","Verified"):t("داده ناموجود","Unavailable"),valid?"ok":"bad",valid?t("کنترل هش و زمان","Hash and time verified"):"");
- stat("coverage",t("پوشش تحلیلی موتور","Engine analytical coverage"),p?(p.status==="OK"?t("کامل","Complete"):p.status==="PARTIAL"?t("ناقص","Partial"):t("نامشخص","Unknown")):"—",p?.status==="OK"?"ok":p?"warning":"",p?Object.keys(p.errors||{}).map(k=>k==="iran_fx"?t("نرخ مستقیم ارز ایران ناقص","Incomplete direct Iran FX"):k==="mtf:GRAM:1d"?t("تاریخچه روزانه GRAM کوتاه","Short GRAM daily history"):k).join(" · "):"");
+ const effective=window.AtlasV61Public?.snapshot?.()?.fx,coverage=analyticalCoverage(p,effective);
+ const coverageLabel=coverage.state==='AVAILABLE'?t('کانال‌ها معتبر','Channels verified'):coverage.state==='SYMBOL_LIMITED'?t('معتبر · '+coverage.limited.length+' نماد محدود','Verified · '+coverage.limited.length+' limited symbol(s)'):coverage.state==='UNAVAILABLE'?'—':t('نیازمند بررسی','Needs review');
+ const coverageDetail=coverage.state==='SYMBOL_LIMITED'?coverage.limited.join(', ')+' · WAIT · '+t('کمبود سابقه فقط برای همین نماد؛ کامل بودن تحلیل همه ۵۰ دارایی ادعا نمی‌شود.','History restriction applies to these symbols only; not full analytical coverage of all 50 assets.'):coverage.reasons.join(' · ');
+ stat('coverage',t('وضعیت کانال‌های تحلیل','Analysis channel status'),coverageLabel,['AVAILABLE','SYMBOL_LIMITED'].includes(coverage.state)?'ok':p?'warning':'',coverageDetail);
  const count=p?.top50?.items?.length;
  const missing=p?.top50?.missing_ranks||[];
  stat("top50","Crypto Top50",Number.isInteger(count)?count+"/50":"—",count===50?"ok":p?"warning":"",missing.length?t("رتبه‌های غایب: ","Missing ranks: ")+missing.join(", "):"");
  const required=["USD_IRR","EUR_IRR","AED_IRR","TRY_IRR","USDT_IRR","GOLD18","COIN_EMAMI","COIN_AZADI","COIN_HALF","COIN_QUARTER"];
- const effective=window.AtlasV61Public?.snapshot?.()?.fx;
  const missingFx=p?.iran?.fx_missing_market_quotes;
  const observed=new Set((p?.iran?.fx||[]).filter(x=>x.derived!==true&&Number.isFinite(x.price_toman)&&x.price_toman>0).map(x=>x.symbol));
  const fxCount=p?required.filter(x=>observed.has(x)).length:null;
