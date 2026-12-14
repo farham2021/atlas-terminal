@@ -1,0 +1,95 @@
+name: ATLAS V6.1 Adaptive Quant Observatory
+on:
+  push:
+    branches: [main, atlas-professional-preview, upgrade/v6-1-adaptive-quant]
+    paths: ['atlas/v61/**','docs/atlas-v61*','tests/test_v61.py','tests/atlas-v61*','.github/workflows/atlas-v61.yml']
+  schedule:
+    - cron: '6,21,36,51 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: atlas-v61-single-writer
+  cancel-in-progress: false
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: python -m unittest discover -s tests -p test_v61.py -v
+      - run: node --test tests/atlas-v61.test.cjs tests/atlas-paper-portfolio.test.cjs tests/atlas-market-sessions.test.cjs tests/atlas-copilot.test.cjs
+      - run: python scripts/build_professional_preview.py
+      - name: End-to-end desktop and mobile fixtures
+        run: |
+          npm install --no-save playwright@1.58.2
+          npx playwright install --with-deps chromium
+          node tests/atlas-v61-e2e.cjs
+  collect:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - name: Read last durable V6.1 journal without touching independent labs
+        run: |
+          mkdir -p "$RUNNER_TEMP/v61"
+          if git ls-remote --exit-code origin refs/heads/atlas-v61-feed >/dev/null; then
+            git fetch --depth=1 origin atlas-v61-feed
+            git show FETCH_HEAD:latest.json > "$RUNNER_TEMP/v61/previous.json"
+          fi
+      - name: Collect public evidence and advance prospective reference-paper only
+        env:
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+        run: python -m atlas.v61.collector --previous "$RUNNER_TEMP/v61/previous.json" --output "$RUNNER_TEMP/v61/latest.json"
+      - name: Prepare single-writer public evidence branch
+        run: |
+          if git ls-remote --exit-code origin refs/heads/atlas-v61-feed >/dev/null; then
+            git fetch --depth=1 origin atlas-v61-feed
+            git worktree add -B atlas-v61-feed "$RUNNER_TEMP/v61/publish" FETCH_HEAD
+          else
+            git worktree add --detach "$RUNNER_TEMP/v61/publish"
+            git -C "$RUNNER_TEMP/v61/publish" switch --orphan atlas-v61-feed
+            git -C "$RUNNER_TEMP/v61/publish" rm -rf --ignore-unmatch . >/dev/null
+          fi
+      - name: Deduplicated research transitions to existing ATLAS destinations
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_URL: ${{ secrets.NTFY_URL }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python -m atlas.v61.delivery --current "$RUNNER_TEMP/v61/latest.json" --previous "$RUNNER_TEMP/v61/previous.json" --repo "$RUNNER_TEMP/v61/publish"
+      - name: Validate and persist six-month prospective journal
+        run: |
+          python - "$RUNNER_TEMP/v61/latest.json" <<'PY'
+          import json,sys,datetime as dt
+          from atlas.v61.analytics import unpack
+          p=unpack(json.load(open(sys.argv[1])),'ATLAS_V61_V1',dt.datetime.now(dt.timezone.utc),1800)
+          assert p['execution_authorized'] is False and p['policy']['daily_min_bars']==220
+          assert p['forward']['kind']=='FORWARD_PAPER' and p['learning']['production_parameters_changed'] is False
+          assert p['forward']['retention_days']>=183
+          print('V61_LIVE_PUBLISH_GATE_PASS',len(p['universe']['global_top50']),p['fx']['effective'])
+          PY
+          cp "$RUNNER_TEMP/v61/latest.json" "$RUNNER_TEMP/v61/publish/latest.json"
+          git -C "$RUNNER_TEMP/v61/publish" add latest.json
+          if ! git -C "$RUNNER_TEMP/v61/publish" diff --cached --quiet; then
+            git -C "$RUNNER_TEMP/v61/publish" -c user.name=ATLAS -c user.email=github-actions[bot]@users.noreply.github.com commit -m 'Persist prospective V6.1 evidence and paper journal'
+            git -C "$RUNNER_TEMP/v61/publish" push origin HEAD:refs/heads/atlas-v61-feed
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: atlas-v61-live-evidence
+          path: ${{ runner.temp }}/v61/latest.json
+          retention-days: 7

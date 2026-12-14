@@ -1,0 +1,142 @@
+"""Zero-cost public snapshot coordinator and isolated journal single writer."""
+import argparse,concurrent.futures,datetime as dt,hashlib,json,pathlib,re,urllib.request,urllib.parse,xml.etree.ElementTree as ET
+from atlas.v61.analytics import *
+from atlas.v61.forward import advance
+from atlas_core import cg_market_rows,get
+SCHEMA='ATLAS_V61_V1'
+FEEDS={'market':('atlas-jev-feed','atlas_state.jev.json','ATLAS_JEV_V3',4500),'broad':('atlas-market-shadow','latest.json','ATLAS_SHADOW_V2',7200),'radar':('atlas-market-radar','latest.json','ATLAS_FAST_RADAR_V1',1200),'news':('atlas-news-feed','latest.json','ATLAS_NEWS_INTELLIGENCE_V1',7200)}
+BASE='https://raw.githubusercontent.com/farham2021/atlas-terminal/'
+def load_feed(name,now):
+    branch,file,schema,ttl=FEEDS[name]
+    return unpack(get(BASE+branch+'/'+file,{}),schema,now,ttl)
+
+def fetch_bars(symbol,tf,market,venue,now):
+    if not re.fullmatch(r'[A-Z0-9]{2,20}',symbol) or tf not in TF or market not in ('SPOT','PERPETUAL'):raise ValueError('INPUT')
+    if venue=='OKX':
+        inst=symbol+'-USDT'+('-SWAP' if market=='PERPETUAL' else '');bar={'15M':'15m','1H':'1H','4H':'4H','1D':'1Dutc','1W':'1Wutc','1M':'1Mutc'}[tf]
+        j=get('https://www.okx.com/api/v5/market/candles',{'instId':inst,'bar':bar,'limit':300})
+        if j.get('code')!='0':raise ValueError('PROVIDER')
+        raw=[[int(r[0]),*[float(x) for x in r[1:6]]] for r in j.get('data',[]) if len(r)>=9 and str(r[8])=='1']
+        # OKX volume is base for spot; swap volCcy is base currency volume (index 6).
+        if market=='PERPETUAL':raw=[[int(r[0]),*[float(x) for x in r[1:5]],float(r[6])] for r in j.get('data',[]) if len(r)>=9 and str(r[8])=='1']
+    else:
+        if tf=='1M':raise ValueError('CALENDAR_MONTH_UNSUPPORTED_BY_GATE_ADAPTER')
+        inst=symbol+'_USDT';interval={'15M':'15m','1H':'1h','4H':'4h','1D':'1d','1W':'7d'}[tf]
+        if market=='PERPETUAL':
+            meta=get('https://api.gateio.ws/api/v4/futures/usdt/contracts/'+inst,{})
+            if meta.get('name')!=inst or meta.get('type')!='direct' or meta.get('in_delisting') is not False:raise ValueError('INSTRUMENT')
+            rows=get('https://api.gateio.ws/api/v4/futures/usdt/candlesticks',{'contract':inst,'interval':interval,'limit':260})
+            mult=number(meta.get('quanto_multiplier'))
+            if not positive(mult):raise ValueError('MULTIPLIER')
+            raw=[[int(r['t'])*1000,float(r['o']),float(r['h']),float(r['l']),float(r['c']),float(r['v'])*mult] for r in rows]
+        else:
+            rows=get('https://api.gateio.ws/api/v4/spot/candlesticks',{'currency_pair':inst,'interval':interval,'limit':260})
+            raw=[[int(r[0])*1000,float(r[5]),float(r[3]),float(r[4]),float(r[2]),float(r[6])] for r in rows if len(r)>=8 and str(r[7]).lower()=='true']
+    return technical(raw,tf,now,venue+'_'+market,inst)
+
+def mtf_one(symbol,market,now):
+    out={}
+    for tf in TF:
+        attempts={};result=None
+        for venue in ('OKX','GATE'):
+            try:result=fetch_bars(symbol,tf,market,venue,now);break
+            except Exception as e:attempts[venue]=type(e).__name__+':'+str(e)[:100]
+        out[tf]=dict(result,attempts=attempts) if result else {'status':'UNAVAILABLE','timeframe':tf,'attempts':attempts,'reason':'No verified current contiguous closed history; no fallback to another timeframe'}
+    return {'symbol':symbol,'market':market,'timeframes':out}
+
+def meme_radar(broad,dex):
+    rows=[];benchmark=next((r.get('technical',{}).get('change_pct') for r in broad.get('rows',[]) if r.get('symbol')=='BTC'),None)
+    for r in broad.get('rows',[]):
+        if r.get('status')!='OBSERVED':continue
+        t=r.get('technical') or {};micro=r.get('microstructure') or {};vol=t.get('rvol_quote');change=t.get('change_pct');flow=micro.get('trade_flow') or {};book=micro.get('book') or {}
+        signals=[]
+        if number(vol) is not None and vol>=2:signals.append('UNUSUAL_VOLUME')
+        if number(change) is not None and change<=-3:signals.append('OBSERVED_DOWNSIDE_MOVE')
+        if number(change) is not None and change>=3:signals.append('OBSERVED_UPSIDE_MOVE')
+        rows.append({'symbol':r['symbol'],'asset_id':r.get('id'),'venue':r.get('venue'),'relative_volume':vol,'relative_strength_vs_btc_1h':change-benchmark if number(change) is not None and number(benchmark) is not None else None,'signals':signals,'liquidity':book if book.get('status')=='OK' else None,'whale_flow':flow if flow.get('status')=='OK' else None,'holder_concentration':None,'manipulation_risk':'UNRESOLVED_WITHOUT_HOLDER_AND_LP_LOCK_EVIDENCE','meme_classification':'UNVERIFIED','news_linkage':'REQUIRES_CONTRACT_IDENTITY','action':'WATCH','execution_authorized':False})
+    # DEX pool identity is chain + address, never ticker matching.
+    pools=[]
+    for x in dex.get('data',[])[:20]:
+        a=x.get('attributes') or {};pools.append({'pool_id':x.get('id'),'address':a.get('address'),'name':a.get('name'),'liquidity_usd':number(a.get('reserve_in_usd')),'volume_24h_usd':number((a.get('volume_usd') or {}).get('h24')),'change_24h_pct':number((a.get('price_change_percentage') or {}).get('h24')),'holder_concentration':None,'whale_flow':None,'lp_lock':None,'risk':'UNVERIFIED_HOLDER_AND_CONTRACT_RISK','action':'WATCH_ONLY'})
+    return {'assets':rows,'dex_pools':pools,'scope':'Altcoin observations plus separately identified DEX pools; not all tokens are verified meme coins','execution_authorized':False}
+
+def economic_events(market,now):
+    # Kalshi resolution is a contract expiry, not a confirmed economic release time.
+    out=[]
+    for e in market.get('macro',{}).get('events',[]):
+        hours=number(e.get('hours_to_close'))
+        if hours is None or hours<0:continue
+        out.append({'title':e.get('title'),'event_at':(now+dt.timedelta(hours=hours)).isoformat(),'kind':'PREDICTION_CONTRACT_EXPIRY_NOT_ECONOMIC_RELEASE','source':'Kalshi','scheduled':True})
+    try:
+        req=urllib.request.Request('https://www.bls.gov/schedule/news_release/current_month.ics',headers={'User-Agent':'ATLAS public research calendar/1.0'})
+        with urllib.request.urlopen(req,timeout=10) as r:raw=r.read(500000).decode()
+        from zoneinfo import ZoneInfo
+        for block in raw.split('BEGIN:VEVENT')[1:]:
+            title=re.search(r'(?:^|\n)SUMMARY:(.+)',block);start=re.search(r'(?:^|\n)DTSTART(?:;TZID=([^:\r\n]+))?:(\d{8}T\d{6}Z?)',block)
+            if not title or not start:continue
+            v=start[2];t=dt.datetime.strptime(v.rstrip('Z'),'%Y%m%dT%H%M%S').replace(tzinfo=UTC if v.endswith('Z') else ZoneInfo(start[1] or 'America/New_York')).astimezone(UTC)
+            if now<=t<=now+dt.timedelta(days=45):out.append({'title':title[1].strip(),'event_at':t.isoformat(),'kind':'OFFICIAL_ECONOMIC_RELEASE','source':'BLS','source_url':'https://www.bls.gov/schedule/','scheduled':True})
+    except Exception:pass
+    return {'events':sorted(out,key=lambda r:r['event_at']),'missing_calendars':['FED meeting schedule not parsed','ECB calendar not parsed','Iran releases not verified'],'note':'No guessed high-impact timestamps; contract expiry kept distinct from release.'}
+
+def run(now,prior=None,selection=None):
+    prior=prior or {};feeds={};health={}
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        futures={pool.submit(load_feed,k,now):k for k in FEEDS}
+        for f in concurrent.futures.as_completed(futures):
+            k=futures[f]
+            try:feeds[k]=f.result();health[k]={'status':'VERIFIED','at':feeds[k].get('ts_utc') or feeds[k].get('generated_at')}
+            except Exception as e:feeds[k]={};health[k]={'status':'UNAVAILABLE','reason':str(e)[:100]}
+    # Preserve all 25 existing agents; collect permitted sources with source-specific failure states.
+    try:
+        from atlas_news_agent import run as collect_news
+        feeds['news']=collect_news(now);health['news']={'status':'VERIFIED','at':feeds['news']['generated_at']}
+    except Exception as e:health['news_collection']={'status':'UNAVAILABLE','reason':type(e).__name__}
+    market=feeds['market'];diagnostics=[gate(a,market,now) for a in market.get('assets',[])];rank_rows=[];spot={};perps={};references=[];dex={}
+    def collect(name,fn):
+        try:return name,fn(),None
+        except Exception as e:return name,None,type(e).__name__+':'+str(e)[:100]
+    calls={'ranking':lambda:cg_market_rows({'vs_currency':'usd','order':'market_cap_desc','per_page':100,'page':1,'sparkline':'false','price_change_percentage':'24h'}),'spot_catalog':lambda:get('https://api.gateio.ws/api/v4/spot/currency_pairs',{}),'perp_catalog':lambda:get('https://api.gateio.ws/api/v4/futures/usdt/contracts',{}),'fx_reference':lambda:get('https://api.frankfurter.dev/v2/rates',{'base':'USD','quotes':'EUR,AED,TRY','expand':'providers'}),'dex':lambda:get('https://api.geckoterminal.com/api/v2/networks/trending_pools',{})}
+    with concurrent.futures.ThreadPoolExecutor(5) as pool:
+        results=list(pool.map(lambda kv:collect(*kv),calls.items()))
+    data={}
+    for name,value,error in results:
+        data[name]=value;health[name]={'status':'AVAILABLE' if error is None else 'UNAVAILABLE','reason':error}
+    rank_rows=data.get('ranking') or [];spot={r['id']:r for r in data.get('spot_catalog') or []};perps={r['name']:r for r in data.get('perp_catalog') or []};references=data.get('fx_reference') or [];dex=data.get('dex') or {}
+    if not rank_rows:
+        # Preserve identities/ranks with original clocks; do not renew stale quote timestamps.
+        rank_rows=[{'id':r['id'],'symbol':r['symbol'],'name':r['name'],'market_cap_rank':r['global_rank'],'current_price':r.get('last_price_usd'),'last_updated':r.get('price_at')} for r in prior.get('universe',{}).get('global_top50',[])]
+    u=universe(rank_rows,spot,perps,diagnostics,now)
+    selected=selection or ['BTC','ETH','SOL','DOGE','XRP','BNB']
+    selected=list(dict.fromkeys(s for s in selected if re.fullmatch(r'[A-Z0-9]{2,20}',s)))[:12]
+    # Bounded collection; all requested TF are reported, even when unavailable.
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:mtf=list(pool.map(lambda item:mtf_one(*item,now),[(s,m) for s in selected for m in ('SPOT','PERPETUAL')]))
+    for result in mtf:
+        a=next((a for a in market.get('assets',[]) if a.get('symbol')==result['symbol']),{})
+        result['derivatives']={'funding_rate_pct':a.get('fr_pct'),'open_interest_usd':a.get('oi_usd'),'source':a.get('source'),'basis':'JEV separate venue; not merged into technical candle venue','status':'AVAILABLE' if a.get('fr_pct') is not None or a.get('oi_usd') is not None else 'UNAVAILABLE'} if result['market']=='PERPETUAL' else {'status':'NOT_APPLICABLE_TO_SPOT'}
+    corr=correlations({r['symbol']:r['timeframes']['1H'] for r in mtf if r['market']=='PERPETUAL'})
+    decision_now=dt.datetime.now(UTC)
+    try:market=load_feed('market',decision_now)
+    except Exception:market={}
+    diagnostics=[gate(a,market,decision_now) for a in market.get('assets',[])]
+    journal=advance(prior.get('forward'),market,diagnostics,decision_now)
+    from atlas.v61.news import translate_events
+    translated,translation_cache=translate_events(feeds['news'].get('events',[]),prior.get('translation_cache'),now)
+    iran=market.get('iran') or {};scores=[iran_score(x,now) for x in iran.get('items',[])];fx=fx_coverage(iran.get('fx',[]),references,now)
+    learning=walk_forward([])  # Actual samples enter only after closed, costed, chronologically labeled evidence exists.
+    samples=[]
+    for r in journal['records']:
+        if r['status']=='CLOSED':
+            risk=r['qty']*abs(r['entry']-r['initial_sl'])
+            if risk>0:samples.append({'id':r['id'],'decision_at':r['entered_at'],'label_end':r['closed_at'],'net_r':r['realized_pnl']/risk,'cost_r':r['costs']/risk,'kind':'FORWARD_PAPER'})
+    learning=walk_forward(samples)
+    ranked=[{'market':'CRYPTO_PERPETUAL','symbol':d['symbol'],'state':d['state'],'score':d['readiness_score'],'score_type':d['score_type'],'reasons':d['reasons']} for d in diagnostics]+[{'market':'IRAN','symbol':r['symbol'],'state':r['state'],'score':r['score'],'score_type':r['score_type'],'reasons':r['missing']} for r in scores]
+    ranked.sort(key=lambda r:-(r['score'] if r['score'] is not None else -1))
+    return {'schema':SCHEMA,'generated_at':dt.datetime.now(UTC).isoformat(),'collection_started_at':now.isoformat(),'version':'6.1','mode':'RESEARCH_AND_FORWARD_PAPER_ONLY','execution_authorized':False,'policy':POLICY,'health':health,'universe':u,'fx':fx,'diagnostics':diagnostics,'near_entry':sorted([d for d in diagnostics if d['state']=='WAIT'],key=lambda x:-x['readiness_score'])[:20],'mtf':mtf,'correlation':corr,'regime':feeds['broad'].get('regime') or {'label':'UNAVAILABLE'},'meme_alt_radar':meme_radar(feeds['broad'],dex),'iran_scores':scores,'opportunity_ranking':ranked[:50],'news':translated,'news_source_health':feeds['news'].get('health') or {},'x':'DEFERRED','translation_cache':translation_cache,'forward':journal,'evidence_planes':{'forward':{'mode':'FORWARD_PAPER','started_at':journal['started_at'],'records':len(journal['records'])},'backtest':market.get('oos_baseline') or {'status':'UNAVAILABLE'},'shadow':{'branch':'atlas-market-shadow','mode':'READ_ONLY','evaluation':feeds['broad'].get('evaluation'),'generated_at':feeds['broad'].get('generated_at')},'independent_labs':{'mode':'READ_ONLY','imported':[],'reason':'No unverified provenance imported; independent repositories are never mutated.'}},'learning':learning,'competition_lab':{'environment':'ISOLATED_RESEARCH','production_parameters_changed':False,'strategies':[{'name':'EMA trend + RSI pullback','status':'CANONICAL_OBSERVED','evidence':'JEV'},{'name':'Breakout + flow + depth','status':'SHADOW_ONLY','evidence':'atlas-market-radar'},{'name':'Adaptive risk weights','status':learning['status'],'evidence':learning['parameter_version']}],'ranking_basis':'No cross-plane performance aggregation; insufficient OOS remains unranked'},'economic_calendar':economic_events(market,now),'wait_root_causes':{'confirmed_signal_contract':'Legacy signal list requires CONFIRMED lifecycle and calibrated confidence; JEV emits RESEARCH_ONLY and confidence=null. This intentionally cannot produce confirmed production signals.','venue_safety':'Gate-only fallback may be OBSERVATION_ONLY until venue-specific setup and OOS evidence are established.','daily_history':'220 contiguous daily bars required unchanged.','closed_bar_clock':'Snapshot recency does not guarantee current 1H/4H closed bars.'},'delivery':prior.get('delivery') or {'channels':{}},'source_selector_version':'v61-sources-1'}
+
+def main():
+    parser=argparse.ArgumentParser();parser.add_argument('--previous');parser.add_argument('--output',required=True);parser.add_argument('--symbols',default='BTC,ETH,SOL,DOGE,XRP,BNB');args=parser.parse_args();prior={}
+    if args.previous and pathlib.Path(args.previous).exists():prior=unpack(json.loads(pathlib.Path(args.previous).read_text()),SCHEMA)
+    now=dt.datetime.now(UTC);p=run(now,prior,args.symbols.split(','));pathlib.Path(args.output).write_text(canonical(envelope(p)),encoding='utf8')
+    print(canonical({'status':'COLLECTED','generated_at':p['generated_at'],'health':p['health'],'global_top50':len(p['universe']['global_top50']),'fx_effective':p['fx']['effective'],'forward_records':len(p['forward']['records']),'mtf_ok':sum(x['status']=='OK' for r in p['mtf'] for x in r['timeframes'].values()),'production_parameters_changed':False}))
+if __name__=='__main__':main()

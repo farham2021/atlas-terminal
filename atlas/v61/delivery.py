@@ -1,0 +1,38 @@
+"""V6.1 research transition notices. Claims persist before outbound delivery; ambiguous sends never retry."""
+import argparse,datetime as dt,json,pathlib,subprocess
+from atlas.v61.analytics import canonical,envelope,unpack,recent
+from atlas_news_delivery import configured,send
+
+def candidates(current,previous):
+    previous=previous or {};old={r['symbol']:r for r in previous.get('diagnostics',[])};out=[]
+    for r in current.get('diagnostics',[]):
+        was=old.get(r['symbol'],{}).get('state')
+        if r['state']=='REVIEW' and was!='REVIEW':out.append({'id':'review:'+r['symbol']+':'+current['generated_at'],'symbol':r['symbol'],'type':'RESEARCH_REVIEW','text':'ATLAS V6.1 · بررسی پژوهشی '+r['symbol']+'\nشروط داده تکمیل شده‌اند؛ مجوز معامله یا سیگنال تأییدشده نیست.\n'+current['generated_at']})
+        elif was=='REVIEW' and r['state']!='REVIEW':out.append({'id':'withdraw:'+r['symbol']+':'+current['generated_at'],'symbol':r['symbol'],'type':'REVIEW_WITHDRAWN','text':'ATLAS V6.1 · لغو اعتبار بررسی '+r['symbol']+'\n'+', '.join(r['reasons'])+'\n'+current['generated_at']})
+    oldrecords={r['id']:r for r in (previous.get('forward') or {}).get('records',[])}
+    for r in current.get('forward',{}).get('records',[]):
+        if r['status']=='CLOSED' and oldrecords.get(r['id'],{}).get('status')!='CLOSED':out.append({'id':'closed:'+r['id'],'symbol':r['symbol'],'type':'PAPER_CLOSED','text':f"ATLAS V6.1 · بسته‌شدن معامله مجازی {r['symbol']}\nPNL خالص سناریویی: {r['realized_pnl']:.4f} USD\nعلت: {r.get('exit_reason')}\n{r.get('closed_at')}\nاجرای واقعی نیست؛ هزینه‌ها فرضی‌اند."})
+    return out[:8]
+
+def main():
+    a=argparse.ArgumentParser();a.add_argument('--current',required=True);a.add_argument('--previous');a.add_argument('--repo',required=True);args=a.parse_args();path=pathlib.Path(args.current);p=unpack(json.loads(path.read_text()),'ATLAS_V61_V1',dt.datetime.now(dt.timezone.utc),1800);old={}
+    if args.previous and pathlib.Path(args.previous).exists():old=unpack(json.loads(pathlib.Path(args.previous).read_text()),'ATLAS_V61_V1')
+    root=pathlib.Path(args.repo);claims_path=root/'delivery-claims.json';claims=json.loads(claims_path.read_text()) if claims_path.exists() else {'schema':'ATLAS_V61_DELIVERY_CLAIMS_V1','claims':{}};state={'channels':{},'events':[]};events=candidates(p,old)
+    def checkpoint():
+        claims_path.write_text(canonical(claims));subprocess.run(['git','-C',str(root),'add','delivery-claims.json'],check=True)
+        changed=subprocess.run(['git','-C',str(root),'diff','--cached','--quiet']).returncode
+        if changed:
+            subprocess.run(['git','-C',str(root),'-c','user.name=ATLAS','-c','user.email=github-actions[bot]@users.noreply.github.com','commit','-m','Claim V6.1 research notification before delivery'],check=True,stdout=subprocess.DEVNULL)
+            subprocess.run(['git','-C',str(root),'push','origin','HEAD:refs/heads/atlas-v61-feed'],check=True,stdout=subprocess.DEVNULL)
+    for channel in ('telegram','ntfy'):
+        cfg=configured(channel)
+        if not cfg:state['channels'][channel]={'status':'NOT_CONFIGURED'};continue
+        todo=[e for e in events if channel+':'+e['id'] not in claims['claims']]
+        if not todo:state['channels'][channel]={'status':'NO_NEW_EVENTS','last_receipt':(old.get('delivery',{}).get('channels',{}).get(channel) or {}).get('last_receipt')};continue
+        for e in todo:claims['claims'][channel+':'+e['id']]={'status':'CLAIMED_NO_AUTOMATIC_RETRY','at':p['generated_at']}
+        checkpoint()
+        message='\n\n'.join(e['text'] for e in todo)[:3900];status,receipt=send(channel,cfg,message)
+        for e in todo:claims['claims'][channel+':'+e['id']].update(status=status,receipt=receipt)
+        checkpoint();state['channels'][channel]={'status':status,'last_receipt':receipt,'checked_at':dt.datetime.now(dt.timezone.utc).isoformat()};state['events'].extend({'symbol':e['symbol'],'type':e['type'],'channel':channel,'status':status} for e in todo)
+    p['delivery']=state;path.write_text(canonical(envelope(p)));print('V61_DELIVERY '+canonical(state))
+if __name__=='__main__':main()
