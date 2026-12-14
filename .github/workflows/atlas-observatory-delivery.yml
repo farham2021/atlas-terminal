@@ -6,6 +6,10 @@ on:
     branches: [main]
     paths: ['scripts/observatory_telegram_delivery.py', '.github/workflows/atlas-observatory-delivery.yml']
   workflow_dispatch:
+  workflow_run:
+    workflows: ['ATLAS Independent JEV Feed', 'ATLAS Observatory guarded feed recovery']
+    types: [completed]
+    branches: [main]
 permissions:
   contents: write
 concurrency:
