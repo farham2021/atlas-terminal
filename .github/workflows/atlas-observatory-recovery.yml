@@ -1,0 +1,52 @@
+name: ATLAS Observatory guarded feed recovery
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/atlas-observatory-recovery.yml']
+  schedule:
+    - cron: '8,23,38,53 * * * *'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['ATLAS Independent JEV Feed', 'ATLAS V4 Shadow Market Intelligence', 'ATLAS V4 Fast Shadow Radar', 'ATLAS V6 News Intelligence — Free Public Sources']
+    types: [completed]
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: atlas-observatory-guarded-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Check public feed integrity and request existing collectors only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import datetime as dt,hashlib,json,subprocess,urllib.request
+          now=dt.datetime.now(dt.timezone.utc)
+          def stamp(branch,file,maximum):
+              try:
+                  req=urllib.request.Request('https://raw.githubusercontent.com/farham2021/atlas-terminal/'+branch+'/'+file,headers={'User-Agent':'ATLAS-Feed-Recovery/1.0','Cache-Control':'no-cache'})
+                  with urllib.request.urlopen(req,timeout=12) as r: e=json.load(r)
+                  assert hashlib.sha256(e['payload'].encode()).hexdigest()==e['sha256']
+                  p=json.loads(e['payload']);t=dt.datetime.fromisoformat((p.get('ts_utc') or p.get('generated_at')).replace('Z','+00:00'))
+                  age=(now-t).total_seconds();return 0<=age<=maximum
+              except Exception:return False
+          targets=[('atlas-jev-feed','atlas_state.jev.json',2700,'atlas-jev-feed.yml'),('atlas-news-feed','latest.json',2700,'atlas-news-intelligence.yml'),('atlas-market-shadow','latest.json',1800,'atlas-market-shadow.yml'),('atlas-market-radar','latest.json',600,'atlas-market-radar.yml')]
+          broad_fresh=stamp('atlas-market-shadow','latest.json',3600)
+          for branch,file,ttl,workflow in targets:
+              if stamp(branch,file,ttl):print(workflow,'FRESH');continue
+              if branch=='atlas-market-radar' and not broad_fresh:print(workflow,'WAIT_FOR_BROAD');continue
+              result=subprocess.run(['gh','run','list','--workflow',workflow,'--branch','main','--limit','5','--json','status,createdAt'],check=True,capture_output=True,text=True)
+              runs=json.loads(result.stdout)
+              if runs and (now-dt.datetime.fromisoformat(runs[0]['createdAt'].replace('Z','+00:00'))).total_seconds()<900:print(workflow,'COOLDOWN');continue
+              if any(x['status'] in ['queued','in_progress','waiting','pending','requested'] for x in json.loads(result.stdout)):print(workflow,'ALREADY_RUNNING');continue
+              subprocess.run(['gh','workflow','run',workflow,'--ref','main'],check=True)
+              print(workflow,'RECOVERY_REQUESTED_NOT_YET_VERIFIED')
+          PY
