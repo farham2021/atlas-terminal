@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import worker,{SYMBOLS,QUOTE_CRON,NEWS_CRON,parseOKX,parseBinance,parseCoinbase,movement,reduceQuotes,parseRSS,SOURCES} from '../workers/observatory-monitor.mjs';
+import worker,{SYMBOLS,QUOTE_CRON,NEWS_CRON,parseOKX,parseBinance,parseCoinbase,movement,reduceQuotes,parseRSS,SOURCES,batchQuotes} from '../workers/observatory-monitor.mjs';
 import UI from '../docs/atlas-continuous-monitor.js';
 const now=Date.parse('2026-12-12T22:00:00Z'),iso=t=>new Date(t).toISOString();
 const okx=(symbol='BTC',at=now)=>({code:'0',data:[{instId:symbol+'-USDT',last:'100',bidPx:'99.9',askPx:'100.1',ts:String(at)}]});
@@ -22,3 +22,8 @@ test('empty-store initialization collects real adapters but never fabricates a c
 test('Coinbase fallback labels USD explicitly and requires a fresh trade clock',()=>{const j={price:'100',bid:'99',ask:'101',time:iso(now)};assert.equal(parseCoinbase(j,'BTC',now).quote,'USD');assert.throws(()=>parseCoinbase({...j,time:iso(now-120001)},'BTC',now));assert.throws(()=>parseCoinbase(j,'XAU',now))});
 test('live snapshot supplies current markets and news independently of legacy feeds',()=>{const p=reduceQuotes(null,rows(),now,now,'CRON'),n={generated_at:iso(now),items:[{source:'fed',title:'Release',published_at:iso(now),url:'https://www.federalreserve.gov/a'}]};const before=JSON.stringify(p),v=UI.snapshot(p,n,{},now);assert.equal(v.prices.length,24);assert.equal(v.items.length,1);assert.equal(v.newsOK,true);assert.equal(v.prices[0].entry,undefined);assert.equal(JSON.stringify(p),before)});
 test('live bridge removes stale or failed channels instead of relabeling old data',()=>{const p=reduceQuotes(null,rows(),now,now,'CRON'),n={generated_at:iso(now),items:[]};assert.equal(UI.snapshot(p,n,{quotes:'HTTP_503',news:'HTTP_503'},now).prices.length,0);assert.equal(UI.snapshot(p,n,{news:'HTTP_503'},now).newsOK,false);assert.equal(UI.snapshot(p,n,{},now+120001).prices.length,0);assert.equal(UI.snapshot(p,n,{},now+35*60000+1).newsOK,false)});
+test('bulk quote collection retries transient limits once without extending freshness',async()=>{
+ const original=globalThis.fetch,counts=new Map();
+ globalThis.fetch=async url=>{const type=new URL(url).searchParams.get('instType');assert(['SPOT','SWAP'].includes(type));const n=(counts.get(type)||0)+1;counts.set(type,n);if(n===1)return new Response('',{status:429,headers:{'retry-after':'0'}});return Response.json({code:'0',data:SYMBOLS.filter(s=>['XAU','XAG'].includes(s)===(type==='SWAP')).map(s=>({instId:s+'-USDT'+(type==='SWAP'?'-SWAP':''),last:'100',bidPx:'99',askPx:'101',ts:String(Date.now())}))});};
+ try{const rows=await batchQuotes();assert.equal(rows.filter(r=>r.status==='OK').length,24);assert.deepEqual([...counts.values()],[2,2]);}finally{globalThis.fetch=original;}
+});

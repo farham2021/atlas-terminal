@@ -13,7 +13,7 @@ function currentClosed4h(t,now=Date.now()){const ms=Date.parse(t);return Number.
 window.atlasCurrentClosed4h=currentClosed4h;
 // Explicit allowlist. Alternate hosts are independently verified before use.
 // Local test sites remain offline; a corrupt same-origin response never becomes trusted.
-const LIVE_HOSTS=new Set(["farham2021.github.io","alijafarital-atlas-terminal.static.hf.space","atlas-quant-terminal.pages.dev","atlas-terminal-2m7.pages.dev"]);
+const LIVE_HOSTS=new Set(["farham2021.github.io","alijafarital-atlas-terminal.static.hf.space","atlas-quant-terminal.pages.dev","atlas-terminal-2m7.pages.dev","upgrade-opportunity-observat.atlas-quant-terminal.pages.dev"]);
 const INDEPENDENT_URLS=["https://raw.githubusercontent.com/farham2021/atlas-terminal/atlas-jev-feed/atlas_state.jev.json","https://huggingface.co/spaces/Alijafarital/atlas-terminal/resolve/atlas-data/atlas_state.jev.json"];
 let lastVerified=null;
 async function readEnvelope(url,native){
@@ -44,7 +44,7 @@ async function state(){
  checked=Date.now();
  pending=(async()=>{
   const native=!!(NATIVE_STATE_URL&&window.Capacitor?.isNativePlatform?.());
-  const staticCloudflare=["atlas-quant-terminal.pages.dev","atlas-terminal-2m7.pages.dev"].includes(location.hostname);
+  const staticCloudflare=["atlas-quant-terminal.pages.dev","atlas-terminal-2m7.pages.dev","upgrade-opportunity-observat.atlas-quant-terminal.pages.dev"].includes(location.hostname);
   const primary=native?[NATIVE_STATE_URL]:staticCloudflare?[]:candidates;
   const live=native||LIVE_HOSTS.has(location.hostname);
   let good=null,error;

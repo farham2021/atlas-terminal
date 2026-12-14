@@ -20,7 +20,13 @@ export function parseBinance(j,symbol,now){
  return {symbol,instrument:j.symbol,venue:'BINANCE_PUBLIC_DATA',market:'SPOT',quote:'USDT',price:p,bid,ask,spread_bps:(ask-bid)/((ask+bid)/2)*10000,source_at:iso(ts),status:'OK'};
 }
 async function read(url,kind='json',max=1000000){
- const r=await fetch(url,{headers:{'Accept':kind==='json'?'application/json':'application/rss+xml, application/xml, text/xml','User-Agent':'ATLAS-public-observatory/1.0'},signal:AbortSignal.timeout(8000),redirect:'follow',cf:{cacheTtl:0}});
+ const options=()=>({headers:{'Accept':kind==='json'?'application/json':'application/rss+xml, application/xml, text/xml','User-Agent':'ATLAS-public-observatory/1.0'},signal:AbortSignal.timeout(8000),redirect:'follow',cf:{cacheTtl:0}});
+ let r=await fetch(url,options());
+ // One bounded retry only; honor long Retry-After by leaving this cycle unavailable.
+ if([429,503].includes(r.status)){
+  const header=r.headers.get('retry-after'),seconds=header===null?1:Number(header),delay=Number.isFinite(seconds)?seconds*1000:Date.parse(header)-Date.now();
+  if(delay>=0&&delay<=2000){await r.body?.cancel();await new Promise(resolve=>setTimeout(resolve,delay));r=await fetch(url,options())}
+ }
  if(!r.ok)throw Error('HTTP_'+r.status);if(Number(r.headers.get('content-length'))>max)throw Error('SIZE_LIMIT');
  const raw=await r.text();if(raw.length>max)throw Error('SIZE_LIMIT');return kind==='json'?JSON.parse(raw):raw;
 }
