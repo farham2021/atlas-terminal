@@ -1,6 +1,10 @@
 name: ATLAS V4 Fast Shadow Radar
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ['ATLAS V4 Shadow Market Intelligence']
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: '2,7,12,17,22,27,32,37,42,47,52,57 * * * *'
   push:
@@ -15,6 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   radar:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
