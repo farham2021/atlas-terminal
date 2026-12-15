@@ -3,6 +3,37 @@ import copy
 import time
 from atlas.v61.analytics import unpack, stamp
 
+# Display SLAs: these never override the canonical entry/risk gate.
+COMPONENT_SLA={'price_reference':60,'funding':900,'open_interest':900,'news':7200,'iran_fx':7200,'nav':86400}
+
+def components(market, now, news=None):
+    groups={key:[] for key in COMPONENT_SLA}
+    def add(kind,ident,at,source,value):
+        t=stamp(at);age=(now-t).total_seconds() if t else None
+        valid=isinstance(value,(int,float)) and not isinstance(value,bool)
+        import math
+        valid=(isinstance(value,str) and bool(value.strip())) if kind=='news' else valid and math.isfinite(value) and (value>0 if kind not in ('funding',) else True)
+        status='INVALID' if not valid or age is None or age<0 else 'FRESH' if age<=COMPONENT_SLA[kind] else 'STALE'
+        groups[kind].append({'id':ident,'at':at,'age_seconds':age,'source':source,'status':status})
+    for row in (market.get('top50') or {}).get('items',[]):
+        add('price_reference',row.get('symbol'),row.get('price_at'),(market.get('top50') or {}).get('source','JEV_TOP50_REFERENCE'),row.get('price_usd'))
+    for row in market.get('assets',[]):
+        add('funding',row.get('symbol'),row.get('funding_observed_at'),row.get('derivatives_source'),row.get('fr_pct'))
+        add('open_interest',row.get('symbol'),row.get('oi_at'),row.get('derivatives_source'),row.get('oi_usd'))
+    for row in (market.get('iran') or {}).get('fx',[]):
+        # Derived rates have their own input validation in fx_coverage.
+        if not row.get('derived'):add('iran_fx',row.get('symbol'),row.get('captured_at'),row.get('source'),row.get('price_toman'))
+    for row in (market.get('iran') or {}).get('funds',[]):
+        add('nav',row.get('symbol'),row.get('nav_at'),row.get('source'),row.get('nav'))
+    for row in news or []:
+        add('news',row.get('id'),row.get('published_at'),row.get('source'),row.get('title_original'))
+    result={}
+    for kind,rows in groups.items():
+        fresh=sum(r['status']=='FRESH' for r in rows)
+        result[kind]={'sla_seconds':COMPONENT_SLA[kind],'rows':rows,'fresh':fresh,'observed':len(rows),'status':'UNAVAILABLE' if not rows else 'FRESH' if fresh==len(rows) else 'PARTIAL_OR_STALE'}
+    result['live_price_stream']={'status':'NOT_MEASURED_BY_SNAPSHOT_COLLECTOR','note':'In-page live quote/chart transport is independent; snapshot prices are never relabeled live.'}
+    return result
+
 def acquire(branch, file, schema, ttl, now, read, previous=None, sleep=time.sleep, timer=time.monotonic):
     state=copy.deepcopy(previous or {})
     state.setdefault('providers', {})

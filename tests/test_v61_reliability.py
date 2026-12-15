@@ -1,7 +1,7 @@
 import datetime as dt
 import unittest
 from atlas.v61.analytics import envelope
-from atlas.v61.reliability import acquire,source_health
+from atlas.v61.reliability import acquire,source_health,components
 
 class Recovery(unittest.TestCase):
     def setUp(self):
@@ -58,5 +58,21 @@ class Recovery(unittest.TestCase):
     def test_future_timestamp_not_accepted(self):
         future=envelope({'schema':'TEST','generated_at':(self.now+dt.timedelta(seconds=1)).isoformat()})
         self.assertIsNone(self.fetch(lambda *_:future)[0])
+
+class Components(unittest.TestCase):
+    def test_file_freshness_does_not_make_old_price_fresh(self):
+        now=dt.datetime(2026,12,15,12,tzinfo=dt.timezone.utc)
+        market={'ts_utc':now.isoformat(),'top50':{'items':[{'symbol':'BTC','price_usd':100,'price_at':(now-dt.timedelta(seconds=61)).isoformat()}]}}
+        result=components(market,now)
+        self.assertEqual(result['price_reference']['fresh'],0)
+        self.assertEqual(result['price_reference']['rows'][0]['status'],'STALE')
+        self.assertEqual(result['nav']['status'],'UNAVAILABLE')
+        self.assertNotEqual(result['live_price_stream']['status'],'FRESH')
+    def test_zero_funding_valid_but_missing_clock_invalid(self):
+        now=dt.datetime(2026,12,15,12,tzinfo=dt.timezone.utc)
+        m={'assets':[{'symbol':'BTC','fr_pct':0,'funding_observed_at':now.isoformat(),'oi_usd':100}]}
+        r=components(m,now)
+        self.assertEqual(r['funding']['fresh'],1)
+        self.assertEqual(r['open_interest']['fresh'],0)
 
 if __name__=='__main__':unittest.main()
