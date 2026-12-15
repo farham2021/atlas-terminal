@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: atlas-v61-single-writer
+  group: atlas-v61-${{ startsWith(github.ref, 'refs/heads/upgrade/') && github.ref_name || 'single-writer' }}
   cancel-in-progress: false
 jobs:
   contracts:
