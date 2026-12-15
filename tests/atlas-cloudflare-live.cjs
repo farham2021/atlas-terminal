@@ -86,7 +86,7 @@ async function main(){
    await page.locator('#atlas-copilot-log [data-status="LOCAL_ONLY"]').waitFor();
    assert.equal(await page.evaluate(()=>JSON.stringify(window.AtlasJournal.load())),prior);
    await page.locator("#atlas-copilot-close").click();
-   await page.goto(base+"/desk/?utm_source=chatgpt.com",{waitUntil:"domcontentloaded"});
+   await page.goto(base+"/desk/?utm_source=test.example",{waitUntil:"domcontentloaded"});
    assert.equal(page.url(),base+"/desk/");
    await page.waitForFunction(()=>window.AtlasJournal?.load().some(x=>x.id==="atlas-live-import-fixture"));
    console.log("LIVE_COPILOT_STABLE_ORIGIN_JOURNAL_PASS",viewport.width);
