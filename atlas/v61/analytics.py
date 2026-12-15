@@ -130,7 +130,8 @@ def gate(asset,snapshot,now):
     price=number(h.get('price'));entry=number(a.get('entry'));distance=100*abs(price/entry-1) if positive(price) and positive(entry) else None
     checks['entry_distance']=distance is not None and distance<=.25
     reasons=[k for k,v in checks.items() if not v]
-    return {'symbol':a.get('symbol'),'source':a.get('source'),'state':'REVIEW' if not reasons else 'WAIT','checks':checks,'reasons':reasons,'remaining':reasons,'readiness_score':round(100*sum(checks.values())/len(checks),1),'score_type':'GATE_COMPLETION_NOT_PROBABILITY','entry_distance_pct':distance,'rr_gross':rr,'rr_net_scenario':netrr,'execution_authorized':False,'production_signal':'UNCONFIRMED_RESEARCH_ONLY'}
+    from atlas.v61.explain import explain
+    return {**explain(a,checks),'symbol':a.get('symbol'),'source':a.get('source'),'state':'REVIEW' if not reasons else 'WAIT','checks':checks,'reasons':reasons,'remaining':reasons,'readiness_score':round(100*sum(checks.values())/len(checks),1),'score_type':'GATE_COMPLETION_NOT_PROBABILITY','entry_distance_pct':distance,'rr_gross':rr,'rr_net_scenario':netrr,'execution_authorized':False,'production_signal':'UNCONFIRMED_RESEARCH_ONLY'}
 
 def universe(rows,spot,perps,diagnostics,now):
     catalog=[];seen=set();ranks=set();symbols=defaultdict(list)
