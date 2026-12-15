@@ -1,0 +1,75 @@
+{
+  "schema": "ATLAS_V7_BASELINE_V1",
+  "production": {
+    "commit": "f996daa42d81b29bfbad1208ed3e04a4f5e1db23",
+    "deployment": "dafe04a1-32cf-47e7-8c05-0ee69ae194d8",
+    "rollback": "Cloudflare rollback to this successful deployment; retain feed anti-rollback watermarks"
+  },
+  "baseline": {
+    "jev_at": "2026-12-15T13:18:09.665625+00:00",
+    "jev_errors": {
+      "iran_fx": "PARTIAL",
+      "mtf:GRAM:1d": "SHORT_HISTORY"
+    },
+    "v61_at": "2026-12-14T20:50:54.966260+00:00",
+    "v61_forward_records": 0,
+    "forward_started_at": "2026-12-14T20:02:26.008892+00:00",
+    "fx_effective_at_snapshot": 10,
+    "fx_direct_at_snapshot": 7,
+    "warning": "Snapshot counts do not represent current freshness",
+    "global_catalog": 50,
+    "health": {
+      "broad": {
+        "at": "2026-12-14T19:57:03.537469+00:00",
+        "status": "VERIFIED"
+      },
+      "dex": {
+        "reason": null,
+        "status": "AVAILABLE"
+      },
+      "fx_reference": {
+        "reason": null,
+        "status": "AVAILABLE"
+      },
+      "market": {
+        "at": "2026-12-14T19:46:24.251955+00:00",
+        "status": "VERIFIED"
+      },
+      "news": {
+        "at": "2026-12-14T20:50:32.774250+00:00",
+        "status": "VERIFIED"
+      },
+      "perp_catalog": {
+        "reason": null,
+        "status": "AVAILABLE"
+      },
+      "radar": {
+        "reason": "STALE",
+        "status": "UNAVAILABLE"
+      },
+      "ranking": {
+        "reason": null,
+        "status": "AVAILABLE"
+      },
+      "spot_catalog": {
+        "reason": null,
+        "status": "AVAILABLE"
+      }
+    },
+    "gram_daily_bars": 181
+  },
+  "verified_tests": {
+    "local_v61_units": 28,
+    "last_production_e2e": "49531144289 success",
+    "last_production_live_acceptance": "49531144327 success"
+  },
+  "not_yet_measured": [
+    "load latency baseline",
+    "per-provider recovery rate",
+    "free tier usage",
+    "full feature inventory",
+    "real six-month forward performance"
+  ],
+  "recovery_commit": "7af8d4243b81a8dac41eb4e69261f3b6ec2c8771",
+  "release_state": "V7_IN_PROGRESS_NOT_APPROVED"
+}
