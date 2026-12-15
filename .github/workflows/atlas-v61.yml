@@ -5,6 +5,10 @@ on:
     paths: ['atlas/v61/**','docs/atlas-v61*','tests/test_v61.py','tests/atlas-v61*','.github/workflows/atlas-v61.yml']
   schedule:
     - cron: '6,21,36,51 * * * *'
+  workflow_run:
+    workflows: ['ATLAS Independent JEV Feed']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,6 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   contracts:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-22.04
     timeout-minutes: 8
     steps:
