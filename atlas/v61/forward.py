@@ -17,7 +17,12 @@ def advance(previous,snapshot,diagnostics,now):
         r['unrealized_pnl']=None
         a=assets.get((r['symbol'],r['venue']),{});h=(a.get('timeframes') or {}).get('1h') or {};at=h.get('closed_at');p=number(h.get('price'))
         if not positive(p) or h.get('status')!='OK' or h.get('source')!=r['venue'] or stamp(at)!=boundary(now,'1H') or not recent(snapshot.get('ts_utc'),now,4500) or stamp(at)<=stamp(r['entered_at']):continue
-        if r.get('last_mark_at') and stamp(at)<=stamp(r['last_mark_at']):continue
+        if r.get('last_mark_at') and stamp(at)<=stamp(r['last_mark_at']):
+            # Repeated observation can refresh the same valid mark, never execute a second fill.
+            if at==r['last_mark_at'] and p==r.get('last_mark_price'):
+                sign=1 if r['side']=='LONG' else -1
+                r['unrealized_pnl']=sign*(p-r['entry'])*r['remaining_qty']-r['remaining_qty']*(p+r['entry'])*cost_bps
+            continue
         r['last_mark_at']=at;r['last_mark_price']=p;sign=1 if r['side']=='LONG' else -1;ret=sign*(p/r['entry']-1)
         r['mfe_pct']=max(r.get('mfe_pct',0),100*ret);r['mae_pct']=min(r.get('mae_pct',0),100*ret)
         # End-of-bar reference only. We do not infer intrabar touches or fill at a target that was never observed.
