@@ -1,4 +1,8 @@
 import datetime as dt,unittest
+import contextlib,io,json,pathlib,tempfile,types
+from unittest.mock import patch
+from atlas.v61 import delivery
+from atlas.v61.analytics import envelope
 from atlas.v61.delivery import candidates,queued_events,packets
 N=dt.datetime(2026,12,15,tzinfo=dt.timezone.utc)
 class Delivery(unittest.TestCase):
@@ -27,4 +31,28 @@ class Delivery(unittest.TestCase):
             self.assertEqual(text,'\n\n'.join(e['text'] for e in batch))
     def test_oversized_event_is_not_silently_truncated(self):
         with self.assertRaises(ValueError):packets([self.event(1,'x'*3501)])
+    def run_delivery(self,root,current,previous,send):
+        path=root/'current.json';old=root/'previous.json'
+        path.write_text(json.dumps(envelope(current)));old.write_text(json.dumps(envelope(previous)))
+        with patch('sys.argv',['delivery','--current',str(path),'--previous',str(old),'--repo',str(root)]),patch.object(delivery,'configured',lambda c:('test',) if c=='telegram' else None),patch.object(delivery,'send',send),patch.object(delivery.subprocess,'run',return_value=types.SimpleNamespace(returncode=0)),contextlib.redirect_stdout(io.StringIO()):
+            delivery.main()
+    def test_real_coordinator_defers_then_sends_without_losing_events(self):
+        now=dt.datetime.now(dt.timezone.utc).isoformat();base={'schema':'ATLAS_V61_V1','generated_at':now,'diagnostics':[]}
+        current={**base,'diagnostics':[{'symbol':str(i),'state':'REVIEW'} for i in range(12)]};sent=[]
+        def send(c,cfg,text):sent.append(text);return 'API_ACKNOWLEDGED',str(len(sent))
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);self.run_delivery(root,current,base,send)
+            claims=json.loads((root/'delivery-claims.json').read_text())
+            self.assertEqual(len(claims['claims']),8)
+            self.run_delivery(root,current,current,send)
+            claims=json.loads((root/'delivery-claims.json').read_text())
+            self.assertEqual(len(claims['claims']),12)
+            self.assertTrue(all(v['status']=='API_ACKNOWLEDGED' for v in claims['claims'].values()))
+    def test_ambiguous_send_is_not_automatically_retried(self):
+        now=dt.datetime.now(dt.timezone.utc).isoformat();base={'schema':'ATLAS_V61_V1','generated_at':now,'diagnostics':[]}
+        current={**base,'diagnostics':[{'symbol':'BTC','state':'REVIEW'}]};sent=[]
+        def send(*args):sent.append(1);return 'UNCONFIRMED',None
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);self.run_delivery(root,current,base,send);self.run_delivery(root,current,base,send)
+            self.assertEqual(len(sent),1)
 if __name__=='__main__':unittest.main()
