@@ -135,7 +135,7 @@ def run(now,prior=None,selection=None):
         if r['status']=='CLOSED':
             risk=r['qty']*abs(r['entry']-r['initial_sl'])
             if risk>0:samples.append({'id':r['id'],'decision_at':r['entered_at'],'label_end':r['closed_at'],'net_r':r['realized_pnl']/risk,'cost_r':r['costs']/risk,'kind':'FORWARD_PAPER'})
-    learning=walk_forward(samples)
+    learning=walk_forward(samples,as_of=decision_now)
     ranked=[{'market':'CRYPTO_PERPETUAL','symbol':d['symbol'],'state':d['state'],'score':d['readiness_score'],'score_type':d['score_type'],'reasons':d['reasons']} for d in diagnostics]+[{'market':'IRAN','symbol':r['symbol'],'state':r['state'],'score':r['score'],'score_type':r['score_type'],'reasons':r['missing']} for r in scores]
     ranked.sort(key=lambda r:-(r['score'] if r['score'] is not None else -1))
     completed=dt.datetime.now(UTC)

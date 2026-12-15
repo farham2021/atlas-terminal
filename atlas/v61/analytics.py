@@ -230,17 +230,28 @@ def attribution(records,missed):
         k=r.get('exit_reason','UNKNOWN');reasons[k]['trades']+=1;reasons[k]['pnl']+=r.get('realized_pnl',0)
     return {'exit_reasons':dict(reasons),'cost_drag':sum(r.get('costs',0) for r in closed),'missed':missed[-300:],'method':'descriptive association of recorded decisions, not causal proof; missed outcomes mature prospectively only'}
 
-def walk_forward(samples,candidates=(.5,1.,1.5),train=60,test=20,purge=5):
-    rows=sorted(samples,key=lambda x:x['decision_at'])
-    if len({r.get('id') for r in rows})!=len(rows):raise ValueError('DUPLICATE_SAMPLE')
-    if any(not stamp(r.get('decision_at')) or not stamp(r.get('label_end')) or stamp(r['label_end'])<stamp(r['decision_at']) or number(r.get('net_r')) is None or number(r.get('cost_r')) is None or r['cost_r']<0 or r.get('kind') not in ('BACKTEST','FORWARD_PAPER','SHADOW') for r in rows):raise ValueError('INVALID_OR_UNCOSTED_SAMPLE')
+def walk_forward(samples,candidates=(.5,1.,1.5),train=60,test=20,purge=5,as_of=None):
+    if any(type(x) is not int for x in (train,test,purge)) or train<2 or test<1 or purge<0:raise ValueError('INVALID_WINDOWS')
+    if not candidates or any(number(x) is None or number(x)<=0 or number(x)>POLICY['leverage_max'] for x in candidates):raise ValueError('INVALID_CANDIDATES')
+    candidates=tuple(number(x) for x in candidates)
+    rows=[dict(r) for r in samples]
+    if any(not isinstance(r.get('id'),str) or not r['id'] for r in rows):raise ValueError('MISSING_SAMPLE_ID')
+    if len({r['id'] for r in rows})!=len(rows):raise ValueError('DUPLICATE_SAMPLE')
+    if any(not stamp(r.get('decision_at')) or not stamp(r.get('label_end')) or stamp(r['label_end'])<stamp(r['decision_at']) or number(r.get('net_r')) is None or number(r.get('cost_r')) is None or number(r['cost_r'])<0 or r.get('kind') not in ('BACKTEST','FORWARD_PAPER','SHADOW') for r in rows):raise ValueError('INVALID_OR_UNCOSTED_SAMPLE')
     if len({r['kind'] for r in rows})>1:raise ValueError('MIXED_EVIDENCE_PLANES')
+    if as_of is not None and any(stamp(r['label_end'])>as_of for r in rows):raise ValueError('FUTURE_LABEL')
+    rows.sort(key=lambda r:(stamp(r['decision_at']),r['id']))
+    for r in rows:
+        r['decision_at']=stamp(r['decision_at']).isoformat();r['label_end']=stamp(r['label_end']).isoformat()
+        r['net_r']=number(r['net_r']);r['cost_r']=number(r['cost_r'])
+    manifest={'samples':rows,'candidates':list(candidates),'train':train,'test':test,'purge':purge,'method':'scaled net reference returns with additional conservative cost penalty; not a new strategy backtest'}
+    input_sha=hashlib.sha256(canonical(manifest).encode()).hexdigest()
     folds=[]
     for start in range(0,len(rows)-train-test-purge+1,test):
         testing=rows[start+train+purge:start+train+purge+test];cut=stamp(testing[0]['decision_at']);training=[r for r in rows[start:start+train] if stamp(r['label_end'])<cut]
         if len(training)<train//2:continue
         def value(r,w):return r['net_r']*w-r['cost_r']*abs(w-1)
         best=max(candidates,key=lambda w:st.mean(value(r,w) for r in training)-st.pstdev(value(r,w) for r in training)*.25)
-        folds.append({'train_until':training[-1]['label_end'],'test_from':testing[0]['decision_at'],'test_until':testing[-1]['label_end'],'weight':best,'test_net_r':sum(value(r,best) for r in testing),'samples':len(testing)})
+        folds.append({'train_until':max(stamp(r['label_end']) for r in training).isoformat(),'train_ids':[r['id'] for r in training],'test_ids':[r['id'] for r in testing],'test_from':testing[0]['decision_at'],'test_until':max(stamp(r['label_end']) for r in testing).isoformat(),'weight':best,'test_net_r':sum(value(r,best) for r in testing),'samples':len(testing)})
     passed=len(folds)>=3 and all(f['test_net_r']>0 for f in folds) and sum(f['samples'] for f in folds)>=60
-    return {'status':'RESEARCH_CANDIDATE' if passed else 'INSUFFICIENT_OR_FAILED_OOS','folds':folds,'candidate_weights':list(candidates),'parameter_version':'candidate-'+hashlib.sha256(canonical(folds).encode()).hexdigest()[:12],'production_approved':False,'production_parameters_changed':False,'guardrails':{'chronological':True,'purged_label_overlap':True,'minimum_oos_folds':3,'costs_required':True,'independent_holdout_still_required':True},'rollback_to':POLICY['version']}
+    return {'status':'RESEARCH_CANDIDATE' if passed else 'INSUFFICIENT_OR_FAILED_OOS','folds':folds,'candidate_weights':list(candidates),'input_sha256':input_sha,'method':manifest['method'],'observed_samples':len(rows),'minimum_samples_for_three_folds':train+purge+3*test,'parameter_version':'candidate-'+hashlib.sha256(canonical({'input':input_sha,'folds':folds}).encode()).hexdigest()[:12],'production_approved':False,'production_parameters_changed':False,'guardrails':{'chronological':True,'purged_label_overlap':True,'minimum_oos_folds':3,'costs_required':True,'independent_holdout_still_required':True,'as_of':as_of.isoformat() if as_of else None},'rollback_to':POLICY['version']}
