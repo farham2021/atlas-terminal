@@ -2,7 +2,7 @@ name: ATLAS V4 Fast Shadow Radar
 on:
   workflow_dispatch:
   workflow_run:
-    workflows: ['ATLAS V4 Shadow Market Intelligence']
+    workflows: ['ATLAS V4 Shadow Market Intelligence', 'ATLAS Independent JEV Feed']
     types: [completed]
     branches: [main]
   schedule:

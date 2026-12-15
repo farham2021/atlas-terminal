@@ -6,7 +6,7 @@ on:
   schedule:
     - cron: '6,21,36,51 * * * *'
   workflow_run:
-    workflows: ['ATLAS Independent JEV Feed']
+    workflows: ['ATLAS Independent JEV Feed', 'ATLAS V4 Fast Shadow Radar']
     types: [completed]
     branches: [main]
   workflow_dispatch:
