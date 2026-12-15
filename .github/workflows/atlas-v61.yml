@@ -1,7 +1,7 @@
 name: ATLAS V6.1 Adaptive Quant Observatory
 on:
   push:
-    branches: [main, atlas-professional-preview, upgrade/v6-1-adaptive-quant]
+    branches: [main, atlas-professional-preview, upgrade/v6-1-adaptive-quant, upgrade/v7-reliability-preview]
     paths: ['atlas/v61/**','docs/atlas-v61*','tests/test_v61.py','tests/atlas-v61*','.github/workflows/atlas-v61.yml']
   schedule:
     - cron: '6,21,36,51 * * * *'
@@ -21,7 +21,7 @@ jobs:
         with: {python-version: '3.11'}
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
-      - run: python -m unittest discover -s tests -p test_v61.py -v
+      - run: python -m unittest discover -s tests -p 'test_v61*.py' -v
       - run: node --test tests/atlas-v61.test.cjs tests/atlas-paper-portfolio.test.cjs tests/atlas-market-sessions.test.cjs tests/atlas-copilot.test.cjs
       - run: python scripts/build_professional_preview.py
       - name: End-to-end desktop and mobile fixtures

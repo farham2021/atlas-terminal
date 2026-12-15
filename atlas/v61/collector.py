@@ -2,6 +2,7 @@
 import argparse,concurrent.futures,datetime as dt,hashlib,json,pathlib,re,urllib.request,urllib.parse,xml.etree.ElementTree as ET
 from atlas.v61.analytics import *
 from atlas.v61.forward import advance
+from atlas.v61.reliability import acquire, source_health
 from atlas_core import cg_market_rows,get
 SCHEMA='ATLAS_V61_V1'
 FEEDS={'market':('atlas-jev-feed','atlas_state.jev.json','ATLAS_JEV_V3',4500),'broad':('atlas-market-shadow','latest.json','ATLAS_SHADOW_V2',7200),'radar':('atlas-market-radar','latest.json','ATLAS_FAST_RADAR_V1',1200),'news':('atlas-news-feed','latest.json','ATLAS_NEWS_INTELLIGENCE_V1',7200)}
@@ -80,12 +81,14 @@ def economic_events(market,now):
     return {'events':sorted(out,key=lambda r:r['event_at']),'missing_calendars':['FED meeting schedule not parsed','ECB calendar not parsed','Iran releases not verified'],'note':'No guessed high-impact timestamps; contract expiry kept distinct from release.'}
 
 def run(now,prior=None,selection=None):
-    prior=prior or {};feeds={};health={}
+    prior=prior or {};feeds={};health={};transport={}
+    previous_transport=prior.get("transport",{})
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        futures={pool.submit(load_feed,k,now):k for k in FEEDS}
+        futures={pool.submit(acquire,*FEEDS[k],now,get,previous_transport.get(k)):k for k in FEEDS}
         for f in concurrent.futures.as_completed(futures):
             k=futures[f]
-            try:feeds[k]=f.result();health[k]={'status':'VERIFIED','at':feeds[k].get('ts_utc') or feeds[k].get('generated_at')}
+            try:
+                payload,transport[k]=f.result();feeds[k]=payload or {};health[k]=source_health(payload,transport[k],now,FEEDS[k][3])
             except Exception as e:feeds[k]={};health[k]={'status':'UNAVAILABLE','reason':str(e)[:100]}
     # Preserve all 25 existing agents; collect permitted sources with source-specific failure states.
     try:
@@ -116,8 +119,11 @@ def run(now,prior=None,selection=None):
         result['derivatives']={'funding_rate_pct':a.get('fr_pct'),'open_interest_usd':a.get('oi_usd'),'source':a.get('source'),'basis':'JEV separate venue; not merged into technical candle venue','status':'AVAILABLE' if a.get('fr_pct') is not None or a.get('oi_usd') is not None else 'UNAVAILABLE'} if result['market']=='PERPETUAL' else {'status':'NOT_APPLICABLE_TO_SPOT'}
     corr=correlations({r['symbol']:r['timeframes']['1H'] for r in mtf if r['market']=='PERPETUAL'})
     decision_now=dt.datetime.now(UTC)
-    try:market=load_feed('market',decision_now)
+    try:
+        market,transport['market']=acquire(*FEEDS['market'],decision_now,get,transport.get('market'))
+        market=market or {}
     except Exception:market={}
+    feeds['market']=market
     diagnostics=[gate(a,market,decision_now) for a in market.get('assets',[])]
     journal=advance(prior.get('forward'),market,diagnostics,decision_now)
     from atlas.v61.news import translate_events
@@ -132,7 +138,12 @@ def run(now,prior=None,selection=None):
     learning=walk_forward(samples)
     ranked=[{'market':'CRYPTO_PERPETUAL','symbol':d['symbol'],'state':d['state'],'score':d['readiness_score'],'score_type':d['score_type'],'reasons':d['reasons']} for d in diagnostics]+[{'market':'IRAN','symbol':r['symbol'],'state':r['state'],'score':r['score'],'score_type':r['score_type'],'reasons':r['missing']} for r in scores]
     ranked.sort(key=lambda r:-(r['score'] if r['score'] is not None else -1))
-    return {'schema':SCHEMA,'generated_at':dt.datetime.now(UTC).isoformat(),'collection_started_at':now.isoformat(),'version':'6.1','mode':'RESEARCH_AND_FORWARD_PAPER_ONLY','execution_authorized':False,'policy':POLICY,'health':health,'universe':u,'fx':fx,'diagnostics':diagnostics,'near_entry':sorted([d for d in diagnostics if d['state']=='WAIT'],key=lambda x:-x['readiness_score'])[:20],'mtf':mtf,'correlation':corr,'regime':feeds['broad'].get('regime') or {'label':'UNAVAILABLE'},'meme_alt_radar':meme_radar(feeds['broad'],dex),'iran_scores':scores,'opportunity_ranking':ranked[:50],'news':translated,'news_source_health':feeds['news'].get('health') or {},'x':'DEFERRED','translation_cache':translation_cache,'forward':journal,'evidence_planes':{'forward':{'mode':'FORWARD_PAPER','started_at':journal['started_at'],'records':len(journal['records'])},'backtest':market.get('oos_baseline') or {'status':'UNAVAILABLE'},'shadow':{'branch':'atlas-market-shadow','mode':'READ_ONLY','evaluation':feeds['broad'].get('evaluation'),'generated_at':feeds['broad'].get('generated_at')},'independent_labs':{'mode':'READ_ONLY','imported':[],'reason':'No unverified provenance imported; independent repositories are never mutated.'}},'learning':learning,'competition_lab':{'environment':'ISOLATED_RESEARCH','production_parameters_changed':False,'strategies':[{'name':'EMA trend + RSI pullback','status':'CANONICAL_OBSERVED','evidence':'JEV'},{'name':'Breakout + flow + depth','status':'SHADOW_ONLY','evidence':'atlas-market-radar'},{'name':'Adaptive risk weights','status':learning['status'],'evidence':learning['parameter_version']}],'ranking_basis':'No cross-plane performance aggregation; insufficient OOS remains unranked'},'economic_calendar':economic_events(market,now),'wait_root_causes':{'confirmed_signal_contract':'Legacy signal list requires CONFIRMED lifecycle and calibrated confidence; JEV emits RESEARCH_ONLY and confidence=null. This intentionally cannot produce confirmed production signals.','venue_safety':'Gate-only fallback may be OBSERVATION_ONLY until venue-specific setup and OOS evidence are established.','daily_history':'220 contiguous daily bars required unchanged.','closed_bar_clock':'Snapshot recency does not guarantee current 1H/4H closed bars.'},'delivery':prior.get('delivery') or {'channels':{}},'source_selector_version':'v61-sources-1'}
+    completed=dt.datetime.now(UTC)
+    for key in FEEDS:
+        if key in transport:health[key]=source_health(feeds.get(key),transport[key],completed,FEEDS[key][3])
+    if feeds.get('news',{}).get('generated_at')!=transport.get('news',{}).get('last_payload_at'):
+        health['news']=source_health(feeds.get('news'),{'last_success_at':feeds.get('news',{}).get('generated_at'),'last_source':'EXISTING_PUBLIC_NEWS_AGENTS'},completed,FEEDS['news'][3])
+    return {'reliability_version':'v7-transport-1','transport':transport,'schema':SCHEMA,'generated_at':completed.isoformat(),'collection_started_at':now.isoformat(),'version':'6.1','mode':'RESEARCH_AND_FORWARD_PAPER_ONLY','execution_authorized':False,'policy':POLICY,'health':health,'universe':u,'fx':fx,'diagnostics':diagnostics,'near_entry':sorted([d for d in diagnostics if d['state']=='WAIT'],key=lambda x:-x['readiness_score'])[:20],'mtf':mtf,'correlation':corr,'regime':feeds['broad'].get('regime') or {'label':'UNAVAILABLE'},'meme_alt_radar':meme_radar(feeds['broad'],dex),'iran_scores':scores,'opportunity_ranking':ranked[:50],'news':translated,'news_source_health':feeds['news'].get('health') or {},'x':'DEFERRED','translation_cache':translation_cache,'forward':journal,'evidence_planes':{'forward':{'mode':'FORWARD_PAPER','started_at':journal['started_at'],'records':len(journal['records'])},'backtest':market.get('oos_baseline') or {'status':'UNAVAILABLE'},'shadow':{'branch':'atlas-market-shadow','mode':'READ_ONLY','evaluation':feeds['broad'].get('evaluation'),'generated_at':feeds['broad'].get('generated_at')},'independent_labs':{'mode':'READ_ONLY','imported':[],'reason':'No unverified provenance imported; independent repositories are never mutated.'}},'learning':learning,'competition_lab':{'environment':'ISOLATED_RESEARCH','production_parameters_changed':False,'strategies':[{'name':'EMA trend + RSI pullback','status':'CANONICAL_OBSERVED','evidence':'JEV'},{'name':'Breakout + flow + depth','status':'SHADOW_ONLY','evidence':'atlas-market-radar'},{'name':'Adaptive risk weights','status':learning['status'],'evidence':learning['parameter_version']}],'ranking_basis':'No cross-plane performance aggregation; insufficient OOS remains unranked'},'economic_calendar':economic_events(market,now),'wait_root_causes':{'confirmed_signal_contract':'Legacy signal list requires CONFIRMED lifecycle and calibrated confidence; JEV emits RESEARCH_ONLY and confidence=null. This intentionally cannot produce confirmed production signals.','venue_safety':'Gate-only fallback may be OBSERVATION_ONLY until venue-specific setup and OOS evidence are established.','daily_history':'220 contiguous daily bars required unchanged.','closed_bar_clock':'Snapshot recency does not guarantee current 1H/4H closed bars.'},'delivery':prior.get('delivery') or {'channels':{}},'source_selector_version':'v61-sources-1'}
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--previous');parser.add_argument('--output',required=True);parser.add_argument('--symbols',default='BTC,ETH,SOL,DOGE,XRP,BNB');args=parser.parse_args();prior={}
