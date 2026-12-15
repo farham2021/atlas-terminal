@@ -9,6 +9,10 @@ def candidates(current,previous):
         was=old.get(r['symbol'],{}).get('state')
         if r['state']=='REVIEW' and was!='REVIEW':out.append({'id':'review:'+r['symbol']+':'+current['generated_at'],'symbol':r['symbol'],'type':'RESEARCH_REVIEW','text':'ATLAS V6.1 · بررسی پژوهشی '+r['symbol']+'\nشروط داده تکمیل شده‌اند؛ مجوز معامله یا سیگنال تأییدشده نیست.\n'+current['generated_at']})
         elif was=='REVIEW' and r['state']!='REVIEW':out.append({'id':'withdraw:'+r['symbol']+':'+current['generated_at'],'symbol':r['symbol'],'type':'REVIEW_WITHDRAWN','text':'ATLAS V6.1 · لغو اعتبار بررسی '+r['symbol']+'\n'+', '.join(r['reasons'])+'\n'+current['generated_at']})
+    present={r['symbol'] for r in current.get('diagnostics',[])}
+    for symbol,r in old.items():
+        if r.get('state')=='REVIEW' and symbol not in present:
+            out.append({'id':'withdraw:'+symbol+':'+current['generated_at'],'symbol':symbol,'type':'REVIEW_WITHDRAWN','text':'ATLAS · لغو اعتبار بررسی '+symbol+'؛ داده معتبر نماد در فید جدید موجود نیست.\n'+current['generated_at']})
     oldrecords={r['id']:r for r in (previous.get('forward') or {}).get('records',[])}
     for r in current.get('forward',{}).get('records',[]):
         if r['status']=='CLOSED' and oldrecords.get(r['id'],{}).get('status')!='CLOSED':out.append({'id':'closed:'+r['id'],'symbol':r['symbol'],'type':'PAPER_CLOSED','text':f"ATLAS V6.1 · بسته‌شدن معامله مجازی {r['symbol']}\nPNL خالص سناریویی: {r['realized_pnl']:.4f} USD\nعلت: {r.get('exit_reason')}\n{r.get('closed_at')}\nاجرای واقعی نیست؛ هزینه‌ها فرضی‌اند."})
@@ -17,6 +21,8 @@ def candidates(current,previous):
 def queued_events(events,pending,now):
     pending=dict(pending or {})
     for event in events:
+        if event['type'] in ('RESEARCH_REVIEW','REVIEW_WITHDRAWN'):
+            pending={k:e for k,e in pending.items() if not (e.get('symbol')==event['symbol'] and e.get('type') in ('RESEARCH_REVIEW','REVIEW_WITHDRAWN') and e['type']!=event['type'])}
         if event['id'] not in pending:
             ttl=86400 if event['type']=='PAPER_CLOSED' else 1800
             pending[event['id']]={**event,'expires_at':(now+dt.timedelta(seconds=ttl)).isoformat()}
@@ -71,7 +77,7 @@ def main():
             for e in batch:claims['claims'][channel+':'+e['id']].update(status=status,receipt=receipt)
             checkpoint();statuses.append(status);receipts.append(receipt)
             state['events'].extend({'symbol':e['symbol'],'type':e['type'],'channel':channel,'status':status} for e in batch)
-        state['channels'][channel]={'status':statuses[0] if len(set(statuses))==1 else 'PARTIAL_DELIVERY','last_receipt':receipts[-1],'receipts':receipts,'deferred_events':len(waiting)-len(todo),'checked_at':dt.datetime.now(dt.timezone.utc).isoformat()}
+        state['channels'][channel]={'status':statuses[0] if len(set(statuses))==1 and len(valid)==len(todo) else 'PARTIAL_DELIVERY','last_receipt':receipts[-1],'receipts':receipts,'deferred_events':len(waiting)-len(todo),'checked_at':dt.datetime.now(dt.timezone.utc).isoformat()}
     checkpoint()  # Persist deferred and expired queue transitions even without a send.
     p['delivery']=state;path.write_text(canonical(envelope(p)));print('V61_DELIVERY '+canonical(state))
 if __name__=='__main__':main()

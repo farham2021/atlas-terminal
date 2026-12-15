@@ -22,6 +22,14 @@ class Delivery(unittest.TestCase):
         later,expired=queued_events([e],pending,N+dt.timedelta(minutes=31))
         self.assertEqual(later,{})
         self.assertEqual(expired,1)
+    def test_withdrawal_supersedes_unsent_review(self):
+        review=self.event(1);pending,_=queued_events([review],{},N)
+        withdrawal={**review,'id':'withdraw','type':'REVIEW_WITHDRAWN'}
+        pending,_=queued_events([withdrawal],pending,N)
+        self.assertEqual(list(pending),['withdraw'])
+        current={'generated_at':N.isoformat(),'diagnostics':[]}
+        previous={'diagnostics':[{'symbol':'BTC','state':'REVIEW'}]}
+        self.assertEqual(candidates(current,previous)[0]['type'],'REVIEW_WITHDRAWN')
     def test_packet_membership_matches_complete_untruncated_text(self):
         rows=[self.event(i,'🟢'*1000+str(i)) for i in range(8)]
         batches=packets(rows)
