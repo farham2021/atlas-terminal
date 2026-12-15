@@ -13,12 +13,19 @@ def reconcile(records, capital):
         if value is None:raise ValueError('INVALID_REALIZED_PNL')
         fills=row.get('fills') or []
         if fills:
-            total=0
+            total=0;costs=0
             for fill in fills:
                 pnl=number(fill.get('net_scenario_pnl'));at=stamp(fill.get('at'))
                 if pnl is None or not at:raise ValueError('INVALID_FILL_EVENT')
+                fee=number(fill.get('cost_scenario'))
+                if fee is None or fee<0:raise ValueError('INVALID_FILL_COST')
+                costs+=fee
+                entered=stamp(row.get('entered_at'));closed_at=stamp(row.get('closed_at'))
+                if entered and at<=entered or closed_at and at>closed_at:raise ValueError('INVALID_EVENT_ORDER')
                 total+=pnl;events.append((at,index,pnl))
             if not math.isclose(total,value,rel_tol=1e-9,abs_tol=1e-8):raise ValueError('FILL_LEDGER_MISMATCH')
+            recorded_cost=number(row.get('costs'))
+            if recorded_cost is None or not math.isclose(costs,recorded_cost,rel_tol=1e-9,abs_tol=1e-8):raise ValueError('COST_LEDGER_MISMATCH')
         elif row.get('status')=='CLOSED':
             at=stamp(row.get('closed_at'))
             if not at:raise ValueError('INVALID_CLOSE_TIME')
