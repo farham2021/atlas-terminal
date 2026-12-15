@@ -49,7 +49,7 @@ else (async()=>{
   assert(snapshots.some(x=>x.endsWith('/desk/atlas_state.jev.json')),'Desk copy fallback not exercised');
   async function tab(id,group){
    const b=page.locator('#atlas-primary-nav button[data-group="'+group+'"]');
-   await b.click();await page.locator('#nav button[data-tab="'+id+'"]').click();
+   await b.click();if(group!=='macro')await page.locator('#nav button[data-tab="'+id+'"]').click();
    await page.locator('#'+id).waitFor({state:'visible'});
   }
   // Test actual menu visibility and unique coverage, rather than source-code substrings.
@@ -68,7 +68,7 @@ else (async()=>{
    const visible=await page.locator('#nav button').evaluateAll(bs=>bs.filter(b=>!b.hidden).map(b=>b.dataset.tab));
    assert.deepEqual([...visible].sort(),[...ids].sort());
    for(const id of ids){assert.equal(await page.locator('#'+id).count(),1);}
-   await page.locator('#nav button[data-tab="'+ids[0]+'"]').click();
+   if(ids.length>1)await page.locator('#nav button[data-tab="'+ids[0]+'"]').click();
    await page.locator('#'+ids[0]).waitFor({state:'visible'});
    for(const id of Object.values(groups).flat().filter(id=>id!==ids[0]))assert(!(await page.locator('#'+id).isVisible()),'inactive panel visible: '+id);
   }
