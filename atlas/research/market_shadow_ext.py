@@ -76,6 +76,10 @@ def gate_trade_rows(raw,inst,m):
         if x.get("id") is None:raise ValueError("missing trade id")
         seconds=num(x["create_time"]) if x.get("create_time") is not None else None
         ts=num(x["create_time_ms"]) if x.get("create_time_ms") is not None else seconds*1000 if seconds is not None else None
+        # Some public responses repeat epoch seconds in the *_ms field.
+        # Accept only agreeing dual fields in the seconds epoch range; never guess a lone unit.
+        if seconds is not None and ts is not None and 1e9<=seconds<1e11 and ts==seconds:
+            ts=seconds*1000
         if ts is None or seconds is not None and abs(ts-seconds*1000)>1000:raise ValueError("trade timestamp disagreement")
         out.append((str(x["id"]),ts,x["price"],num(x["size"])*m))
     return out
