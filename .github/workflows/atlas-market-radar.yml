@@ -29,8 +29,8 @@ jobs:
           python-version: '3.11'
       - name: Read last verified broad snapshot
         run: |
-          git fetch --depth=1 origin atlas-market-shadow
-          git show FETCH_HEAD:latest.json > "$RUNNER_TEMP/broad.json"
+          python -m unittest discover -s tests -p test_radar_input.py -v
+          python -m atlas.research.radar_input --output "$RUNNER_TEMP/broad.json"
       - name: Observe 15m closed bars and live depth and trade samples
         run: python -m atlas.research.market_shadow_fast --broad "$RUNNER_TEMP/broad.json" --output "$RUNNER_TEMP/radar.json"
       - name: Publish independent research only
