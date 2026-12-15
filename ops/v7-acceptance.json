@@ -1,0 +1,134 @@
+{
+  "schema": "ATLAS_V7_ACCEPTANCE_V1",
+  "audit_date_tehran": "2026-12-16",
+  "full_mission_approved": false,
+  "policy": {
+    "real_orders": false,
+    "minimum_daily_bars": 220,
+    "minimum_rr": 2,
+    "automatic_production_parameter_changes": false,
+    "x": "DEFERRED",
+    "independent_labs": "DO_NOT_MUTATE"
+  },
+  "statuses": {
+    "VERIFIED": "Implementation and listed evidence checked; no statistical profitability claim.",
+    "PARTIAL": "Some acceptance criteria remain open.",
+    "OPEN": "Not implemented or not yet verified.",
+    "DATA_BLOCKED": "Requires real observations that must not be fabricated.",
+    "ACCESS_UNVERIFIED": "A permitted working integration has not been established."
+  },
+  "phases": [
+    {
+      "phase": 0,
+      "status": "PARTIAL",
+      "verified": [
+        "Production branch, deployed commits and Actions inspected",
+        "Feed clocks and forward journal observed",
+        "Rollback target identified"
+      ],
+      "open": [
+        "Measured baseline of real first-render latency",
+        "Complete resource usage measurement",
+        "Isolated rollback/recovery drill"
+      ]
+    },
+    {
+      "phase": 1,
+      "status": "PARTIAL",
+      "verified": [
+        "SHA/stale/rollback gate and bounded verified transport failover",
+        "Effective Iran FX coverage with explicit direct/computed distinction",
+        "Global ranks preserved; conflicting IDs/ranks quarantined",
+        "Final-clock revalidation of published market lists",
+        "Radar upstream race recovery with unchanged freshness/hash checks",
+        "Durable deduplicated notification outbox"
+      ],
+      "open": [
+        "Complete eligibility classification of stable/wrapped assets for policy-filtered Tradable list",
+        "Sustained freshness SLA acceptance across multiple sessions",
+        "Free-tier quota audit"
+      ],
+      "data_blocked": [
+        "GRAM remains WAIT until 220 real same-source daily bars"
+      ]
+    },
+    {
+      "phase": 2,
+      "status": "PARTIAL",
+      "verified": [
+        "Canonical gate checks and reasons",
+        "Separate descriptive data quality, confluence and readiness scores",
+        "Current closed-timeframe checks; no forced signal",
+        "Uncalibrated scores labeled as non-probabilities"
+      ],
+      "open": [
+        "Systematic independent indicator/reference reconciliation across all markets",
+        "Prospective early-warning outcome calibration"
+      ]
+    },
+    {
+      "phase": 3,
+      "status": "PARTIAL",
+      "verified": [
+        "Persistent prospective Forward Paper journal without historical backfill",
+        "Partial-exit cash ledger, costs, realized equity/drawdown and Average R reconciliation",
+        "Repeated mark idempotence and stale mark rejection",
+        "Separate evidence planes and timestamp-normalized walk-forward with input hash",
+        "Production parameter mutation remains locked"
+      ],
+      "open": [
+        "Intrabar execution simulator; current journal explicitly uses observed hourly-close reference prices",
+        "Historical data backtest with reproducible independent holdout",
+        "Observed funding-history integration"
+      ],
+      "data_blocked": [
+        "Enough closed forward trades for statistical performance and OOS acceptance",
+        "A genuine six-month forward history"
+      ]
+    },
+    {
+      "phase": 4,
+      "status": "PARTIAL",
+      "verified": [
+        "Existing RTL/mobile navigation and market-session tracker preserved",
+        "Existing allowed inline chart/data adapters retained",
+        "Original news text/link retained; machine translation budget explicit"
+      ],
+      "release_candidate": [
+        "Issuer-publication versus speculation/unverified labeling and event freshness"
+      ],
+      "open": [
+        "Custom watchlist and personal-alert acceptance audit",
+        "Verified Iran/world cross-market correlation matrix",
+        "Complete bilingual daily report and glossary acceptance",
+        "Issuer NAV/money-flow/Codal data coverage"
+      ],
+      "access_unverified": [
+        "CoinMarketCap/CoinGlass/TradingSignals/Cryptet in-page data adapters",
+        "Sources marked blocked/unverified in source inventory require a permitted working feed; registration is not operational evidence"
+      ]
+    },
+    {
+      "phase": 5,
+      "status": "PARTIAL",
+      "verified": [
+        "Unit, integration and full mobile/desktop regression used before each promoted increment",
+        "Production live acceptance runs recorded",
+        "Secrets and real-order routes not introduced"
+      ],
+      "open": [
+        "Final all-feature security and quota review",
+        "Final rollback drill and mission-wide acceptance report"
+      ]
+    }
+  ],
+  "evidence": {
+    "production_base": "66c1731138c92f3a177e60630dca346906b2d163",
+    "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
+    "radar_recovery_run": 49661824958,
+    "previous_live_acceptance": 49611871604,
+    "news_change_pr": 48,
+    "python_tests_current": 71
+  },
+  "note": "This is an acceptance ledger, not a completion certificate. OPEN/DATA_BLOCKED/ACCESS_UNVERIFIED items must not be marketed as operational or statistically validated."
+}
