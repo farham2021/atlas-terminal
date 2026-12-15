@@ -136,9 +136,13 @@ def run(now,prior=None,selection=None):
             risk=r['qty']*abs(r['entry']-r['initial_sl'])
             if risk>0:samples.append({'id':r['id'],'decision_at':r['entered_at'],'label_end':r['closed_at'],'net_r':r['realized_pnl']/risk,'cost_r':r['costs']/risk,'kind':'FORWARD_PAPER'})
     learning=walk_forward(samples,as_of=decision_now)
+    completed=dt.datetime.now(UTC)
+    diagnostics=[gate(a,market,completed) for a in market.get('assets',[])]
+    u=universe(rank_rows,spot,perps,diagnostics,completed)
+    fx=fx_coverage(iran.get('fx',[]),references,completed)
+    scores=[iran_score(x,completed) for x in iran.get('items',[])]
     ranked=[{'market':'CRYPTO_PERPETUAL','symbol':d['symbol'],'state':d['state'],'score':d['readiness_score'],'score_type':d['score_type'],'reasons':d['reasons']} for d in diagnostics]+[{'market':'IRAN','symbol':r['symbol'],'state':r['state'],'score':r['score'],'score_type':r['score_type'],'reasons':r['missing']} for r in scores]
     ranked.sort(key=lambda r:-(r['score'] if r['score'] is not None else -1))
-    completed=dt.datetime.now(UTC)
     for key in FEEDS:
         if key in transport:health[key]=source_health(feeds.get(key),transport[key],completed,FEEDS[key][3])
     if feeds.get('news',{}).get('generated_at')!=transport.get('news',{}).get('last_payload_at'):
