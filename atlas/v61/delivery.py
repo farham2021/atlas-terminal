@@ -1,6 +1,6 @@
 """V6.1 research transition notices. Claims persist before outbound delivery; ambiguous sends never retry."""
 import argparse,datetime as dt,json,pathlib,subprocess
-from atlas.v61.analytics import canonical,envelope,unpack,recent
+from atlas.v61.analytics import canonical,envelope,unpack,recent,stamp
 from atlas_news_delivery import configured,send
 
 def candidates(current,previous):
@@ -12,12 +12,36 @@ def candidates(current,previous):
     oldrecords={r['id']:r for r in (previous.get('forward') or {}).get('records',[])}
     for r in current.get('forward',{}).get('records',[]):
         if r['status']=='CLOSED' and oldrecords.get(r['id'],{}).get('status')!='CLOSED':out.append({'id':'closed:'+r['id'],'symbol':r['symbol'],'type':'PAPER_CLOSED','text':f"ATLAS V6.1 · بسته‌شدن معامله مجازی {r['symbol']}\nPNL خالص سناریویی: {r['realized_pnl']:.4f} USD\nعلت: {r.get('exit_reason')}\n{r.get('closed_at')}\nاجرای واقعی نیست؛ هزینه‌ها فرضی‌اند."})
-    return out[:8]
+    return out
+
+def queued_events(events,pending,now):
+    pending=dict(pending or {})
+    for event in events:
+        if event['id'] not in pending:
+            ttl=86400 if event['type']=='PAPER_CLOSED' else 1800
+            pending[event['id']]={**event,'expires_at':(now+dt.timedelta(seconds=ttl)).isoformat()}
+    active={k:e for k,e in pending.items() if stamp(e.get('expires_at')) and now<stamp(e['expires_at'])}
+    return active,len(pending)-len(active)
+
+def packets(events,limit=3500):
+    """Never claim an event whose text is absent from the message; UTF-16 budget."""
+    batches=[];batch=[];text=''
+    for e in events:
+        value=e['text']
+        if len(value.encode('utf-16-le'))//2>limit:raise ValueError('EVENT_TEXT_TOO_LONG')
+        trial=text+('\n\n' if text else '')+value
+        if len(trial.encode('utf-16-le'))//2>limit:
+            batches.append((batch,text));batch=[];text=''
+        batch.append(e);text+=('\n\n' if text else '')+value
+    if batch:batches.append((batch,text))
+    return batches
 
 def main():
     a=argparse.ArgumentParser();a.add_argument('--current',required=True);a.add_argument('--previous');a.add_argument('--repo',required=True);args=a.parse_args();path=pathlib.Path(args.current);p=unpack(json.loads(path.read_text()),'ATLAS_V61_V1',dt.datetime.now(dt.timezone.utc),1800);old={}
     if args.previous and pathlib.Path(args.previous).exists():old=unpack(json.loads(pathlib.Path(args.previous).read_text()),'ATLAS_V61_V1')
     root=pathlib.Path(args.repo);claims_path=root/'delivery-claims.json';claims=json.loads(claims_path.read_text()) if claims_path.exists() else {'schema':'ATLAS_V61_DELIVERY_CLAIMS_V1','claims':{}};state={'channels':{},'events':[]};events=candidates(p,old)
+    claims['outbox'],expired=queued_events(events,claims.get('outbox'),dt.datetime.now(dt.timezone.utc))
+    state['expired_events']=expired
     def checkpoint():
         claims_path.write_text(canonical(claims));subprocess.run(['git','-C',str(root),'add','delivery-claims.json'],check=True)
         changed=subprocess.run(['git','-C',str(root),'diff','--cached','--quiet']).returncode
@@ -27,12 +51,27 @@ def main():
     for channel in ('telegram','ntfy'):
         cfg=configured(channel)
         if not cfg:state['channels'][channel]={'status':'NOT_CONFIGURED'};continue
-        todo=[e for e in events if channel+':'+e['id'] not in claims['claims']]
+        waiting=[e for e in claims['outbox'].values() if channel+':'+e['id'] not in claims['claims']]
+        todo=waiting[:8]
         if not todo:state['channels'][channel]={'status':'NO_NEW_EVENTS','last_receipt':(old.get('delivery',{}).get('channels',{}).get(channel) or {}).get('last_receipt')};continue
-        for e in todo:claims['claims'][channel+':'+e['id']]={'status':'CLAIMED_NO_AUTOMATIC_RETRY','at':p['generated_at']}
-        checkpoint()
-        message='\n\n'.join(e['text'] for e in todo)[:3900];status,receipt=send(channel,cfg,message)
-        for e in todo:claims['claims'][channel+':'+e['id']].update(status=status,receipt=receipt)
-        checkpoint();state['channels'][channel]={'status':status,'last_receipt':receipt,'checked_at':dt.datetime.now(dt.timezone.utc).isoformat()};state['events'].extend({'symbol':e['symbol'],'type':e['type'],'channel':channel,'status':status} for e in todo)
+        valid=[]
+        for e in todo:
+            try:packets([e]);valid.append(e)
+            except ValueError:
+                claims['claims'][channel+':'+e['id']]={'status':'REJECTED_LOCAL_OVERSIZE_NOT_SENT','at':p['generated_at']}
+                state['events'].append({'symbol':e['symbol'],'type':e['type'],'channel':channel,'status':'REJECTED_LOCAL_OVERSIZE_NOT_SENT'})
+        if not valid:
+            state['channels'][channel]={'status':'REJECTED_LOCAL_OVERSIZE_NOT_SENT','last_receipt':None,'deferred_events':len(waiting)-len(todo)}
+            checkpoint();continue
+        receipts=[];statuses=[]
+        for batch,message in packets(valid):
+            for e in batch:claims['claims'][channel+':'+e['id']]={'status':'CLAIMED_NO_AUTOMATIC_RETRY','at':p['generated_at']}
+            checkpoint()
+            status,receipt=send(channel,cfg,message)
+            for e in batch:claims['claims'][channel+':'+e['id']].update(status=status,receipt=receipt)
+            checkpoint();statuses.append(status);receipts.append(receipt)
+            state['events'].extend({'symbol':e['symbol'],'type':e['type'],'channel':channel,'status':status} for e in batch)
+        state['channels'][channel]={'status':statuses[0] if len(set(statuses))==1 else 'PARTIAL_DELIVERY','last_receipt':receipts[-1],'receipts':receipts,'deferred_events':len(waiting)-len(todo),'checked_at':dt.datetime.now(dt.timezone.utc).isoformat()}
+    checkpoint()  # Persist deferred and expired queue transitions even without a send.
     p['delivery']=state;path.write_text(canonical(envelope(p)));print('V61_DELIVERY '+canonical(state))
 if __name__=='__main__':main()
