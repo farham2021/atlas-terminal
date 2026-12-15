@@ -30,6 +30,7 @@ jobs:
           npx playwright install --with-deps chromium
           node tests/atlas-v61-e2e.cjs
   collect:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/atlas-professional-preview'
     needs: contracts
     runs-on: ubuntu-22.04
     timeout-minutes: 25
