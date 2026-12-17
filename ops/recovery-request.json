@@ -1,5 +1,5 @@
 {
-  "reason": "Stale candles after grace: BTC 1h, ETH 1h, SOL 1h; recovery only; SHA-256 unverified",
-  "requested_at": "2026-12-17T19:46:03.631Z",
+  "reason": "Stale 1H candles after grace: BTC, ETH, SOL; recovery only; SHA-256 unverified",
+  "requested_at": "2026-12-17T22:46:04.311Z",
   "mode": "existing-read-only-feed"
 }
