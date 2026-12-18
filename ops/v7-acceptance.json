@@ -62,7 +62,8 @@
         "Canonical gate checks and reasons",
         "Separate descriptive data quality, confluence and readiness scores",
         "Current closed-timeframe checks; no forced signal",
-        "Uncalibrated scores labeled as non-probabilities"
+        "Uncalibrated scores labeled as non-probabilities",
+        "Incomplete Iran evidence yields no full score; coverage is separate; NAV uses explicit IRR/TMN units and fresh quote/NAV clocks"
       ],
       "open": [
         "Systematic independent indicator/reference reconciliation across all markets",
@@ -96,7 +97,8 @@
         "Existing RTL/mobile navigation and market-session tracker preserved",
         "Existing allowed inline chart/data adapters retained",
         "Original news text/link retained; machine translation budget explicit",
-        "Issuer-publication versus speculation/unverified labeling and event freshness"
+        "Issuer-publication versus speculation/unverified labeling and event freshness",
+        "Small nonzero prices are preserved in native V6.1 tables; no rounding to observed zero"
       ],
       "open": [
         "Custom watchlist and personal-alert acceptance audit",
@@ -125,12 +127,12 @@
     }
   ],
   "evidence": {
-    "production_base": "08b80b3001d44cc583086c5992bf9668cedf6de0",
+    "production_base": "5f1b067e1a3266e5670de3e4a43237d3a3e992c7",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
-    "python_tests_current": 85,
+    "python_tests_current": 91,
     "baseline_path": "ops/v7-baseline.json",
     "preview_drill_path": "ops/v7-preview-drill.json",
     "resource_audit_path": "ops/v7-resource-audit.json"

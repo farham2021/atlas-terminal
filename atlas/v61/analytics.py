@@ -227,11 +227,16 @@ def portfolio_risk(records,equity):
 def iran_score(row,now):
     p=number(row.get('price'));nav=number(row.get('nav'));nav_at=row.get('nav_at') or row.get('nav_date');quote_at=row.get('quote_at') or row.get('captured_at')
     if isinstance(nav_at,str) and len(nav_at)==10:nav_at+='T00:00:00+00:00'
-    components={'quote_fresh':100 if recent(quote_at,now,7200) else None,'nav_value':max(0,min(100,50-5*(p/nav-1)*100)) if positive(p) and positive(nav) and recent(nav_at,now,86400) else None,'technical':number(row.get('technical_score')),'money_flow':number(row.get('money_flow_score')),'liquidity':number(row.get('liquidity_score')),'volume':number(row.get('volume_score')),'usd':number(row.get('usd_context_score')),'gold':number(row.get('gold_context_score')),'codal':number(row.get('codal_score'))}
-    known={k:v for k,v in components.items() if v is not None and 0<=v<=100};missing=[k for k in components if k not in known];score=st.mean(known.values()) if known else None
+    units={'IRR':1,'RIAL':1,'ریال':1,'TMN':10,'TOMAN':10,'تومان':10}
+    pu=units.get(str(row.get('price_unit') or row.get('unit') or '').strip().upper());nu=units.get(str(row.get('nav_unit') or '').strip().upper())
+    bubble=100*(p*pu/(nav*nu)-1) if positive(p) and positive(nav) and pu and nu and recent(nav_at,now,86400) and recent(quote_at,now,7200) else None
+    components={'quote_fresh':100 if positive(p) and recent(quote_at,now,7200) else None,'nav_value':max(0,min(100,50-5*bubble)) if bubble is not None else None,'technical':number(row.get('technical_score')),'money_flow':number(row.get('money_flow_score')),'liquidity':number(row.get('liquidity_score')),'volume':number(row.get('volume_score')),'usd':number(row.get('usd_context_score')),'gold':number(row.get('gold_context_score')),'codal':number(row.get('codal_score'))}
+    known={k:v for k,v in components.items() if v is not None and 0<=v<=100};missing=[k for k in components if k not in known]
+    observed_mean=st.mean(known.values()) if known else None
+    score=observed_mean if not missing else None
     # Missing money flow, NAV or source freshness cannot be renormalized into an entry decision.
     state='WAIT' if components['quote_fresh'] is None else 'WATCH' if missing else 'EXIT_WARNING' if score<35 else 'RESEARCH_ENTRY' if score>=75 else 'WATCH'
-    return {'symbol':row.get('symbol'),'state':state,'score':score,'score_type':'PARTIAL_EVIDENCE_HEURISTIC_NOT_PROBABILITY','components':components,'coverage':len(known)/len(components),'missing':missing,'nav_bubble_pct':100*(p/nav-1) if positive(p) and positive(nav) else None,'nav_at':nav_at,'quote_at':quote_at,'execution_authorized':False}
+    return {'symbol':row.get('symbol'),'state':state,'score':score,'score_type':'COMPLETE_EVIDENCE_HEURISTIC_NOT_PROBABILITY','observed_component_mean':observed_mean,'coverage_score':100*len(known)/len(components),'components':components,'coverage':len(known)/len(components),'missing':missing,'nav_bubble_pct':bubble,'nav_at':nav_at,'quote_at':quote_at,'nav_unit_status':'VERIFIED' if pu and nu else 'UNVERIFIED','execution_authorized':False}
 
 def attribution(records,missed):
     closed=[r for r in records if r.get('status')=='CLOSED'];reasons=defaultdict(lambda:{'trades':0,'pnl':0})

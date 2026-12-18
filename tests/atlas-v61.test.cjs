@@ -1,5 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto'),P=require('../docs/atlas-v61.js');
 const now=Date.parse('2026-12-14T16:00:00Z');
+test('small observed prices retain nonzero magnitude and sign',()=>{for(const v of [0.0000007,0.00000491,1e-14,-0.0000007,Number.MIN_VALUE]){const rendered=P.formatNumber(v);assert.notEqual(Number(rendered),0);assert.equal(Math.sign(Number(rendered)),Math.sign(v));assert(Math.abs(Number(rendered)/v-1)<1e-6)}});
+test('missing and nonfinite numbers are never rendered as an observed zero',()=>{for(const v of [null,undefined,NaN,Infinity,'0.0000007'])assert.equal(P.formatNumber(v),'ناموجود');assert.equal(P.formatNumber(0),'0')});
+test('ordinary price formatting remains readable',()=>{assert.equal(P.formatNumber(45713.25),'45,713.25');assert.equal(P.formatNumber(12.3456789),'12.34568')});
 const p=()=>({schema:'ATLAS_V61_V1',generated_at:new Date(now).toISOString(),mode:'RESEARCH_AND_FORWARD_PAPER_ONLY',execution_authorized:false,policy:{daily_min_bars:220,production_parameter_changes:false},diagnostics:[],mtf:[],forward:{kind:'FORWARD_PAPER',records:[]},learning:{production_parameters_changed:false}});
 function wrap(x){const payload=JSON.stringify(x);return {schema:x.schema,payload,sha256:crypto.createHash('sha256').update(payload).digest('hex')}}
 test('valid public research envelope and policy',async()=>{const r=await P.validate(wrap(p()),now,crypto.webcrypto);assert.equal(r.execution_authorized,false)});
