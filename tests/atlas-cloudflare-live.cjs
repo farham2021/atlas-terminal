@@ -36,6 +36,8 @@ async function main(){
    const price=await page.evaluate(async()=>{const s=await window.atlasJevState(),a=s.assets.find(x=>x.symbol==="BTC"),cell=document.querySelector('#jev-mtf-matrix tbody tr[data-symbol="BTC"] td:nth-child(2)');return {rendered:cell.textContent.trim(),expected:window.num?window.num(a.price):a.price,source:a.source,price:a.price}});
    assert(Number.isFinite(price.price)&&price.price>0&&price.rendered!=="—");
    console.log('LIVE_SERVICE_AND_BTC_RENDER_MS',viewport.width,Date.now()-begun,JSON.stringify(price));
+   const timing=await page.evaluate(()=>({navigation:performance.getEntriesByType('navigation').map(n=>({responseStart:n.responseStart,domContentLoaded:n.domContentLoadedEventEnd})),paint:performance.getEntriesByType('paint').map(p=>({name:p.name,startTime:p.startTime})),resources:performance.getEntriesByType('resource').length}));
+   console.log('LIVE_RENDER_BASELINE',viewport.width,JSON.stringify(timing));
    assert.equal(await page.locator('#atlas-professional-status .pro-stat').count(),8);
    await page.waitForFunction(()=>document.querySelector("#atlas-session-tracker")?.dataset.ready==="true");assert.equal(await page.locator(".session-clock").count(),6);assert.equal(await page.locator(".session-card").count(),8);console.log("LIVE_SESSION_TRACKER_PASS",viewport.width);
    const stamps=await page.evaluate(()=>({fa:document.getElementById('atlas-feed-fa').dateTime,en:document.getElementById('atlas-feed-en').dateTime,snapshot:window.atlasJevTransport.ts_utc}));assert.equal(Date.parse(stamps.fa),Date.parse(stamps.snapshot));assert.equal(stamps.fa,stamps.en);console.log('LIVE_DUAL_CALENDAR_TIMESTAMP_PASS',viewport.width);
