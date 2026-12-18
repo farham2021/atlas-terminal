@@ -5,6 +5,7 @@ N=dt.datetime(2026,12,18,tzinfo=dt.timezone.utc)
 class MissionAcceptance(unittest.TestCase):
     def complete_evidence(self):
         return ({'policy':dict(POLICY),'execution_authorized':False,'x':'DEFERRED',
+                 'category_evidence':{'groups':{k:{'ids':['fixture-only'],'received_at':N.isoformat()} for k in ('stablecoins','wrapped-tokens')}},
                  'health':{k:{'status':'VERIFIED','at':N.isoformat()} for k in ('market','radar','broad','news')},
                  'universe':{'global_top50':[{'global_rank':i,'price_status':'OBSERVED','price_at':N.isoformat()} for i in range(1,51)]},
                  'fx':{'rows':[{'covers':k,'data_class':'OBSERVED','price_toman':1,'captured_at':N.isoformat()} for k in FX_REQUIRED]},

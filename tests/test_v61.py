@@ -43,7 +43,8 @@ class Gate(unittest.TestCase):
 class Universe(unittest.TestCase):
     def test_stale_rank_stays_catalog_not_tradable(self):
         rows=[{'id':str(i),'symbol':'C'+str(i),'name':'Coin','market_cap_rank':i,'current_price':100,'last_updated':(N-dt.timedelta(days=2) if i==8 else N).isoformat()} for i in range(1,101)]
-        spot={r['symbol']+'_USDT':{'trade_status':'tradable'} for r in rows};u=universe(rows,spot,{},[],N);self.assertEqual(len(u['global_top50']),50);self.assertEqual(u['fresh_global_prices'],49);self.assertEqual(u['global_top50'][7]['price_status'],'STALE');self.assertNotIn(8,[r['global_rank'] for r in u['tradable_top50']]);self.assertEqual(u['tradable_top50'][-1]['global_rank'],51)
+        categories={'groups':{k:{'ids':['test-only-unranked'],'received_at':N.isoformat()} for k in ('stablecoins','wrapped-tokens')}}
+        spot={r['symbol']+'_USDT':{'trade_status':'tradable'} for r in rows};u=universe(rows,spot,{},[],N,categories);self.assertEqual(len(u['global_top50']),50);self.assertEqual(u['fresh_global_prices'],49);self.assertEqual(u['global_top50'][7]['price_status'],'STALE');self.assertNotIn(8,[r['global_rank'] for r in u['tradable_top50']]);self.assertEqual(u['tradable_top50'][-1]['global_rank'],51)
     def test_symbol_collision_excluded(self):
         rows=[{'id':str(i),'symbol':'SAME','market_cap_rank':i,'current_price':10,'last_updated':N.isoformat()} for i in (1,2)];u=universe(rows,{'SAME_USDT':{'trade_status':'tradable'}},{},[],N);self.assertEqual(u['tradable_top50'],[])
 class Fx(unittest.TestCase):

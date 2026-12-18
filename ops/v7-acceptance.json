@@ -24,10 +24,10 @@
       "verified": [
         "Production branch, deployed commits and Actions inspected",
         "Feed clocks and forward journal observed",
-        "Rollback target identified"
+        "Rollback target identified",
+        "Recorded CI first-paint, first-contentful-paint, navigation and verified-feed baseline; third-party widgets suppressed; not a field p95 benchmark"
       ],
       "open": [
-        "Measured baseline of real first-render latency",
         "Complete resource usage measurement",
         "Isolated rollback/recovery drill"
       ]
@@ -41,10 +41,10 @@
         "Global ranks preserved; conflicting IDs/ranks quarantined",
         "Final-clock revalidation of published market lists",
         "Radar upstream race recovery with unchanged freshness/hash checks",
-        "Durable deduplicated notification outbox"
+        "Durable deduplicated notification outbox",
+        "Publisher-category exclusion for stablecoins/wrapped tokens with exact CoinGecko IDs, original rank backfill, 24h membership TTL, bounded refresh/backoff and fail-closed Tradable"
       ],
       "open": [
-        "Complete eligibility classification of stable/wrapped assets for policy-filtered Tradable list",
         "Sustained freshness SLA acceptance across multiple sessions",
         "Free-tier quota audit"
       ],
@@ -122,12 +122,13 @@
     }
   ],
   "evidence": {
-    "production_base": "d6d36c30d3c050bab20918e40bd8a908d3e4b182",
+    "production_base": "08b80b3001d44cc583086c5992bf9668cedf6de0",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
-    "python_tests_current": 78
+    "python_tests_current": 85,
+    "baseline_path": "ops/v7-baseline.json"
   },
   "note": "This is an acceptance ledger, not a completion certificate. OPEN/DATA_BLOCKED/ACCESS_UNVERIFIED items must not be marketed as operational or statistically validated."
 }
