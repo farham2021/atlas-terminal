@@ -1,5 +1,5 @@
 {
-  "reason": "Recovery only; SHA-256 unverified; stale candles: BTC 1h, BTC 4h, ETH 1h, ETH 4h, SOL 1h, SOL 4h; feed timestamp 2026-12-18T07:24:37.957520+00:00",
-  "requested_at": "2026-12-18T08:46:16.290Z",
+  "reason": "Recovery only; verified published source clock is 2026-12-18T18:23:32.332870+00:00 and BTC/ETH/SOL 1H closes remain 18:00 UTC while the current closed hour is later. Refresh through the existing guarded producer; do not lower validation thresholds.",
+  "requested_at": "2026-12-18T19:39:31.112Z",
   "mode": "existing-read-only-feed"
 }
