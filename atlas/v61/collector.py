@@ -3,6 +3,7 @@ import argparse,concurrent.futures,datetime as dt,hashlib,json,pathlib,re,urllib
 from atlas.v61.analytics import *
 from atlas.v61.forward import advance
 from atlas.v61.acceptance import assess
+from atlas.v61.eligibility import collect as collect_eligibility,valid_groups
 from atlas.v61.reliability import acquire, source_health, components
 from atlas_core import cg_market_rows,get
 SCHEMA='ATLAS_V61_V1'
@@ -100,7 +101,7 @@ def run(now,prior=None,selection=None):
     def collect(name,fn):
         try:return name,fn(),None
         except Exception as e:return name,None,type(e).__name__+':'+str(e)[:100]
-    calls={'ranking':lambda:cg_market_rows({'vs_currency':'usd','order':'market_cap_desc','per_page':100,'page':1,'sparkline':'false','price_change_percentage':'24h'}),'spot_catalog':lambda:get('https://api.gateio.ws/api/v4/spot/currency_pairs',{}),'perp_catalog':lambda:get('https://api.gateio.ws/api/v4/futures/usdt/contracts',{}),'fx_reference':lambda:get('https://api.frankfurter.dev/v2/rates',{'base':'USD','quotes':'EUR,AED,TRY','expand':'providers'}),'dex':lambda:get('https://api.geckoterminal.com/api/v2/networks/trending_pools',{})}
+    calls={'eligibility':lambda:collect_eligibility(prior.get('category_evidence'),now,cg_market_rows),'ranking':lambda:cg_market_rows({'vs_currency':'usd','order':'market_cap_desc','per_page':100,'page':1,'sparkline':'false','price_change_percentage':'24h'}),'spot_catalog':lambda:get('https://api.gateio.ws/api/v4/spot/currency_pairs',{}),'perp_catalog':lambda:get('https://api.gateio.ws/api/v4/futures/usdt/contracts',{}),'fx_reference':lambda:get('https://api.frankfurter.dev/v2/rates',{'base':'USD','quotes':'EUR,AED,TRY','expand':'providers'}),'dex':lambda:get('https://api.geckoterminal.com/api/v2/networks/trending_pools',{})}
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
         results=list(pool.map(lambda kv:collect(*kv),calls.items()))
     data={}
@@ -110,7 +111,9 @@ def run(now,prior=None,selection=None):
     if not rank_rows:
         # Preserve identities/ranks with original clocks; do not renew stale quote timestamps.
         rank_rows=[{'id':r['id'],'symbol':r['symbol'],'name':r['name'],'market_cap_rank':r['global_rank'],'current_price':r.get('last_price_usd'),'last_updated':r.get('price_at')} for r in prior.get('universe',{}).get('global_top50',[])]
-    u=universe(rank_rows,spot,perps,diagnostics,now)
+    category_evidence=data.get('eligibility') or {}
+    health['eligibility']={'status':category_evidence.get('status','UNAVAILABLE'),'reason':category_evidence.get('errors')}
+    u=universe(rank_rows,spot,perps,diagnostics,now,category_evidence)
     selected=selection or ['BTC','ETH','SOL','DOGE','XRP','BNB']
     selected=list(dict.fromkeys(s for s in selected if re.fullmatch(r'[A-Z0-9]{2,20}',s)))[:12]
     # Bounded collection; all requested TF are reported, even when unavailable.
@@ -138,8 +141,10 @@ def run(now,prior=None,selection=None):
             if risk>0:samples.append({'id':r['id'],'decision_at':r['entered_at'],'label_end':r['closed_at'],'net_r':r['realized_pnl']/risk,'cost_r':r['costs']/risk,'kind':'FORWARD_PAPER'})
     learning=walk_forward(samples,as_of=decision_now)
     completed=dt.datetime.now(UTC)
+    category_evidence['status']='VERIFIED' if valid_groups(category_evidence,completed) else 'UNAVAILABLE'
+    health['eligibility']['status']=category_evidence['status']
     diagnostics=[gate(a,market,completed) for a in market.get('assets',[])]
-    u=universe(rank_rows,spot,perps,diagnostics,completed)
+    u=universe(rank_rows,spot,perps,diagnostics,completed,category_evidence)
     fx=fx_coverage(iran.get('fx',[]),references,completed)
     scores=[iran_score(x,completed) for x in iran.get('items',[])]
     ranked=[{'market':'CRYPTO_PERPETUAL','symbol':d['symbol'],'state':d['state'],'score':d['readiness_score'],'score_type':d['score_type'],'reasons':d['reasons']} for d in diagnostics]+[{'market':'IRAN','symbol':r['symbol'],'state':r['state'],'score':r['score'],'score_type':r['score_type'],'reasons':r['missing']} for r in scores]
@@ -150,6 +155,7 @@ def run(now,prior=None,selection=None):
         health['news']=source_health(feeds.get('news'),{'last_success_at':feeds.get('news',{}).get('generated_at'),'last_source':'EXISTING_PUBLIC_NEWS_AGENTS'},completed,FEEDS['news'][3])
     result={'component_health':components(market,completed,translated),'reliability_version':'v7-transport-1','transport':transport,'schema':SCHEMA,'generated_at':completed.isoformat(),'collection_started_at':now.isoformat(),'version':'6.1','mode':'RESEARCH_AND_FORWARD_PAPER_ONLY','execution_authorized':False,'policy':POLICY,'health':health,'universe':u,'fx':fx,'diagnostics':diagnostics,'near_entry':sorted([d for d in diagnostics if d['state']=='WAIT'],key=lambda x:-x['readiness_score'])[:20],'mtf':mtf,'correlation':corr,'regime':feeds['broad'].get('regime') or {'label':'UNAVAILABLE'},'meme_alt_radar':meme_radar(feeds['broad'],dex),'iran_scores':scores,'opportunity_ranking':ranked[:50],'news':translated,'news_source_health':feeds['news'].get('health') or {},'x':'DEFERRED','translation_cache':translation_cache,'forward':journal,'evidence_planes':{'forward':{'mode':'FORWARD_PAPER','started_at':journal['started_at'],'records':len(journal['records'])},'backtest':market.get('oos_baseline') or {'status':'UNAVAILABLE'},'shadow':{'branch':'atlas-market-shadow','mode':'READ_ONLY','evaluation':feeds['broad'].get('evaluation'),'generated_at':feeds['broad'].get('generated_at')},'independent_labs':{'mode':'READ_ONLY','imported':[],'reason':'No unverified provenance imported; independent repositories are never mutated.'}},'learning':learning,'competition_lab':{'environment':'ISOLATED_RESEARCH','production_parameters_changed':False,'strategies':[{'name':'EMA trend + RSI pullback','status':'CANONICAL_OBSERVED','evidence':'JEV'},{'name':'Breakout + flow + depth','status':'SHADOW_ONLY','evidence':'atlas-market-radar'},{'name':'Adaptive risk weights','status':learning['status'],'evidence':learning['parameter_version']}],'ranking_basis':'No cross-plane performance aggregation; insufficient OOS remains unranked'},'economic_calendar':economic_events(market,now),'wait_root_causes':{'confirmed_signal_contract':'Legacy signal list requires CONFIRMED lifecycle and calibrated confidence; JEV emits RESEARCH_ONLY and confidence=null. This intentionally cannot produce confirmed production signals.','venue_safety':'Gate-only fallback may be OBSERVATION_ONLY until venue-specific setup and OOS evidence are established.','daily_history':'220 contiguous daily bars required unchanged.','closed_bar_clock':'Snapshot recency does not guarantee current 1H/4H closed bars.'},'delivery':prior.get('delivery') or {'channels':{}},'source_selector_version':'v61-sources-1'}
 
+    result['category_evidence']=category_evidence
     try:manifest=json.loads((pathlib.Path(__file__).resolve().parents[2]/'ops/v7-acceptance.json').read_text())
     except (OSError,ValueError):manifest={}
     result['mission_acceptance']=assess(result,manifest,completed)

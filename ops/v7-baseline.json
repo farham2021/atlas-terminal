@@ -1,0 +1,32 @@
+{
+  "schema": "ATLAS_V7_RENDER_BASELINE_V1",
+  "release": "08b80b3001d44cc583086c5992bf9668cedf6de0",
+  "run_url": "https://github.com/farham2021/atlas-terminal/actions/runs/50366950565",
+  "observed_utc": "2026-12-18T19:03:42.0181504Z",
+  "environment": "GitHub Actions Chromium cold isolated contexts; third-party chart/news widget hosts suppressed; actual public JEV/lab/push endpoints enabled",
+  "samples": [
+    {
+      "viewport_width": 1440,
+      "verified_feed_ms": 508,
+      "response_start_ms": 148.1,
+      "dom_content_loaded_ms": 428.8,
+      "first_paint_ms": 392,
+      "first_contentful_paint_ms": 392,
+      "resource_entries": 38
+    },
+    {
+      "viewport_width": 390,
+      "verified_feed_ms": 392,
+      "response_start_ms": 95.3,
+      "dom_content_loaded_ms": 231.5,
+      "first_paint_ms": 176,
+      "first_contentful_paint_ms": 176,
+      "resource_entries": 39
+    }
+  ],
+  "limitations": [
+    "One observation per viewport, not a population percentile",
+    "Resources count is not billable usage or transferred bytes",
+    "No causal speedup claim; not an unrestricted third-party widget benchmark"
+  ]
+}
