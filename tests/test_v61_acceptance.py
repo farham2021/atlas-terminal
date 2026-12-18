@@ -1,0 +1,42 @@
+import datetime as dt,unittest
+from atlas.v61.acceptance import assess
+from atlas.v61.analytics import FX_REQUIRED,POLICY
+N=dt.datetime(2026,12,18,tzinfo=dt.timezone.utc)
+class MissionAcceptance(unittest.TestCase):
+    def complete_evidence(self):
+        return ({'policy':dict(POLICY),'execution_authorized':False,'x':'DEFERRED',
+                 'health':{k:{'status':'VERIFIED','at':N.isoformat()} for k in ('market','radar','broad','news')},
+                 'universe':{'global_top50':[{'global_rank':i,'price_status':'OBSERVED','price_at':N.isoformat()} for i in range(1,51)]},
+                 'fx':{'rows':[{'covers':k,'data_class':'OBSERVED','price_toman':1,'captured_at':N.isoformat()} for k in FX_REQUIRED]},
+                 'learning':{'status':'RESEARCH_CANDIDATE','folds':[{}, {}, {}],'input_sha256':'test-only','independent_holdout':{'status':'PASSED'},'production_parameters_changed':False},
+                 'forward':{'metrics':{'reconciliation':'PASS'}}},
+                {'phases':[{'phase':i,'status':'VERIFIED'} for i in range(6)]})
+    def test_complete_supplied_evidence_is_reviewable_not_auto_approved(self):
+        snapshot,manifest=self.complete_evidence();r=assess(snapshot,manifest,N)
+        self.assertEqual(r['blockers'],[]);self.assertEqual(r['status'],'READY_FOR_FINAL_REVIEW')
+        self.assertFalse(r['full_mission_approved'])
+    def test_clocks_are_recomputed_and_assessment_does_not_mutate_trade_gate(self):
+        import copy
+        snapshot,manifest=self.complete_evidence();before=copy.deepcopy(snapshot)
+        r=assess(snapshot,manifest,N+dt.timedelta(hours=3))
+        self.assertEqual(snapshot,before)
+        self.assertEqual(r['status'],'NOT_ACCEPTED')
+        self.assertEqual(sum(b['code']=='FEED_NOT_CURRENT' for b in r['blockers']),4)
+    def test_empty_inputs_never_approve(self):
+        r=assess({}, {},N);self.assertEqual(r['status'],'NOT_ACCEPTED');self.assertFalse(r['full_mission_approved'])
+    def test_manual_phase_labels_cannot_hide_open_work(self):
+        phases=[{'phase':i,'status':'VERIFIED','open':['Unfinished requirement']} for i in range(6)]
+        r=assess({}, {'phases':phases},N)
+        self.assertEqual(len([b for b in r['blockers'] if b['code']=='OPEN']),6)
+    def test_fake_health_label_cannot_refresh_clock(self):
+        s={'health':{'market':{'status':'VERIFIED','at':(N-dt.timedelta(hours=2)).isoformat()}}}
+        r=assess(s,{},N);self.assertIn({'code':'FEED_NOT_CURRENT','phase':1,'source':'market'},r['blockers'])
+    def test_aggregate_fx_count_is_not_row_evidence(self):
+        r=assess({'fx':{'effective':10,'rows':[]}}, {},N)
+        self.assertTrue(any(b['code']=='EFFECTIVE_FX_INCOMPLETE' for b in r['blockers']))
+    def test_candidate_learning_never_substitutes_for_independent_holdout(self):
+        s={'learning':{'status':'RESEARCH_CANDIDATE','folds':[{}, {}, {}],'input_sha256':'test','production_parameters_changed':False}}
+        r=assess(s,{},N)
+        self.assertTrue(any(b['code']=='INDEPENDENT_HOLDOUT_NOT_PASSED' for b in r['blockers']))
+        self.assertFalse(r['full_mission_approved'])
+if __name__=='__main__':unittest.main()

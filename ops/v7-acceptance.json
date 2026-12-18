@@ -1,6 +1,6 @@
 {
   "schema": "ATLAS_V7_ACCEPTANCE_V1",
-  "audit_date_tehran": "2026-12-16",
+  "audit_date_tehran": "2026-12-18",
   "full_mission_approved": false,
   "policy": {
     "real_orders": false,
@@ -92,9 +92,7 @@
       "verified": [
         "Existing RTL/mobile navigation and market-session tracker preserved",
         "Existing allowed inline chart/data adapters retained",
-        "Original news text/link retained; machine translation budget explicit"
-      ],
-      "release_candidate": [
+        "Original news text/link retained; machine translation budget explicit",
         "Issuer-publication versus speculation/unverified labeling and event freshness"
       ],
       "open": [
@@ -114,7 +112,8 @@
       "verified": [
         "Unit, integration and full mobile/desktop regression used before each promoted increment",
         "Production live acceptance runs recorded",
-        "Secrets and real-order routes not introduced"
+        "Secrets and real-order routes not introduced",
+        "Executable evidence assessment rejects stale clocks, aggregate-only FX counts, open phase criteria and absent holdout; it does not authorize trading or automatic release"
       ],
       "open": [
         "Final all-feature security and quota review",
@@ -123,12 +122,12 @@
     }
   ],
   "evidence": {
-    "production_base": "66c1731138c92f3a177e60630dca346906b2d163",
+    "production_base": "d6d36c30d3c050bab20918e40bd8a908d3e4b182",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
-    "python_tests_current": 71
+    "python_tests_current": 78
   },
   "note": "This is an acceptance ledger, not a completion certificate. OPEN/DATA_BLOCKED/ACCESS_UNVERIFIED items must not be marketed as operational or statistically validated."
 }
