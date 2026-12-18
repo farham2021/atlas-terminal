@@ -133,7 +133,7 @@ def gate(asset,snapshot,now):
     from atlas.v61.explain import explain
     return {**explain(a,checks),'symbol':a.get('symbol'),'source':a.get('source'),'state':'REVIEW' if not reasons else 'WAIT','checks':checks,'reasons':reasons,'remaining':reasons,'readiness_score':round(100*sum(checks.values())/len(checks),1),'score_type':'GATE_COMPLETION_NOT_PROBABILITY','entry_distance_pct':distance,'rr_gross':rr,'rr_net_scenario':netrr,'execution_authorized':False,'production_signal':'UNCONFIRMED_RESEARCH_ONLY'}
 
-def universe(rows,spot,perps,diagnostics,now,category_evidence=None):
+def universe(rows,spot,perps,diagnostics,now):
     catalog=[];seen=set();ranks=set();symbols=defaultdict(list)
     eligible=[x for x in rows if isinstance(x,dict) and type(x.get('market_cap_rank')) is int and 1<=x['market_cap_rank']<=250 and isinstance(x.get('id'),str) and x['id']]
     ids=defaultdict(list);rank_ids=defaultdict(set)
@@ -149,18 +149,16 @@ def universe(rows,spot,perps,diagnostics,now,category_evidence=None):
         price=number(x.get('current_price'));at=x.get('last_updated');fresh=positive(price) and recent(at,now,3600)
         catalog.append({'id':ident,'symbol':symbol,'global_rank':rank,'name':x.get('name',symbol),'price_usd':price if fresh else None,'last_price_usd':price,'price_at':at,'price_status':'INVALID' if not positive(price) or not stamp(at) else 'OBSERVED' if fresh else 'STALE','volume_24h_usd':number(x.get('total_volume')),'change_24h_pct':number(x.get('price_change_percentage_24h')),'categories':x.get('categories') or []})
     catalog.sort(key=lambda x:x['global_rank']);tradable=[];perpetual=[]
-    from atlas.v61.eligibility import evaluate,valid_groups
-    eligibility=evaluate(catalog,category_evidence,now)
     for r in catalog:
         sym=r['symbol'];ident=sym+'_USDT';collision=len(symbols[sym])!=1
-        if not collision and eligibility[r['id']]['status']=='CATEGORY_FILTER_PASSED' and r['price_status']=='OBSERVED' and spot.get(ident,{}).get('trade_status')=='tradable':tradable.append({**r,'instrument':ident,'venue':'GATE_SPOT','identity':'EXACT_TICKER_ONLY_NOT_CONTRACT_ADDRESS','eligibility':eligibility[r['id']]})
+        if not collision and r['price_status']=='OBSERVED' and spot.get(ident,{}).get('trade_status')=='tradable':tradable.append({**r,'instrument':ident,'venue':'GATE_SPOT','identity':'EXACT_TICKER_ONLY_NOT_CONTRACT_ADDRESS'})
         p=perps.get(ident,{})
         if not collision and r['price_status']=='OBSERVED' and p.get('type')=='direct' and p.get('in_delisting') is False and p.get('status')=='trading' and p.get('contract_type') not in ('metals','stocks','indices','forex'):perpetual.append({**r,'instrument':ident,'venue':'GATE_USDT','identity':'EXACT_TICKER_ONLY_NOT_CONTRACT_ADDRESS'})
     bysymbol={r['symbol']:r for r in catalog if len(symbols[r['symbol']])==1}
     opportunities=[{**bysymbol[d['symbol']],'diagnostics':d} for d in diagnostics if d['state']=='REVIEW' and d['symbol'] in bysymbol and bysymbol[d['symbol']]['price_status']=='OBSERVED']
     opportunities.sort(key=lambda r:(-r['diagnostics']['readiness_score'],r['global_rank']))
     global50=[r for r in catalog if r['global_rank']<=50]
-    return {'global_top50':global50,'tradable_top50':tradable[:50],'perpetual_top50':perpetual[:50],'opportunity_top50':opportunities[:50],'missing_global_ranks':sorted(set(range(1,51))-{r['global_rank'] for r in global50}),'fresh_global_prices':sum(r['price_status']=='OBSERVED' for r in global50),'ranking_source':'CoinGecko','quarantined_ids':sorted(conflicts),'quarantined_ranks':sorted(bad_ranks),'evaluated_at':now.isoformat(),'requested_each':50,'observed_catalog':len(catalog),'category_filter_status':'VERIFIED' if valid_groups(category_evidence,now) else 'UNAVAILABLE','category_decisions':[{'id':r['id'],'symbol':r['symbol'],'global_rank':r['global_rank'],**eligibility[r['id']]} for r in catalog],'method':'Global membership and fresh prices counted separately. Tradable excludes current publisher-classified stablecoins/wrapped tokens; unavailable category evidence fails closed. Subsets retain original global rank and require separate venue checks.'}
+    return {'global_top50':global50,'tradable_top50':tradable[:50],'perpetual_top50':perpetual[:50],'opportunity_top50':opportunities[:50],'missing_global_ranks':sorted(set(range(1,51))-{r['global_rank'] for r in global50}),'fresh_global_prices':sum(r['price_status']=='OBSERVED' for r in global50),'ranking_source':'CoinGecko','quarantined_ids':sorted(conflicts),'quarantined_ranks':sorted(bad_ranks),'evaluated_at':now.isoformat(),'requested_each':50,'observed_catalog':len(catalog),'method':'Global membership and fresh prices counted separately. No rank substitution; subsets retain original global rank.'}
 
 FX_REQUIRED=('USD_IRR','EUR_IRR','AED_IRR','TRY_IRR','USDT_IRR','GOLD18','COIN_EMAMI','COIN_AZADI','COIN_HALF','COIN_QUARTER')
 def fx_coverage(rows,reference,now):

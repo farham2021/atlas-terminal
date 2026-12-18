@@ -18,8 +18,6 @@ def assess(snapshot,manifest,now):
         health=(snapshot.get('health') or {}).get(key) or {}
         if health.get('status')!='VERIFIED' or not recent(health.get('at'),now,ttl):blockers.append({'code':'FEED_NOT_CURRENT','phase':1,'source':key})
     universe=snapshot.get('universe') or {};rows=universe.get('global_top50') or []
-    from atlas.v61.eligibility import valid_groups
-    if not valid_groups(snapshot.get('category_evidence'),now):blockers.append({'code':'CATEGORY_EVIDENCE_NOT_CURRENT','phase':1})
     if len(rows)!=50 or {r.get('global_rank') for r in rows}!=set(range(1,51)) or any(r.get('price_status')!='OBSERVED' or not recent(r.get('price_at'),now,3600) for r in rows):
         blockers.append({'code':'GLOBAL_RANK_OR_PRICE_COVERAGE','phase':1})
     fx=snapshot.get('fx') or {};covered={r.get('covers') for r in fx.get('rows',[]) if r.get('data_class') in ('OBSERVED','COMPUTED') and positive(r.get('price_toman')) and recent(r.get('captured_at'),now,7200)}

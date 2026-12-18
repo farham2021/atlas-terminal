@@ -21,8 +21,7 @@ class CatalogValidation(unittest.TestCase):
     def test_subsets_backfill_but_global_rank_is_preserved(self):
         rows=[self.row(i) for i in range(1,80)]
         spot={r['symbol']+'_USDT':{'trade_status':'tradable'} for r in rows if r['market_cap_rank']>20}
-        categories={'groups':{k:{'ids':['test-only-unranked'],'received_at':N.isoformat()} for k in ('stablecoins','wrapped-tokens')}}
-        u=universe(rows,spot,{},[],N,categories)
+        u=universe(rows,spot,{},[],N)
         self.assertEqual([r['global_rank'] for r in u['tradable_top50']],list(range(21,71)))
         self.assertEqual(u['global_top50'][-1]['global_rank'],50)
     def test_expired_price_cannot_enter_opportunity_list(self):
