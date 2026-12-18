@@ -1,0 +1,26 @@
+{
+  "schema": "ATLAS_V7_RESOURCE_AUDIT_V1",
+  "observed_date": "2026-12-18",
+  "status": "PARTIAL",
+  "cloudflare_builds": {
+    "limit_reached": false,
+    "refresh_on": "2026-12-31T23:59:59.999Z",
+    "source": "GET /accounts/{account_id}/builds/account/limits",
+    "scope": "Build-minute availability only; not a Pages build quota or billing-cost certificate"
+  },
+  "cloudflare_billing_usage": {
+    "status": "ACCESS_UNVERIFIED",
+    "response_status": 403,
+    "required_scope": "billing:read",
+    "browser_fallback": "SIGN_IN_REQUIRED; no authenticated Cloudflare dashboard session available"
+  },
+  "category_collection": {
+    "successful_refresh_queries": 2,
+    "membership_ttl_seconds": 86400,
+    "failure_retry_seconds": 3600,
+    "scope": "Bounded by implementation and tests; other API traffic and provider billing remain outside this measurement"
+  },
+  "limitations": [
+    "Account/product usage totals and subscription plans were not readable. Do not infer zero consumption or zero invoice from missing permissions."
+  ]
+}

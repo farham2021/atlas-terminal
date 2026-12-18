@@ -101,7 +101,7 @@ def run(now,prior=None,selection=None):
     def collect(name,fn):
         try:return name,fn(),None
         except Exception as e:return name,None,type(e).__name__+':'+str(e)[:100]
-    calls={'eligibility':lambda:collect_eligibility(prior.get('category_evidence'),now,cg_market_rows),'ranking':lambda:cg_market_rows({'vs_currency':'usd','order':'market_cap_desc','per_page':100,'page':1,'sparkline':'false','price_change_percentage':'24h'}),'spot_catalog':lambda:get('https://api.gateio.ws/api/v4/spot/currency_pairs',{}),'perp_catalog':lambda:get('https://api.gateio.ws/api/v4/futures/usdt/contracts',{}),'fx_reference':lambda:get('https://api.frankfurter.dev/v2/rates',{'base':'USD','quotes':'EUR,AED,TRY','expand':'providers'}),'dex':lambda:get('https://api.geckoterminal.com/api/v2/networks/trending_pools',{})}
+    calls={'eligibility':lambda:collect_eligibility(prior.get('category_evidence'),now,cg_market_rows),'ranking':lambda:cg_market_rows({'vs_currency':'usd','order':'market_cap_desc','per_page':250,'page':1,'sparkline':'false','price_change_percentage':'24h'}),'spot_catalog':lambda:get('https://api.gateio.ws/api/v4/spot/currency_pairs',{}),'perp_catalog':lambda:get('https://api.gateio.ws/api/v4/futures/usdt/contracts',{}),'fx_reference':lambda:get('https://api.frankfurter.dev/v2/rates',{'base':'USD','quotes':'EUR,AED,TRY','expand':'providers'}),'dex':lambda:get('https://api.geckoterminal.com/api/v2/networks/trending_pools',{})}
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
         results=list(pool.map(lambda kv:collect(*kv),calls.items()))
     data={}

@@ -25,11 +25,14 @@
         "Production branch, deployed commits and Actions inspected",
         "Feed clocks and forward journal observed",
         "Rollback target identified",
-        "Recorded CI first-paint, first-contentful-paint, navigation and verified-feed baseline; third-party widgets suppressed; not a field p95 benchmark"
+        "Recorded CI first-paint, first-contentful-paint, navigation and verified-feed baseline; third-party widgets suppressed; not a field p95 benchmark",
+        "Isolated static Pages preview rollback and recovery passed with exact release and asset hash checks; Production and journals untouched"
       ],
       "open": [
-        "Complete resource usage measurement",
-        "Isolated rollback/recovery drill"
+        "Complete resource usage measurement"
+      ],
+      "access_unverified": [
+        "Cloudflare billing consumption and plans require billing:read; browser fallback requires sign-in"
       ]
     },
     {
@@ -128,7 +131,9 @@
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
     "python_tests_current": 85,
-    "baseline_path": "ops/v7-baseline.json"
+    "baseline_path": "ops/v7-baseline.json",
+    "preview_drill_path": "ops/v7-preview-drill.json",
+    "resource_audit_path": "ops/v7-resource-audit.json"
   },
   "note": "This is an acceptance ledger, not a completion certificate. OPEN/DATA_BLOCKED/ACCESS_UNVERIFIED items must not be marketed as operational or statistically validated."
 }

@@ -1,0 +1,49 @@
+{
+  "schema": "ATLAS_V7_ISOLATED_RELEASE_DRILL_V1",
+  "status": "PASS",
+  "scope": "Static Pages preview release switch only; not a Production, Worker, database or journal restore",
+  "candidate": {
+    "deployment_id": "e129db68-388b-4bc7-aeb3-c6f4a424496e",
+    "probe": {
+      "status": "PASS",
+      "scope": "ISOLATED_STATIC_PREVIEW_ONLY_NOT_PRODUCTION_OR_JOURNAL_ROLLBACK",
+      "observed_at": "2026-12-18T19:25:40.240012+00:00",
+      "commit": "d4a1f3792ca4d69b18cbb997b3d5645bc5affe4b",
+      "asset_sha256": "71a3d119d8fc24ab0747a01e388b200e3ab7e390c54770f402d463ccea863152",
+      "probe_seconds": 8.304,
+      "origin": "https://upgrade-v6-1-adaptive-quant.atlas-quant-terminal.pages.dev"
+    }
+  },
+  "rollback": {
+    "requested_at": "2026-12-18T19:25:47.950Z",
+    "deployment_id": "36f6615c-c3ad-493e-a11e-5b81a576ef73",
+    "source_tree": "0ed2b079d3d030c743831791ba819042713647b9",
+    "probe": {
+      "status": "PASS",
+      "scope": "ISOLATED_STATIC_PREVIEW_ONLY_NOT_PRODUCTION_OR_JOURNAL_ROLLBACK",
+      "observed_at": "2026-12-18T19:27:01.412044+00:00",
+      "commit": "3aa5e5f46987b98679a872fba3e85d373a13826d",
+      "asset_sha256": "1c265df77c139d5f866d7d05785e8f03806db44aa61537b1914cefa5bd2a6912",
+      "probe_seconds": 7.954,
+      "origin": "https://upgrade-v6-1-adaptive-quant.atlas-quant-terminal.pages.dev"
+    },
+    "request_to_verified_upper_bound_seconds": 73.462
+  },
+  "restore": {
+    "requested_at": "2026-12-18T19:27:03.527Z",
+    "deployment_id": "cf2a0405-fe91-4210-b87e-05f07e372dc2",
+    "probe": {
+      "status": "PASS",
+      "scope": "ISOLATED_STATIC_PREVIEW_ONLY_NOT_PRODUCTION_OR_JOURNAL_ROLLBACK",
+      "observed_at": "2026-12-18T19:28:16.712150+00:00",
+      "commit": "2c6689c32689772e9e92485357661b5842d741c6",
+      "asset_sha256": "71a3d119d8fc24ab0747a01e388b200e3ab7e390c54770f402d463ccea863152",
+      "probe_seconds": 7.368,
+      "origin": "https://upgrade-v6-1-adaptive-quant.atlas-quant-terminal.pages.dev"
+    },
+    "request_to_verified_upper_bound_seconds": 73.185
+  },
+  "premature_probe_attempts_rejected": 2,
+  "production_unchanged_during_drill": "08b80b3001d44cc583086c5992bf9668cedf6de0",
+  "mutation_scope": "Only upgrade/v6-1-adaptive-quant ref advanced. No independent lab or evidence branch was written by this drill."
+}
