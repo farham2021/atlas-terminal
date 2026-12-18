@@ -24,4 +24,6 @@ class IranEvidence(unittest.TestCase):
     def test_invalid_component_does_not_get_renormalized(self):
         row=self.complete();row['money_flow_score']=101;r=iran_score(row,N)
         self.assertIsNone(r['score']);self.assertIn('money_flow',r['missing']);self.assertEqual(r['state'],'WATCH')
+        row=self.complete();row.update(price=1e308,nav=1e-308);r=iran_score(row,N)
+        self.assertIsNone(r['score']);self.assertIsNone(r['nav_bubble_pct'])
 if __name__=='__main__':unittest.main()

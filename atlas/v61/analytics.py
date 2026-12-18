@@ -230,6 +230,7 @@ def iran_score(row,now):
     units={'IRR':1,'RIAL':1,'ریال':1,'TMN':10,'TOMAN':10,'تومان':10}
     pu=units.get(str(row.get('price_unit') or row.get('unit') or '').strip().upper());nu=units.get(str(row.get('nav_unit') or '').strip().upper())
     bubble=100*(p*pu/(nav*nu)-1) if positive(p) and positive(nav) and pu and nu and recent(nav_at,now,86400) and recent(quote_at,now,7200) else None
+    if bubble is not None and not math.isfinite(bubble):bubble=None
     components={'quote_fresh':100 if positive(p) and recent(quote_at,now,7200) else None,'nav_value':max(0,min(100,50-5*bubble)) if bubble is not None else None,'technical':number(row.get('technical_score')),'money_flow':number(row.get('money_flow_score')),'liquidity':number(row.get('liquidity_score')),'volume':number(row.get('volume_score')),'usd':number(row.get('usd_context_score')),'gold':number(row.get('gold_context_score')),'codal':number(row.get('codal_score'))}
     known={k:v for k,v in components.items() if v is not None and 0<=v<=100};missing=[k for k in components if k not in known]
     observed_mean=st.mean(known.values()) if known else None
