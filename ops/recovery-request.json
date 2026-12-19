@@ -1,5 +1,5 @@
 {
-  "reason": "Recovery only; verified published source clock is 2026-12-18T18:23:32.332870+00:00 and BTC/ETH/SOL 1H closes remain 18:00 UTC while the current closed hour is later. Refresh through the existing guarded producer; do not lower validation thresholds.",
-  "requested_at": "2026-12-18T19:39:31.112Z",
+  "reason": "Recovery only: published timestamp 2026-12-19T02:37:09.362880+00:00 is 128.8 minutes old; refresh existing guarded feed without lowering thresholds.",
+  "requested_at": "2026-12-19T04:45:58.479Z",
   "mode": "existing-read-only-feed"
 }
