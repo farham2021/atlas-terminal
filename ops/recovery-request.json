@@ -1,5 +1,5 @@
 {
-  "reason": "Recovery only: published timestamp 2026-12-19T08:40:36.423061+00:00 is 65.3 minutes old; refresh existing guarded feed.",
-  "requested_at": "2026-12-19T09:45:54.464Z",
+  "reason": "Recovery only: published timestamp 2026-12-19T09:46:15.084860+00:00 is 179.9 minutes old; refresh existing guarded feed.",
+  "requested_at": "2026-12-19T12:46:08.932Z",
   "mode": "existing-read-only-feed"
 }
