@@ -1,5 +1,5 @@
 {
-  "reason": "Recovery only: published timestamp 2026-12-19T09:46:15.084860+00:00 is 179.9 minutes old; refresh existing guarded feed.",
-  "requested_at": "2026-12-19T12:46:08.932Z",
+  "reason": "Recovery only: stale core candle timestamps or published feed timestamp; refresh existing guarded feed. SHA-256 not independently verified.",
+  "requested_at": "2026-12-19T16:45:58.318Z",
   "mode": "existing-read-only-feed"
 }
