@@ -133,4 +133,10 @@ class RangeAudit(unittest.TestCase):
     def test_overflow_is_unavailable_not_an_invalid_json_number(self):
         r=record();r.update(entry=1e-308,initial_sl=5e-309,tp1=2e-308,tp2=3e-308)
         with self.assertRaisesRegex(ValueError,'NONFINITE_REPLAY_RETURN'):audit(r,evidence(),provenance(r),N)
+    def test_receive_time_and_historical_cutoff_are_separate(self):
+        r=record();e=evidence();later=N+dt.timedelta(seconds=5);e['received_at']=later.isoformat()
+        with self.assertRaisesRegex(ValueError,'INPUT_RECEIVE_CLOCK'):audit(r,e,provenance(r),N)
+        out=audit(r,e,provenance(r),N,later);self.assertEqual(out['evaluated_until'],N.isoformat())
+        e['bars'].append(row(0))
+        with self.assertRaisesRegex(ValueError,'UNCLOSED_OR_FUTURE_BAR'):audit(r,e,provenance(r),N,N+dt.timedelta(hours=1))
 if __name__=='__main__':unittest.main()

@@ -44,11 +44,12 @@ def normalize(rows,now):
         previous=t;out.append(row[:])
     return out
 
-def audit(record,evidence,provenance,now):
+def audit(record,evidence,provenance,now,observed_at=None):
     start,end,entered=window(record,now)
     if (end-start)//HOUR>300:raise ValueError('EXPOSURE_EXCEEDS_BOUNDED_HISTORY_WINDOW')
     if evidence.get('venue')!=record['venue'] or evidence.get('instrument')!=provenance['instrument']:raise ValueError('CANDLE_VENUE_MISMATCH')
-    if stamp(evidence.get('received_at')) is None or stamp(evidence['received_at'])>now:raise ValueError('INPUT_RECEIVE_CLOCK')
+    observed_at=observed_at or now
+    if observed_at<now or stamp(evidence.get('received_at')) is None or stamp(evidence['received_at'])>observed_at:raise ValueError('INPUT_RECEIVE_CLOCK')
     if stamp(provenance.get('snapshot_at')) is None or stamp(provenance['snapshot_at'])>entered:raise ValueError('ENTRY_SOURCE_LOOKAHEAD')
     e=number(record.get('entry'));sl=number(record.get('initial_sl'));tp1=number(record.get('tp1'));tp2=number(record.get('tp2'));side=record.get('side')
     if not all(positive(x) for x in (e,sl,tp1,tp2)) or side not in ('LONG','SHORT') or not (sl<e<tp1<tp2 if side=='LONG' else tp2<tp1<e<sl):raise ValueError('INVALID_RECORDED_BRACKETS')
@@ -105,7 +106,7 @@ def fetch_history(instrument,start,end,now,read,budget):
         cursor=oldest
     selected=[rows[t] for t in sorted(rows) if start<=t<end]
     normalize(selected,now)
-    return {'venue':'OKX_SWAP','instrument':instrument,'bars':selected,'received_at':now.isoformat(),'provider_url':URL,'timeframe':'1H','timestamp_basis':'UTC candle open; only provider-confirmed closed candles'}
+    return {'venue':'OKX_SWAP','instrument':instrument,'bars':selected,'received_at':max(now,dt.datetime.now(dt.timezone.utc)).isoformat(),'provider_url':URL,'timeframe':'1H','timestamp_basis':'UTC candle open; only provider-confirmed closed candles'}
 
 def collect(journal,previous,legacy,now,read):
     previous=previous if isinstance(previous,dict) else {};legacy=legacy if isinstance(legacy,dict) else {}
@@ -123,7 +124,7 @@ def collect(journal,previous,legacy,now,read):
                 covered=cached_input and cached_input.get('bars') and cached_input['bars'][0][0]==start and cached_input['bars'][-1][0]+HOUR==end
                 if cached.get('version')==VERSION and covered and digest(cached_input)==input_hash:
                     # Revalidate clocks, coverage and identity even when no network is needed.
-                    result=audit(record,cached_input,provenance,now)
+                    result=audit(record,cached_input,provenance,now,max(now,dt.datetime.now(dt.timezone.utc)))
                     result.update(base,provenance=provenance,record_sha256=fingerprint,cache_used=True)
                     results[rid]=result;inputs[input_hash]=copy.deepcopy(cached_input);continue
             except (ValueError,TypeError,KeyError,IndexError,AttributeError):pass
@@ -131,13 +132,13 @@ def collect(journal,previous,legacy,now,read):
                 results[rid]={**base,'status':'AWAITING_FIRST_CLOSE'};continue
             if (end-start)//HOUR>300:raise ValueError('EXPOSURE_EXCEEDS_BOUNDED_HISTORY_WINDOW')
             evidence=fetch_history(provenance['instrument'],start,end,now,read,budget)
-            result=audit(record,evidence,provenance,now)
+            result=audit(record,evidence,provenance,now,max(now,dt.datetime.now(dt.timezone.utc)))
             result.update(base,provenance=provenance,record_sha256=fingerprint,cache_used=False)
             results[rid]=result;inputs[result['input_sha256']]=evidence
         except Exception as error:
             reason=str(error) if isinstance(error,ValueError) and re.fullmatch(r'[A-Z0-9_]{1,80}',str(error)) else type(error).__name__
             results[rid]={**base,'status':'DEFERRED' if reason=='REQUEST_BUDGET_DEFERRED' else 'UNAVAILABLE','reason':reason}
-    return {'schema':VERSION,'generated_at':now.isoformat(),'journal_observed_at':journal.get('generated_at'),'scope':SCOPE,'mode':'READ_ONLY_RESEARCH','execution_authorized':False,'max_recent_records':20,'requests_used':8-budget['remaining'],'results':results,'inputs':inputs,'funding':'NOT_OBSERVED; no PnL calculated','original_journal_mutated':False}
+    return {'schema':VERSION,'generated_at':max(now,dt.datetime.now(dt.timezone.utc)).isoformat(),'as_of':now.isoformat(),'journal_observed_at':journal.get('generated_at'),'scope':SCOPE,'mode':'READ_ONLY_RESEARCH','execution_authorized':False,'max_recent_records':20,'requests_used':8-budget['remaining'],'results':results,'inputs':inputs,'funding':'NOT_OBSERVED; no PnL calculated','original_journal_mutated':False}
 
 def reproduce(bundle,record_id):
     """Recompute a stored observation using only its frozen inputs; no network."""
@@ -145,6 +146,6 @@ def reproduce(bundle,record_id):
     result=bundle['results'][record_id];evidence=bundle['inputs'][result['input_sha256']]
     if digest(evidence)!=result['input_sha256']:raise ValueError('REPLAY_INPUT_HASH')
     identity(result['reference_record'],{'schema':'ATLAS_V7_REPLAY_SOURCE_PROVENANCE_V1','records':{record_id:result['provenance']}})
-    calculated=audit(result['reference_record'],evidence,result['provenance'],stamp(bundle['generated_at']))
+    calculated=audit(result['reference_record'],evidence,result['provenance'],stamp(bundle['as_of']),stamp(bundle['generated_at']))
     if any(result.get(k)!=v for k,v in calculated.items()):raise ValueError('REPLAY_RESULT_MISMATCH')
     return calculated
