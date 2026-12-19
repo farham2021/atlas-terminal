@@ -1,5 +1,5 @@
 {
-  "reason": "Recovery only: stale core candle timestamps or published feed timestamp; refresh existing guarded feed. SHA-256 not independently verified.",
-  "requested_at": "2026-12-19T16:45:58.318Z",
+  "reason": "Recovery only: core 1H/4H candle timestamps stale after grace period; SHA-256 not independently verified.",
+  "requested_at": "2026-12-19T22:46:15.521Z",
   "mode": "existing-read-only-feed"
 }
