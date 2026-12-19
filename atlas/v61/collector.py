@@ -4,6 +4,7 @@ from atlas.v61.analytics import *
 from atlas.v61.forward import advance
 from atlas.v61.acceptance import assess
 from atlas.v61.eligibility import collect as collect_eligibility,valid_groups
+from atlas.v61.replay_audit import collect as collect_replay_audit
 from atlas.v61.reliability import acquire, source_health, components
 from atlas_core import cg_market_rows,get
 SCHEMA='ATLAS_V61_V1'
@@ -122,6 +123,9 @@ def run(now,prior=None,selection=None):
         a=next((a for a in market.get('assets',[]) if a.get('symbol')==result['symbol']),{})
         result['derivatives']={'funding_rate_pct':a.get('fr_pct'),'open_interest_usd':a.get('oi_usd'),'source':a.get('source'),'basis':'JEV separate venue; not merged into technical candle venue','status':'AVAILABLE' if a.get('fr_pct') is not None or a.get('oi_usd') is not None else 'UNAVAILABLE'} if result['market']=='PERPETUAL' else {'status':'NOT_APPLICABLE_TO_SPOT'}
     corr=correlations({r['symbol']:r['timeframes']['1H'] for r in mtf if r['market']=='PERPETUAL'})
+    try:replay_provenance=json.loads((pathlib.Path(__file__).resolve().parents[2]/'ops/v7-replay-provenance.json').read_text())
+    except (OSError,ValueError):replay_provenance={}
+    replay_audit=collect_replay_audit(prior.get('forward') or {},prior.get('replay_audit'),replay_provenance,dt.datetime.now(UTC),get)
     decision_now=dt.datetime.now(UTC)
     try:
         market,transport['market']=acquire(*FEEDS['market'],decision_now,get,transport.get('market'))
@@ -156,6 +160,7 @@ def run(now,prior=None,selection=None):
     result={'component_health':components(market,completed,translated),'reliability_version':'v7-transport-1','transport':transport,'schema':SCHEMA,'generated_at':completed.isoformat(),'collection_started_at':now.isoformat(),'version':'6.1','mode':'RESEARCH_AND_FORWARD_PAPER_ONLY','execution_authorized':False,'policy':POLICY,'health':health,'universe':u,'fx':fx,'diagnostics':diagnostics,'near_entry':sorted([d for d in diagnostics if d['state']=='WAIT'],key=lambda x:-x['readiness_score'])[:20],'mtf':mtf,'correlation':corr,'regime':feeds['broad'].get('regime') or {'label':'UNAVAILABLE'},'meme_alt_radar':meme_radar(feeds['broad'],dex),'iran_scores':scores,'opportunity_ranking':ranked[:50],'news':translated,'news_source_health':feeds['news'].get('health') or {},'x':'DEFERRED','translation_cache':translation_cache,'forward':journal,'evidence_planes':{'forward':{'mode':'FORWARD_PAPER','started_at':journal['started_at'],'records':len(journal['records'])},'backtest':market.get('oos_baseline') or {'status':'UNAVAILABLE'},'shadow':{'branch':'atlas-market-shadow','mode':'READ_ONLY','evaluation':feeds['broad'].get('evaluation'),'generated_at':feeds['broad'].get('generated_at')},'independent_labs':{'mode':'READ_ONLY','imported':[],'reason':'No unverified provenance imported; independent repositories are never mutated.'}},'learning':learning,'competition_lab':{'environment':'ISOLATED_RESEARCH','production_parameters_changed':False,'strategies':[{'name':'EMA trend + RSI pullback','status':'CANONICAL_OBSERVED','evidence':'JEV'},{'name':'Breakout + flow + depth','status':'SHADOW_ONLY','evidence':'atlas-market-radar'},{'name':'Adaptive risk weights','status':learning['status'],'evidence':learning['parameter_version']}],'ranking_basis':'No cross-plane performance aggregation; insufficient OOS remains unranked'},'economic_calendar':economic_events(market,now),'wait_root_causes':{'confirmed_signal_contract':'Legacy signal list requires CONFIRMED lifecycle and calibrated confidence; JEV emits RESEARCH_ONLY and confidence=null. This intentionally cannot produce confirmed production signals.','venue_safety':'Gate-only fallback may be OBSERVATION_ONLY until venue-specific setup and OOS evidence are established.','daily_history':'220 contiguous daily bars required unchanged.','closed_bar_clock':'Snapshot recency does not guarantee current 1H/4H closed bars.'},'delivery':prior.get('delivery') or {'channels':{}},'source_selector_version':'v61-sources-1'}
 
     result['category_evidence']=category_evidence
+    result['replay_audit']=replay_audit
     try:manifest=json.loads((pathlib.Path(__file__).resolve().parents[2]/'ops/v7-acceptance.json').read_text())
     except (OSError,ValueError):manifest={}
     result['mission_acceptance']=assess(result,manifest,completed)

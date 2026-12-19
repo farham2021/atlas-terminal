@@ -1,6 +1,6 @@
 {
   "schema": "ATLAS_V7_ACCEPTANCE_V1",
-  "audit_date_tehran": "2026-12-19",
+  "audit_date_tehran": "2026-12-20",
   "full_mission_approved": false,
   "policy": {
     "real_orders": false,
@@ -80,7 +80,8 @@
         "Partial-exit cash ledger, costs, realized equity/drawdown and Average R reconciliation",
         "Repeated mark idempotence and stale mark rejection",
         "Separate evidence planes and timestamp-normalized walk-forward with input hash",
-        "Production parameter mutation remains locked"
+        "Production parameter mutation remains locked",
+        "Read-only closed-hour OHLC range audit with archived entry-contract provenance, frozen inputs and deterministic reproduction; no inferred fills, touch order or replacement PnL"
       ],
       "open": [
         "Intrabar execution simulator; current journal explicitly uses observed hourly-close reference prices",
@@ -129,15 +130,16 @@
     }
   ],
   "evidence": {
-    "production_base": "e12eeb84ea475aeb8196d708d1d7bd371bf8b13d",
+    "production_base": "5290c21829143d292d85736e2666c6bc7aba3be2",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
-    "python_tests_current": 96,
+    "python_tests_current": 122,
     "baseline_path": "ops/v7-baseline.json",
     "preview_drill_path": "ops/v7-preview-drill.json",
-    "resource_audit_path": "ops/v7-resource-audit.json"
+    "resource_audit_path": "ops/v7-resource-audit.json",
+    "replay_provenance_path": "ops/v7-replay-provenance.json"
   },
   "note": "This is an acceptance ledger, not a completion certificate. OPEN/DATA_BLOCKED/ACCESS_UNVERIFIED items must not be marketed as operational or statistically validated."
 }

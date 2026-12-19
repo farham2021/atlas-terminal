@@ -1,0 +1,75 @@
+{
+  "schema": "ATLAS_V7_REPLAY_SOURCE_PROVENANCE_V1",
+  "records": {
+    "6f790d165fec89f164d977f0e8442d19": {
+      "symbol": "MON",
+      "venue": "OKX_SWAP",
+      "instrument": "MON-USDT-SWAP",
+      "signal_id": "91f811356a956663870c2326ddffd4f1",
+      "snapshot_at": "2026-12-15T15:46:19.604817+00:00",
+      "source_commit": "2a987d586645e0ebc1613b859cba95503e5d53a5",
+      "source_sha256": "7048f36b6af67f761c76bbab3a78cd0f54ac3d15035d6c82ae2025c02d889c20",
+      "entry_reference": 0.007662,
+      "initial_sl": 0.008296136578643174,
+      "tp1": 0.00667829513203524,
+      "tp2": 0.0060311585533920666,
+      "side": "SHORT"
+    },
+    "fc49afda741dcf1634dacc960137ad18": {
+      "symbol": "HYPE",
+      "venue": "OKX_SWAP",
+      "instrument": "HYPE-USDT-SWAP",
+      "signal_id": "785bd61a00549dae1dde5b22c871e7d9",
+      "snapshot_at": "2026-12-16T08:08:36.215143+00:00",
+      "source_commit": "67aa1e83edf0ff83214eee9955fe3afacfce1280",
+      "source_sha256": "6e1e875d40ae988f623788dc01b27db9a2410b1e9c3ad99fff85641bebc7fa58",
+      "entry_reference": 63.971,
+      "initial_sl": 66.78946779758694,
+      "tp1": 59.74329830361959,
+      "tp2": 56.924830506032656,
+      "side": "SHORT"
+    },
+    "76f256091ffb4acb48eebc59206f8157": {
+      "symbol": "AAVE",
+      "venue": "OKX_SWAP",
+      "instrument": "AAVE-USDT-SWAP",
+      "signal_id": "e59a5fe8c5f09f63b746250ba54deacd",
+      "snapshot_at": "2026-12-17T08:30:04.216083+00:00",
+      "source_commit": "78aa4098c579ea4ac4739a8cf32f6d9e98127d88",
+      "source_sha256": "93464734df79685dce5f3d880c6946b93ac9402382905f5c999d97f1aab1ddd4",
+      "entry_reference": 92.68,
+      "initial_sl": 96.43009267669704,
+      "tp1": 87.05486098495444,
+      "tp2": 83.30476830825741,
+      "side": "SHORT"
+    },
+    "a7a714c63a3e6cb021a93290fd4c4515": {
+      "symbol": "HBAR",
+      "venue": "OKX_SWAP",
+      "instrument": "HBAR-USDT-SWAP",
+      "signal_id": "5d323df60af75036be0ab93c82195b55",
+      "snapshot_at": "2026-12-18T23:34:27.368629+00:00",
+      "source_commit": "3e7d0ac0535e6f734f895807746cabd525c2af14",
+      "source_sha256": "9aec86f063a52058ba101d7f6683a80e492f19cff165c6e36f20b2f5e51d2a04",
+      "entry_reference": 0.04746,
+      "initial_sl": 0.04909227174480696,
+      "tp1": 0.04518659238278957,
+      "tp2": 0.04362432063798261,
+      "side": "SHORT"
+    },
+    "869f3cce80cd8532ad109f85f4e9edcb": {
+      "symbol": "MON",
+      "venue": "OKX_SWAP",
+      "instrument": "MON-USDT-SWAP",
+      "signal_id": "466db59090f0a1244d614c3b4e6c0143",
+      "snapshot_at": "2026-12-19T02:37:09.362880+00:00",
+      "source_commit": "d4d117fb4152d2d2fb4a56633faf4c95267b35b0",
+      "source_sha256": "8a115e736f65e1a0ec15948004180c0a67e3c903b5927da07dbc72fd47e3ea77",
+      "entry_reference": 0.009056,
+      "initial_sl": 0.009697594332064245,
+      "tp1": 0.008076108501903632,
+      "tp2": 0.007427514169839387,
+      "side": "SHORT"
+    }
+  }
+}
