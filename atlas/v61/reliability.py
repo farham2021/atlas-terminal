@@ -4,7 +4,7 @@ import time
 from atlas.v61.analytics import unpack, stamp
 
 # Display SLAs: these never override the canonical entry/risk gate.
-COMPONENT_SLA={'price_reference':60,'funding':900,'open_interest':900,'news':7200,'iran_fx':7200,'nav':86400}
+COMPONENT_SLA={'price_reference':60,'funding':900,'open_interest':900,'news':7200,'iran_fx':7200,'iran_equity_quote':7200,'nav':86400}
 
 def components(market, now, news=None):
     groups={key:[] for key in COMPONENT_SLA}
@@ -25,12 +25,17 @@ def components(market, now, news=None):
         if not row.get('derived'):add('iran_fx',row.get('symbol'),row.get('captured_at'),row.get('source'),row.get('price_toman'))
     for row in (market.get('iran') or {}).get('funds',[]):
         add('nav',row.get('symbol'),row.get('nav_at'),row.get('source'),row.get('nav'))
+    for row in (market.get('iran') or {}).get('items',[]):
+        at=row.get('quote_at');verified=stamp(at) is not None and row.get('quote_status') in (None,'VERIFIED','OBSERVED','OK','FRESH','LAST_SESSION')
+        add('iran_equity_quote',row.get('symbol'),at if verified else None,row.get('source'),row.get('price'))
+        item=groups['iran_equity_quote'][-1];item['received_at']=row.get('retrieved_at') or row.get('captured_at')
+        if not verified:item['status']='TIME_UNVERIFIED'
     for row in news or []:
         add('news',row.get('id'),row.get('published_at'),row.get('source'),row.get('title_original'))
     result={}
     for kind,rows in groups.items():
         fresh=sum(r['status']=='FRESH' for r in rows)
-        result[kind]={'sla_seconds':COMPONENT_SLA[kind],'rows':rows,'fresh':fresh,'observed':len(rows),'status':'UNAVAILABLE' if not rows else 'FRESH' if fresh==len(rows) else 'PARTIAL_OR_STALE'}
+        result[kind]={'sla_seconds':COMPONENT_SLA[kind],'rows':rows,'fresh':fresh,'observed':len(rows),'status':'UNAVAILABLE' if not rows else 'FRESH' if fresh==len(rows) else 'TIME_UNVERIFIED' if all(r['status']=='TIME_UNVERIFIED' for r in rows) else 'PARTIAL_OR_STALE'}
     result['live_price_stream']={'status':'NOT_MEASURED_BY_SNAPSHOT_COLLECTOR','note':'In-page live quote/chart transport is independent; snapshot prices are never relabeled live.'}
     return result
 

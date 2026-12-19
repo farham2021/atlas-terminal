@@ -225,19 +225,23 @@ def portfolio_risk(records,equity):
     return {'open_risk_usd':risk,'open_risk_fraction':risk/equity if equity>0 else None,'notional_usd':notional,'weights':weights,'max_weight':max(weights.values(),default=0),'capacity_remaining_usd':max(0,equity*.045-risk),'risk_limit_fraction':.045,'stress_minus_20_pct_usd':-notional*.2,'stress_basis':'hypothetical uniform adverse 20% shock, not a forecast','correlation_risk':'REQUIRES_ALIGNED_POSITIONS','execution_authorized':False}
 
 def iran_score(row,now):
-    p=number(row.get('price'));nav=number(row.get('nav'));nav_at=row.get('nav_at') or row.get('nav_date');quote_at=row.get('quote_at') or row.get('captured_at')
+    p=number(row.get('price'));nav=number(row.get('nav'));nav_at=row.get('nav_at') or row.get('nav_date');quote_at=row.get('quote_at')
+    quote_time_verified=stamp(quote_at) is not None and row.get('quote_status') in (None,'VERIFIED','OBSERVED','OK','FRESH','LAST_SESSION')
     if isinstance(nav_at,str) and len(nav_at)==10:nav_at+='T00:00:00+00:00'
     units={'IRR':1,'RIAL':1,'ریال':1,'TMN':10,'TOMAN':10,'تومان':10}
     pu=units.get(str(row.get('price_unit') or row.get('unit') or '').strip().upper());nu=units.get(str(row.get('nav_unit') or '').strip().upper())
-    bubble=100*(p*pu/(nav*nu)-1) if positive(p) and positive(nav) and pu and nu and recent(nav_at,now,86400) and recent(quote_at,now,7200) else None
+    from zoneinfo import ZoneInfo
+    qt=stamp(quote_at);nt=stamp(nav_at);tehran=ZoneInfo('Asia/Tehran')
+    same_date=bool(qt and nt and qt.astimezone(tehran).date()==nt.astimezone(tehran).date())
+    bubble=100*(p*pu/(nav*nu)-1) if positive(p) and positive(nav) and pu and nu and quote_time_verified and same_date and recent(nav_at,now,86400) and recent(quote_at,now,7200) else None
     if bubble is not None and not math.isfinite(bubble):bubble=None
-    components={'quote_fresh':100 if positive(p) and recent(quote_at,now,7200) else None,'nav_value':max(0,min(100,50-5*bubble)) if bubble is not None else None,'technical':number(row.get('technical_score')),'money_flow':number(row.get('money_flow_score')),'liquidity':number(row.get('liquidity_score')),'volume':number(row.get('volume_score')),'usd':number(row.get('usd_context_score')),'gold':number(row.get('gold_context_score')),'codal':number(row.get('codal_score'))}
+    components={'quote_fresh':100 if positive(p) and quote_time_verified and recent(quote_at,now,7200) else None,'nav_value':max(0,min(100,50-5*bubble)) if bubble is not None else None,'technical':number(row.get('technical_score')),'money_flow':number(row.get('money_flow_score')),'liquidity':number(row.get('liquidity_score')),'volume':number(row.get('volume_score')),'usd':number(row.get('usd_context_score')),'gold':number(row.get('gold_context_score')),'codal':number(row.get('codal_score'))}
     known={k:v for k,v in components.items() if v is not None and 0<=v<=100};missing=[k for k in components if k not in known]
     observed_mean=st.mean(known.values()) if known else None
     score=observed_mean if not missing else None
     # Missing money flow, NAV or source freshness cannot be renormalized into an entry decision.
     state='WAIT' if components['quote_fresh'] is None else 'WATCH' if missing else 'EXIT_WARNING' if score<35 else 'RESEARCH_ENTRY' if score>=75 else 'WATCH'
-    return {'symbol':row.get('symbol'),'state':state,'score':score,'score_type':'COMPLETE_EVIDENCE_HEURISTIC_NOT_PROBABILITY','observed_component_mean':observed_mean,'coverage_score':100*len(known)/len(components),'components':components,'coverage':len(known)/len(components),'missing':missing,'nav_bubble_pct':bubble,'nav_at':nav_at,'quote_at':quote_at,'nav_unit_status':'VERIFIED' if pu and nu else 'UNVERIFIED','execution_authorized':False}
+    return {'symbol':row.get('symbol'),'state':state,'score':score,'score_type':'COMPLETE_EVIDENCE_HEURISTIC_NOT_PROBABILITY','observed_component_mean':observed_mean,'coverage_score':100*len(known)/len(components),'components':components,'coverage':len(known)/len(components),'missing':missing,'nav_bubble_pct':bubble,'nav_at':nav_at,'quote_at':quote_at,'retrieved_at':row.get('retrieved_at') or row.get('captured_at'),'quote_timestamp_status':'VERIFIED_SOURCE_TIME' if quote_time_verified else 'UNVERIFIED_SOURCE_TIME','nav_unit_status':'VERIFIED' if pu and nu else 'UNVERIFIED','execution_authorized':False}
 
 def attribution(records,missed):
     closed=[r for r in records if r.get('status')=='CLOSED'];reasons=defaultdict(lambda:{'trades':0,'pnl':0})

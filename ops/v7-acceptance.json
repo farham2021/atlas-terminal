@@ -1,6 +1,6 @@
 {
   "schema": "ATLAS_V7_ACCEPTANCE_V1",
-  "audit_date_tehran": "2026-12-18",
+  "audit_date_tehran": "2026-12-19",
   "full_mission_approved": false,
   "policy": {
     "real_orders": false,
@@ -45,7 +45,8 @@
         "Final-clock revalidation of published market lists",
         "Radar upstream race recovery with unchanged freshness/hash checks",
         "Durable deduplicated notification outbox",
-        "Publisher-category exclusion for stablecoins/wrapped tokens with exact CoinGecko IDs, original rank backfill, 24h membership TTL, bounded refresh/backoff and fail-closed Tradable"
+        "Publisher-category exclusion for stablecoins/wrapped tokens with exact CoinGecko IDs, original rank backfill, 24h membership TTL, bounded refresh/backoff and fail-closed Tradable",
+        "Iran equity source quote clocks are separate from retrieval clocks; TIME_UNVERIFIED rows cannot count as fresh price evidence"
       ],
       "open": [
         "Sustained freshness SLA acceptance across multiple sessions",
@@ -63,7 +64,8 @@
         "Separate descriptive data quality, confluence and readiness scores",
         "Current closed-timeframe checks; no forced signal",
         "Uncalibrated scores labeled as non-probabilities",
-        "Incomplete Iran evidence yields no full score; coverage is separate; NAV uses explicit IRR/TMN units and fresh quote/NAV clocks"
+        "Incomplete Iran evidence yields no full score; coverage is separate; NAV uses explicit IRR/TMN units and fresh quote/NAV clocks",
+        "Iran NAV comparison requires the same Tehran date, explicit currency units and verified fresh price time; valid LAST_SESSION timestamps retain their independent freshness checks"
       ],
       "open": [
         "Systematic independent indicator/reference reconciliation across all markets",
@@ -127,12 +129,12 @@
     }
   ],
   "evidence": {
-    "production_base": "5f1b067e1a3266e5670de3e4a43237d3a3e992c7",
+    "production_base": "e12eeb84ea475aeb8196d708d1d7bd371bf8b13d",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
-    "python_tests_current": 91,
+    "python_tests_current": 96,
     "baseline_path": "ops/v7-baseline.json",
     "preview_drill_path": "ops/v7-preview-drill.json",
     "resource_audit_path": "ops/v7-resource-audit.json"
