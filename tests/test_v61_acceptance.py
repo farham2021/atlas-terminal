@@ -4,7 +4,12 @@ from atlas.v61.analytics import FX_REQUIRED,POLICY
 N=dt.datetime(2026,12,18,tzinfo=dt.timezone.utc)
 class MissionAcceptance(unittest.TestCase):
     def complete_evidence(self):
-        return ({'policy':dict(POLICY),'execution_authorized':False,'x':'DEFERRED',
+        from atlas.v61.analytics import technical
+        from atlas.v61.indicator_audit import reconcile
+        raw=[[int((N-dt.timedelta(hours=250-i)).timestamp()*1000),100.,102.,98.,100.,10.] for i in range(250)]
+        observed=technical(raw,'1H',N,'CI_ONLY','CI_ONLY-USDT')
+        observed['indicator_audit']=reconcile(raw,'1H',N,observed,True)
+        return ({'mtf':[{'symbol':'CI_ONLY','market':'PERPETUAL','timeframes':{'1H':observed}}],'policy':dict(POLICY),'execution_authorized':False,'x':'DEFERRED',
                  'category_evidence':{'groups':{k:{'ids':['fixture-only'],'received_at':N.isoformat()} for k in ('stablecoins','wrapped-tokens')}},
                  'health':{k:{'status':'VERIFIED','at':N.isoformat()} for k in ('market','radar','broad','news')},
                  'universe':{'global_top50':[{'global_rank':i,'price_status':'OBSERVED','price_at':N.isoformat()} for i in range(1,51)]},
@@ -40,4 +45,12 @@ class MissionAcceptance(unittest.TestCase):
         r=assess(s,{},N)
         self.assertTrue(any(b['code']=='INDEPENDENT_HOLDOUT_NOT_PASSED' for b in r['blockers']))
         self.assertFalse(r['full_mission_approved'])
+    def test_hash_metadata_alone_is_not_independent_indicator_evidence(self):
+        s,m=self.complete_evidence();s['mtf'][0]['timeframes']['1H']['indicator_audit'].pop('frozen_evidence')
+        r=assess(s,m,N)
+        self.assertTrue(any(x['code']=='INDICATOR_AUDIT_NOT_VERIFIED' for x in r['blockers']))
+    def test_reported_table_values_must_match_frozen_audit(self):
+        s,m=self.complete_evidence();s['mtf'][0]['timeframes']['1H']['rsi14']=60
+        r=assess(s,m,N)
+        self.assertTrue(any(x['code']=='INDICATOR_AUDIT_NOT_VERIFIED' for x in r['blockers']))
 if __name__=='__main__':unittest.main()

@@ -6,6 +6,7 @@ from atlas.v61.acceptance import assess
 from atlas.v61.eligibility import collect as collect_eligibility,valid_groups
 from atlas.v61.replay_audit import collect as collect_replay_audit
 from atlas.v61.fx_recovery import recover as recover_fx,combine as combine_fx
+from atlas.v61.indicator_audit import reconcile as reconcile_indicators
 from atlas.v61.reliability import acquire, source_health, components
 from atlas_core import cg_market_rows,get
 SCHEMA='ATLAS_V61_V1'
@@ -37,7 +38,11 @@ def fetch_bars(symbol,tf,market,venue,now):
         else:
             rows=get('https://api.gateio.ws/api/v4/spot/candlesticks',{'currency_pair':inst,'interval':interval,'limit':260})
             raw=[[int(r[0])*1000,float(r[5]),float(r[3]),float(r[4]),float(r[2]),float(r[6])] for r in rows if len(r)>=8 and str(r[7]).lower()=='true']
-    return technical(raw,tf,now,venue+'_'+market,inst)
+    result=technical(raw,tf,now,venue+'_'+market,inst)
+    audit=reconcile_indicators(raw,tf,now,result,freeze=symbol=='BTC' and market=='PERPETUAL' and tf in ('1H','4H','1D'))
+    result['indicator_audit']=audit
+    if audit['status']!='PASS':result.update(status='INDICATOR_RECONCILIATION_FAILED',reason='Independent numeric comparison failed; no replacement indicator values')
+    return result
 
 def mtf_one(symbol,market,now):
     out={}
@@ -167,6 +172,8 @@ def run(now,prior=None,selection=None):
     result['category_evidence']=category_evidence
     result['replay_audit']=replay_audit
     result['fx_recovery']=fx_recovery
+    numeric_audits=[{'symbol':r['symbol'],'market':r['market'],'timeframe':tf,'status':x['indicator_audit']['status'],'input_sha256':x['indicator_audit']['input_sha256'],'frozen_input_available':x['indicator_audit']['frozen_input_available']} for r in mtf for tf,x in r['timeframes'].items() if x.get('indicator_audit')]
+    result['indicator_reconciliation']={'status':'MISMATCH' if any(r['status']!='PASS' for r in numeric_audits) else 'PASS_FOR_OBSERVED_CRYPTO_INPUTS' if numeric_audits else 'UNAVAILABLE','audited':len(numeric_audits),'matched':sum(r['status']=='PASS' for r in numeric_audits),'frozen_inputs':sum(r['frozen_input_available'] for r in numeric_audits),'rows':numeric_audits,'scope':'Numeric reconciliation of available V6.1 crypto spot/perpetual candle calculations only; not canonical JEV/vendor equivalence, structural hypotheses, market data authenticity or statistical validation. Iran, US and metals without imported OHLC remain outside this audit.'}
     result['component_health']['iran_fx']=components({'iran':{'fx':fx['rows']}},completed)['iran_fx']
     try:manifest=json.loads((pathlib.Path(__file__).resolve().parents[2]/'ops/v7-acceptance.json').read_text())
     except (OSError,ValueError):manifest={}

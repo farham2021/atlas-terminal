@@ -66,10 +66,11 @@
         "Current closed-timeframe checks; no forced signal",
         "Uncalibrated scores labeled as non-probabilities",
         "Incomplete Iran evidence yields no full score; coverage is separate; NAV uses explicit IRR/TMN units and fresh quote/NAV clocks",
-        "Iran NAV comparison requires the same Tehran date, explicit currency units and verified fresh price time; valid LAST_SESSION timestamps retain their independent freshness checks"
+        "Iran NAV comparison requires the same Tehran date, explicit currency units and verified fresh price time; valid LAST_SESSION timestamps retain their independent freshness checks",
+        "Available V6.1 crypto spot/perpetual MTF numeric fields reconciled by separate 70-digit geometric-weight reference arithmetic; mismatches are quarantined. Three bounded BTC perpetual raw inputs (1H/4H/1D) retained for deterministic reproduction. No claim of canonical JEV/vendor equivalence, source authenticity, structural hypothesis or profitability validation."
       ],
       "open": [
-        "Systematic independent indicator/reference reconciliation across all markets",
+        "Independent canonical JEV and remaining market indicator/reference reconciliation; Iran, US and metals without verified imported OHLC remain outside current numeric audit",
         "Prospective early-warning outcome calibration"
       ]
     },
@@ -132,12 +133,12 @@
     }
   ],
   "evidence": {
-    "production_base": "6014fca1196224701d0192df7bd15eeb52885438",
+    "production_base": "c3d4668afbd11c5443a8407d1087311287c4f926",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
-    "python_tests_current": 161,
+    "python_tests_current": 180,
     "baseline_path": "ops/v7-baseline.json",
     "preview_drill_path": "ops/v7-preview-drill.json",
     "resource_audit_path": "ops/v7-resource-audit.json",

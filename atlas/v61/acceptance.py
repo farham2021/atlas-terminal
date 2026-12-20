@@ -1,5 +1,5 @@
 """Mission readiness assessment. Never a trade gate or automatic release approval."""
-from atlas.v61.analytics import recent,number,positive,FX_REQUIRED
+from atlas.v61.analytics import recent,number,positive,FX_REQUIRED,boundary,stamp,TF
 
 def assess(snapshot,manifest,now):
     blockers=[]
@@ -24,6 +24,23 @@ def assess(snapshot,manifest,now):
         blockers.append({'code':'GLOBAL_RANK_OR_PRICE_COVERAGE','phase':1})
     fx=snapshot.get('fx') or {};covered={r.get('covers') for r in fx.get('rows',[]) if r.get('data_class') in ('OBSERVED','COMPUTED') and positive(r.get('price_toman')) and recent(r.get('captured_at'),now,7200)}
     if not set(FX_REQUIRED)<=covered:blockers.append({'code':'EFFECTIVE_FX_INCOMPLETE','phase':1})
+    numeric=[];frozen_count=0
+    from atlas.v61.indicator_audit import reproduce as reproduce_indicators,FIELDS
+    for market_row in snapshot.get('mtf') or []:
+        for tf,row in (market_row.get('timeframes') or {}).items():
+            audit=row.get('indicator_audit') or {}
+            if row.get('status')=='OK' or audit:
+                numeric.append(audit)
+                valid=tf in TF and stamp(row.get('closed_at'))==boundary(now,tf) and audit.get('source')==row.get('source') and audit.get('instrument')==row.get('instrument') and audit.get('timeframe')==tf and audit.get('status')=='PASS' and isinstance(audit.get('input_sha256'),str) and len(audit['input_sha256'])==64 and audit.get('closed_at')==row.get('closed_at')
+                valid=valid and all((audit.get('checks') or {}).get(k,{}).get('status') in ('PASS','EXPECTED_UNAVAILABLE') and (audit.get('checks') or {}).get(k,{}).get('reported')==row.get(k) for k in FIELDS)
+                if audit.get('frozen_input_available'):
+                    try:
+                        reproduce_indicators(audit)
+                        valid=valid and all(row.get(k)==v for k,v in audit['frozen_evidence']['reported'].items())
+                        frozen_count+=1
+                    except (ValueError,TypeError,KeyError,AttributeError,OverflowError):valid=False
+                if not valid:blockers.append({'code':'INDICATOR_AUDIT_NOT_VERIFIED','phase':2,'symbol':market_row.get('symbol'),'market':market_row.get('market'),'timeframe':tf})
+    if not numeric or frozen_count==0:blockers.append({'code':'REPRODUCIBLE_INDICATOR_INPUT_MISSING','phase':2})
     learning=snapshot.get('learning') or {}
     if learning.get('status')!='RESEARCH_CANDIDATE' or len(learning.get('folds',[]))<3 or not learning.get('input_sha256'):
         blockers.append({'code':'OOS_EVIDENCE_INSUFFICIENT','phase':3})
