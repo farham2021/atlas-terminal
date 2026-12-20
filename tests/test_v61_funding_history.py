@@ -11,7 +11,7 @@ def event(hour,rate='0.001'):
  return {'instId':'BTC-USDT-SWAP','instType':'SWAP','fundingTime':str(int(N.replace(hour=hour,minute=0).timestamp()*1000)),'realizedRate':rate,'fundingRate':'0.99','method':'current_period','formulaType':'withRate'}
 def reader(events=None):return lambda *_:{'code':'0','data':events if events is not None else [event(h) for h in range(12,7,-1)]}
 def run(r=None,prev=None,now=N,read=None):
- r=r or record();return collect({'records':[r]},prev,legacy(r),now,read or reader())
+ r=r or record();return collect({'records':[r]},prev,legacy(r),now,read or reader(),clock=lambda:now)
 
 class FundingHistory(unittest.TestCase):
  def test_actual_zero_is_observed_not_replaced_by_predicted_rate(self):
@@ -104,11 +104,11 @@ class FundingHistory(unittest.TestCase):
    rows=[event(12),event(8)]
    for e in rows:e['instId']=p['instId']
    return {'code':'0','data':rows}
-  x=collect({'records':records},None,leg,N,read)
+  x=collect({'records':records},None,leg,N,read,clock=lambda:N)
   self.assertEqual(x['requests_used'],8);self.assertEqual(sum(r['status']=='DEFERRED' for r in x['results'].values()),2)
  def test_same_instrument_and_window_share_one_public_request(self):
   r=record();other={**r,'id':'CI_SECOND'};leg=legacy(r);leg['records'][other['id']]=provenance(other)
-  x=collect({'records':[r,other]},None,leg,N,reader())
+  x=collect({'records':[r,other]},None,leg,N,reader(),clock=lambda:N)
   self.assertEqual(x['requests_used'],1);self.assertEqual(len(x['inputs']),1)
  def test_receive_clock_is_separate_from_historical_settlement_cutoff(self):
   x=run();r=x['results']['CI_ONLY'];value=copy.deepcopy(x['inputs'][r['input_sha256']]);value['received_at']=(N+dt.timedelta(hours=1)).isoformat();h=digest(value)
@@ -119,3 +119,8 @@ class FundingHistory(unittest.TestCase):
  def test_source_snapshot_cannot_look_ahead_of_entry(self):
   r=record();r['snapshot_at']=N.isoformat();x=run(r)
   self.assertEqual(x['results']['CI_ONLY']['reason'],'FUNDING_ENTRY_LOOKAHEAD')
+
+ def test_delayed_response_does_not_move_funding_cutoff(self):
+  r=record();x=collect({'records':[r]},None,legacy(r),N,reader(),clock=lambda:N+dt.timedelta(hours=1))
+  self.assertEqual(x['generated_at'],(N+dt.timedelta(hours=1)).isoformat())
+  self.assertEqual(reproduce(x,'CI_ONLY')['observed_through'],N.replace(minute=0).isoformat())

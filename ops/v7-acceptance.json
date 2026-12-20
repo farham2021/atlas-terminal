@@ -134,12 +134,12 @@
     }
   ],
   "evidence": {
-    "production_base": "88ea6fce477d71df8f817214e9977c7651e47d40",
+    "production_base": "f8f300feff65b4a36ecfd14161817dcb088d8f0a",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
-    "python_tests_current": 204,
+    "python_tests_current": 205,
     "baseline_path": "ops/v7-baseline.json",
     "preview_drill_path": "ops/v7-preview-drill.json",
     "resource_audit_path": "ops/v7-resource-audit.json",

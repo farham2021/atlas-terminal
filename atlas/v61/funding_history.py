@@ -39,7 +39,8 @@ def validate_input(value,instrument,now):
         previous=t
     if value.get('coverage')!='PROVIDER_QUERY_PAGINATED_TO_START':raise ValueError('FUNDING_COVERAGE_UNVERIFIED')
 
-def fetch(instrument,start,end,now,read,budget,old=None):
+def fetch(instrument,start,end,now,read,budget,old=None,clock=None):
+    clock=clock or (lambda:dt.datetime.now(dt.timezone.utc))
     old=copy.deepcopy(old) if old else None
     lower=max(start,old['end_ms']-60000) if old else start
     cursor=end+1;observed={};pages=[];covered=False
@@ -70,8 +71,8 @@ def fetch(instrument,start,end,now,read,budget,old=None):
         if not lower<=t<=end:continue
         if t in events and events[t]!=row:raise ValueError('FUNDING_HISTORICAL_REVISION')
         events[t]=row
-    value={'schema':'OKX_ACTUAL_FUNDING_INPUT_V1','source':URL,'instrument':instrument,'start_ms':start,'end_ms':end,'events':[events[t] for t in sorted(events) if start<=t<=end],'coverage':'PROVIDER_QUERY_PAGINATED_TO_START','received_at':max(now,dt.datetime.now(dt.timezone.utc)).isoformat(),'latest_query_pages':pages,'prior_input_sha256':digest(old) if old else None}
-    validate_input(value,instrument,max(now,dt.datetime.now(dt.timezone.utc)))
+    value={'schema':'OKX_ACTUAL_FUNDING_INPUT_V1','source':URL,'instrument':instrument,'start_ms':start,'end_ms':end,'events':[events[t] for t in sorted(events) if start<=t<=end],'coverage':'PROVIDER_QUERY_PAGINATED_TO_START','received_at':max(now,clock()).isoformat(),'latest_query_pages':pages,'prior_input_sha256':digest(old) if old else None}
+    validate_input(value,instrument,max(now,clock()))
     return value
 
 def evaluate(record,value,provenance,now,observed_at=None):
@@ -89,7 +90,8 @@ def evaluate(record,value,provenance,now,observed_at=None):
         events.append({**r,'at':dt.datetime.fromtimestamp(t/1000,dt.timezone.utc).isoformat(),'exposure':'ASSESSMENT_BOUNDARY_UNKNOWN' if boundary else 'INSIDE_RECORDED_REFERENCE_WINDOW_NOT_ACTUAL_POSITION'})
     return {'status':'OBSERVED_SETTLEMENT_RATES_ONLY','events':events,'observed_events':len(events),'boundary_unknown':sum(e['exposure']=='ASSESSMENT_BOUNDARY_UNKNOWN' for e in events),'observed_through':dt.datetime.fromtimestamp(end/1000,dt.timezone.utc).isoformat(),'funding_cost_usd':None,'cost_status':'UNKNOWN_SETTLEMENT_MARK_PRICE_AND_ACTUAL_ASSESSMENT_EXPOSURE','scope':'Actual realizedRate only during the recorded hourly-reference window. Alternative OHLC exits may differ. No forecast fallback, fixed interval, funding cash, PnL rewrite, zero-cost assumption or 18-month history claim.','execution_authorized':False}
 
-def collect(journal,previous,legacy,now,read):
+def collect(journal,previous,legacy,now,read,clock=None):
+    clock=clock or (lambda:dt.datetime.now(dt.timezone.utc))
     previous=previous or {};results={};inputs={};shared={};budget={'remaining':8}
     for record in journal.get('records',[])[-20:]:
         rid=record['id'];base={'id':rid,'symbol':record.get('symbol'),'reference_record':copy.deepcopy({k:record.get(k) for k in REFERENCE_FIELDS}),'execution_authorized':False}
@@ -106,14 +108,14 @@ def collect(journal,previous,legacy,now,read):
             except (ValueError,TypeError,KeyError):old=None
             if (p['instrument'],start,end) in shared:old=shared[(p['instrument'],start,end)]
             reused=bool(old and old['end_ms']==end)
-            value=old if reused else fetch(p['instrument'],start,end,now,read,budget,old)
-            observed=max(now,dt.datetime.now(dt.timezone.utc));result=evaluate(record,value,p,now,observed)
+            value=old if reused else fetch(p['instrument'],start,end,now,read,budget,old,clock)
+            observed=max(now,clock());result=evaluate(record,value,p,now,observed)
             h=digest(value);result.update(base,provenance=p,input_sha256=h,cache_used=reused)
             results[rid]=result;inputs[h]=value;shared[(p['instrument'],start,end)]=value
         except Exception as error:
             code=str(error) if isinstance(error,ValueError) and re.fullmatch(r'[A-Z0-9_]{1,90}',str(error)) else type(error).__name__
             results[rid]={**base,'status':'DEFERRED' if code=='FUNDING_REQUEST_BUDGET' else 'UNAVAILABLE','reason':code}
-    return {'schema':VERSION,'as_of':now.isoformat(),'generated_at':max(now,dt.datetime.now(dt.timezone.utc)).isoformat(),'results':results,'inputs':inputs,'requests_used':8-budget['remaining'],'max_recent_records':20,'original_journal_mutated':False,'execution_authorized':False}
+    return {'schema':VERSION,'as_of':now.isoformat(),'generated_at':max(now,clock()).isoformat(),'results':results,'inputs':inputs,'requests_used':8-budget['remaining'],'max_recent_records':20,'original_journal_mutated':False,'execution_authorized':False}
 
 def reproduce(bundle,rid):
     if bundle.get('schema')!=VERSION:raise ValueError('FUNDING_SCHEMA')
