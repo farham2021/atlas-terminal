@@ -5,6 +5,7 @@ from atlas.v61.forward import advance
 from atlas.v61.acceptance import assess
 from atlas.v61.eligibility import collect as collect_eligibility,valid_groups
 from atlas.v61.replay_audit import collect as collect_replay_audit
+from atlas.v61.fx_recovery import recover as recover_fx,combine as combine_fx
 from atlas.v61.reliability import acquire, source_health, components
 from atlas_core import cg_market_rows,get
 SCHEMA='ATLAS_V61_V1'
@@ -126,6 +127,7 @@ def run(now,prior=None,selection=None):
     try:replay_provenance=json.loads((pathlib.Path(__file__).resolve().parents[2]/'ops/v7-replay-provenance.json').read_text())
     except (OSError,ValueError):replay_provenance={}
     replay_audit=collect_replay_audit(prior.get('forward') or {},prior.get('replay_audit'),replay_provenance,dt.datetime.now(UTC),get)
+    recovered_fx,fx_recovery=recover_fx((market.get('iran') or {}).get('fx',[]),prior.get('fx'),references,dt.datetime.now(UTC),get,prior.get('fx_recovery'))
     decision_now=dt.datetime.now(UTC)
     try:
         market,transport['market']=acquire(*FEEDS['market'],decision_now,get,transport.get('market'))
@@ -136,7 +138,7 @@ def run(now,prior=None,selection=None):
     journal=advance(prior.get('forward'),market,diagnostics,decision_now)
     from atlas.v61.news import translate_events
     translated,translation_cache=translate_events(feeds['news'].get('events',[]),prior.get('translation_cache'),now)
-    iran=market.get('iran') or {};scores=[iran_score(x,now) for x in iran.get('items',[])];fx=fx_coverage(iran.get('fx',[]),references,now)
+    iran=market.get('iran') or {};scores=[iran_score(x,now) for x in iran.get('items',[])]
     learning=walk_forward([])  # Actual samples enter only after closed, costed, chronologically labeled evidence exists.
     samples=[]
     for r in journal['records']:
@@ -149,7 +151,10 @@ def run(now,prior=None,selection=None):
     health['eligibility']['status']=category_evidence['status']
     diagnostics=[gate(a,market,completed) for a in market.get('assets',[])]
     u=universe(rank_rows,spot,perps,diagnostics,completed,category_evidence)
-    fx=fx_coverage(iran.get('fx',[]),references,completed)
+    fx=combine_fx(iran.get('fx',[]),recovered_fx['rows'],references,completed)
+    fx_recovery['publication_effective']=fx['effective'];fx_recovery['publication_evaluated_at']=completed.isoformat()
+    valid_fx=[r for r in fx['rows'] if r.get('covers') in FX_REQUIRED and r.get('data_class') in ('OBSERVED','COMPUTED')]
+    health['fx_recovery']={'status':'VERIFIED' if fx['effective']==10 else 'UNAVAILABLE','at':min((r['captured_at'] for r in valid_fx),key=stamp,default=None),'sla_seconds':7200,'source':'Independent permitted FX evidence; original row clocks','last_success_at':fx_recovery.get('last_provider_success_at'),'recovery_seconds':fx_recovery.get('recovery_seconds'),'reason':None if fx['effective']==10 else 'EFFECTIVE_FX_INCOMPLETE'}
     scores=[iran_score(x,completed) for x in iran.get('items',[])]
     ranked=[{'market':'CRYPTO_PERPETUAL','symbol':d['symbol'],'state':d['state'],'score':d['readiness_score'],'score_type':d['score_type'],'reasons':d['reasons']} for d in diagnostics]+[{'market':'IRAN','symbol':r['symbol'],'state':r['state'],'score':r['score'],'score_type':r['score_type'],'reasons':r['missing']} for r in scores]
     ranked.sort(key=lambda r:-(r['score'] if r['score'] is not None else -1))
@@ -161,6 +166,8 @@ def run(now,prior=None,selection=None):
 
     result['category_evidence']=category_evidence
     result['replay_audit']=replay_audit
+    result['fx_recovery']=fx_recovery
+    result['component_health']['iran_fx']=components({'iran':{'fx':fx['rows']}},completed)['iran_fx']
     try:manifest=json.loads((pathlib.Path(__file__).resolve().parents[2]/'ops/v7-acceptance.json').read_text())
     except (OSError,ValueError):manifest={}
     result['mission_acceptance']=assess(result,manifest,completed)

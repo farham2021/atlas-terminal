@@ -46,7 +46,8 @@
         "Radar upstream race recovery with unchanged freshness/hash checks",
         "Durable deduplicated notification outbox",
         "Publisher-category exclusion for stablecoins/wrapped tokens with exact CoinGecko IDs, original rank backfill, 24h membership TTL, bounded refresh/backoff and fail-closed Tradable",
-        "Iran equity source quote clocks are separate from retrieval clocks; TIME_UNVERIFIED rows cannot count as fresh price evidence"
+        "Iran equity source quote clocks are separate from retrieval clocks; TIME_UNVERIFIED rows cannot count as fresh price evidence",
+        "FX remains independent of analysis transport availability: retain still-valid row clocks, permitted bounded canonical provider fallback, same-source timestamp conflict quarantine, 120s retry backoff and publication-time expiry revalidation"
       ],
       "open": [
         "Sustained freshness SLA acceptance across multiple sessions",
@@ -131,12 +132,12 @@
     }
   ],
   "evidence": {
-    "production_base": "856d009cc52590757769ecdfdbe80bb370d21e99",
+    "production_base": "6014fca1196224701d0192df7bd15eeb52885438",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
-    "python_tests_current": 148,
+    "python_tests_current": 161,
     "baseline_path": "ops/v7-baseline.json",
     "preview_drill_path": "ops/v7-preview-drill.json",
     "resource_audit_path": "ops/v7-resource-audit.json",
