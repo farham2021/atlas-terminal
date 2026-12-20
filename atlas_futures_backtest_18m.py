@@ -14,10 +14,10 @@ def validation_scope():
  return {"status":"NOT_V7_ACCEPTED","full_mission_approved":False,
          "production_parameter_changes":False,"strategy":"legacy_v2_wilder_atr_4h",
          "minimum_daily_bars_required":220,"verified_daily_bars_supplied":False,
-         "minimum_rr_required":2,"legacy_first_target_rr":1.5,
+         "minimum_rr_required":2,"legacy_first_target_rr":1.5,"legacy_second_target_rr":2.5,
          "funding_cash_basis":"ENTRY_NOTIONAL_APPROXIMATION_NOT_SETTLEMENT_MARK",
          "blockers":["DAILY_220_EVIDENCE_NOT_EVALUATED",
-                     "LEGACY_TP1_RR_BELOW_V7_MINIMUM",
+                     "CANONICAL_COST_ADJUSTED_RR_NOT_VERIFIED",
                      "FUNDING_SETTLEMENT_MARK_AND_ASSESSMENT_EXPOSURE_UNVERIFIED",
                      "CANONICAL_JEV_EQUIVALENCE_AND_INDEPENDENT_HOLDOUT_NOT_VERIFIED"]}
 def get(path,params):

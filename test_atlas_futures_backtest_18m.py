@@ -55,7 +55,9 @@ class AcceptanceScopeTests(unittest.TestCase):
   scope=report['validation_scope']
   self.assertFalse(scope['full_mission_approved'])
   self.assertFalse(scope['verified_daily_bars_supplied'])
-  self.assertLess(scope['legacy_first_target_rr'],scope['minimum_rr_required'])
+  self.assertEqual(scope['minimum_rr_required'],2)
+  self.assertEqual((scope['legacy_first_target_rr'],scope['legacy_second_target_rr']),(1.5,2.5))
+  self.assertIn('CANONICAL_COST_ADJUSTED_RR_NOT_VERIFIED',scope['blockers'])
   self.assertEqual(len(scope['blockers']),4)
 
 if __name__=="__main__":unittest.main()
