@@ -1,0 +1,42 @@
+{
+  "schema": "ATLAS_RECOVERY_LIVE_SAMPLE_V1",
+  "recovery_run": 50662381342,
+  "recovery_job": 156327843777,
+  "missing_close_detected_at": "2026-12-20T18:20:35.6437785+00:00",
+  "original_feed_age_seconds": 2232.900016,
+  "original_reason": "CURRENT_CLOSED_CANDLE_MISSING",
+  "collector_run": 50662402535,
+  "collector_job": 156327938423,
+  "recovered_source_commit": "242b0f2478179ab4a298500e5291b7b031d60c29",
+  "recovered_payload_sha256": "7c1d1a0af3a4403496f55a8cf8ca8e4d398e218b8514f18b8e6df6408a57cbd3",
+  "recovered_source_at": "2026-12-20T18:20:48.592517+00:00",
+  "observed_at": "2026-12-20T18:30:26.975391+00:00",
+  "assessment": {
+    "current": true,
+    "reason": "FRESH",
+    "age_seconds": 578.382874,
+    "execution_authorized": false
+  },
+  "core_clocks": [
+    {
+      "symbol": "ETH",
+      "closed_1h": "2026-12-20T18:00:00+00:00",
+      "closed_4h": "2026-12-20T16:00:00+00:00"
+    },
+    {
+      "symbol": "SOL",
+      "closed_1h": "2026-12-20T18:00:00+00:00",
+      "closed_4h": "2026-12-20T16:00:00+00:00"
+    },
+    {
+      "symbol": "BTC",
+      "closed_1h": "2026-12-20T18:00:00+00:00",
+      "closed_4h": "2026-12-20T16:00:00+00:00"
+    }
+  ],
+  "scope": "One actual recovery cycle and an independently re-read recovered snapshot; not a sustained freshness SLA or uptime guarantee.",
+  "collector_job_started_at": "2026-12-20T18:20:43+00:00",
+  "collector_job_completed_at": "2026-12-20T18:23:11+00:00",
+  "collector_success_after_request_seconds": 155.356222,
+  "duration_basis": "GitHub collector job completion after recovery request; upper bound on successful publish, not exact first-user availability."
+}

@@ -49,7 +49,8 @@
         "Iran equity source quote clocks are separate from retrieval clocks; TIME_UNVERIFIED rows cannot count as fresh price evidence",
         "FX remains independent of analysis transport availability: retain still-valid row clocks, permitted bounded canonical provider fallback, same-source timestamp conflict quarantine, 120s retry backoff and publication-time expiry revalidation",
         "Guarded recovery now requires original schema/hash/age and the existing canonical BTC/ETH/SOL current closed 1H/4H check. Seven boundary/schema/hash/future-clock tests pass. Actual 12:51 snapshot incorrectly labeled FRESH at 13:16 is reproduced as CURRENT_CLOSED_CANDLE_MISSING without changing cooldown, collector targets, risk thresholds or GRAM daily-history rules; orchestration is on main.",
-        "Actual guarded-recovery run 50662381342 at 18:20 UTC rejected a JEV feed aged 2,232.9 seconds (inside the 2,700-second transport TTL) for CURRENT_CLOSED_CANDLE_MISSING and requested the existing collector. Seven recovery tests passed in that run; dispatch is not itself a claim of completed recovery or sustained SLA."
+        "Actual guarded-recovery run 50662381342 at 18:20 UTC rejected a JEV feed aged 2,232.9 seconds (inside the 2,700-second transport TTL) for CURRENT_CLOSED_CANDLE_MISSING and requested the existing collector. Seven recovery tests passed in that run; dispatch is not itself a claim of completed recovery or sustained SLA.",
+        "Actual recovery completed: collector run 50662402535/job 156327938423 succeeded 155.356221 seconds after the recorded request; recovered source 242b0f2478179ab4a298500e5291b7b031d60c29 was independently read and passed current 1H/4H and original age checks. This single-cycle measurement is not a sustained SLA guarantee."
       ],
       "open": [
         "Sustained freshness SLA acceptance across multiple sessions",
@@ -91,13 +92,13 @@
         "Read-only actual realizedRate history for up to the latest 20 reference-paper windows, with exact archived contract identity, bounded pagination/cache, settlement-boundary uncertainty and reproducible frozen inputs; no predicted-rate fallback or Funding cash/PnL inference. Historical OKX backtest parser also rejects absent actual rates.",
         "Official OKX monthly funding-rate archive independently re-downloaded: 54/54 hashes match, 59 frozen sources verified, 1,704 observed rates per BTC/ETH/SOL contract and 40 API/archive overlaps per contract. Read-only rate evidence, not Funding cash or canonical strategy/OOS acceptance.",
         "Legacy 4H backtest output explicitly blocks V7 acceptance even with complete actual-rate coverage and 50+ trades: daily 220 evidence is not evaluated, legacy TP1/TP2 ladder is 1.5R/2.5R without canonical cost-adjusted RR certification, settlement-Mark cash is approximated and canonical JEV/independent holdout remain unverified. Synthetic approval-path regression added; legacy strategy and independent labs unchanged.",
-        "Retrospective same-contract OKX inputs: 53,214 closed bars across nine 1H/4H/UTC-daily series with 250-bar warmup, 180 public requests and no acquisition errors. Raw inputs and 9,867 deterministic BACKTEST decisions are preserved separately from Forward Paper. 2,056 canonical setups include 1,282 REVIEW and 774 WAIT, with overlapping rejection counts 748 daily-alignment and 43 cost-adjusted RR. No historical published-signal, actual-fill, return, funding-cash or unseen-holdout result is inferred."
+        "Retrospective same-contract OKX inputs: 53,214 closed bars across nine 1H/4H/UTC-daily series with 250-bar warmup, 180 public requests and no acquisition errors. Raw inputs and 9,867 deterministic BACKTEST decisions are preserved separately from Forward Paper. 2,056 canonical setups include 1,282 REVIEW and 774 WAIT, with overlapping rejection counts 748 daily-alignment and 43 cost-adjusted RR. No historical published-signal, actual-fill, return, funding-cash or unseen-holdout result is inferred.",
+        "Actual main-branch scheduled legacy research producer aligned in a2c920a58cb4d171ff6792d6e3603fe6a460fbc4: actual zero/negative realizedRate preserved, missing/forecast-only/nonfinite settlement rates rejected, entry-notional Funding approximation explicit and the old completion verdict blocked. Nine offline guards pass and exact-head Quality/Unified PR checks succeeded; no historical-performance approval is implied."
       ],
       "open": [
         "Prospective intrabar execution acceptance; current journal remains an hourly-close reference, separate OHLC counterfactual is not historical fill proof",
         "Costed canonical trade-outcome backtest and genuinely independent holdout; frozen retrospective decisions are not trade performance evidence",
-        "Settlement Mark-price and assessment-exposure provenance for Funding amounts; same-venue historical OHLC and canonical daily-history/strategy validation with an independent holdout remain open",
-        "Align the actual main-branch legacy research producer/parser with V7 acceptance restrictions before importing any newly completed archive-backed trade-performance artifact"
+        "Settlement Mark-price and assessment-exposure provenance for Funding amounts; same-venue historical OHLC and canonical daily-history/strategy validation with an independent holdout remain open"
       ],
       "data_blocked": [
         "Enough closed forward trades for statistical performance and OOS acceptance",
@@ -156,7 +157,10 @@
     "canonical_replay_path": "ops/evidence/jev-canonical-replay-20261220.json",
     "canonical_history_manifest": "ops/evidence/jev-history-manifest-20261220.json",
     "recovery_clock_main_commit": "32b1f1ff17a72807980b38fe66c1fed591c1dde0",
-    "recovery_clock_live_run": 50662381342
+    "recovery_clock_live_run": 50662381342,
+    "main_research_guard_commit": "a2c920a58cb4d171ff6792d6e3603fe6a460fbc4",
+    "main_research_guard_tests": 9,
+    "recovery_live_evidence": "ops/evidence/recovery-live-20261220.json"
   },
   "note": "This is an acceptance ledger, not a completion certificate. OPEN/DATA_BLOCKED/ACCESS_UNVERIFIED items must not be marketed as operational or statistically validated."
 }
