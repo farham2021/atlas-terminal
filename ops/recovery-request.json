@@ -1,5 +1,5 @@
 {
-  "reason": "Recovery only: core 1H/4H candle timestamps stale after grace period; SHA-256 not independently verified.",
-  "requested_at": "2026-12-19T22:46:15.521Z",
+  "reason": "Recovery only: core 1H/4H candles stale after grace period; SHA-256 not independently verified.",
+  "requested_at": "2026-12-20T09:46:02.011Z",
   "mode": "existing-read-only-feed"
 }
