@@ -3,6 +3,7 @@ No live orders, Telegram, or production-table writes. Fail closed on missing dat
 """
 import argparse,datetime,json,math,time,urllib.parse,urllib.request,calendar,sys
 from pathlib import Path
+from atlas.v61.funding_history import actual_rate
 from atlas_futures_v2 import MS,candles,indicators,make_setup,audit_one
 from atlas_futures_costs import ExecutionCostModel,evaluate_trade_net_r
 UTC=datetime.timezone.utc
@@ -81,7 +82,7 @@ def okx_funding(symbol,start_ms,end_ms):
   if not rows:break
   for row in rows:
    t=int(row["fundingTime"])
-   if start_ms<=t<end_ms:result[t]=float(row.get("realizedRate") or row["fundingRate"])
+   if start_ms<=t<end_ms:result[t]=actual_rate(row)
   oldest=min(int(x["fundingTime"]) for x in rows)
   if oldest>=cursor:raise RuntimeError("OKX funding pagination stalled")
   cursor=oldest-1

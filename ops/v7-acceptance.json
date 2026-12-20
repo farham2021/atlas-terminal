@@ -84,12 +84,13 @@
         "Separate evidence planes and timestamp-normalized walk-forward with input hash",
         "Production parameter mutation remains locked",
         "Read-only closed-hour OHLC range audit with archived entry-contract provenance, frozen inputs and deterministic reproduction; no inferred fills, touch order or replacement PnL",
-        "Existing paper execution simulator extended with timestamped bracket replay, gap-stop open prices, partial TP exits, explicit unknown-order conservative assumptions and deterministic frozen-input reproduction; counterfactual results remain outside Forward Paper performance and learning"
+        "Existing paper execution simulator extended with timestamped bracket replay, gap-stop open prices, partial TP exits, explicit unknown-order conservative assumptions and deterministic frozen-input reproduction; counterfactual results remain outside Forward Paper performance and learning",
+        "Read-only actual realizedRate history for up to the latest 20 reference-paper windows, with exact archived contract identity, bounded pagination/cache, settlement-boundary uncertainty and reproducible frozen inputs; no predicted-rate fallback or Funding cash/PnL inference. Historical OKX backtest parser also rejects absent actual rates."
       ],
       "open": [
         "Prospective intrabar execution acceptance; current journal remains an hourly-close reference, separate OHLC counterfactual is not historical fill proof",
         "Historical data backtest with reproducible independent holdout",
-        "Observed funding-history integration"
+        "Settlement Mark-price and assessment-exposure provenance for Funding amounts; full historical funding coverage for backtest/holdout remains unverified"
       ],
       "data_blocked": [
         "Enough closed forward trades for statistical performance and OOS acceptance",
@@ -133,12 +134,12 @@
     }
   ],
   "evidence": {
-    "production_base": "c3d4668afbd11c5443a8407d1087311287c4f926",
+    "production_base": "88ea6fce477d71df8f817214e9977c7651e47d40",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
-    "python_tests_current": 180,
+    "python_tests_current": 204,
     "baseline_path": "ops/v7-baseline.json",
     "preview_drill_path": "ops/v7-preview-drill.json",
     "resource_audit_path": "ops/v7-resource-audit.json",
