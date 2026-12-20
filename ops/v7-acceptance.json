@@ -114,7 +114,8 @@
         "Original news text/link retained; machine translation budget explicit",
         "Issuer-publication versus speculation/unverified labeling and event freshness",
         "Small nonzero prices are preserved in native V6.1 tables; no rounding to observed zero",
-        "V7 presentation integrates verified retrospective research aggregates and current phase acceptance inventory into the existing overview/performance panes. Build validates protocol, input/result and implementation hashes; no raw snapshots, private journals, API migration or historical performance claims are added. Existing V6.1 wire/storage identifiers remain compatible."
+        "V7 presentation integrates verified retrospective research aggregates and current phase acceptance inventory into the existing overview/performance panes. Build validates protocol, input/result and implementation hashes; no raw snapshots, private journals, API migration or historical performance claims are added. Existing V6.1 wire/storage identifiers remain compatible.",
+        "Performance pane retains live journal/PNL priority; retrospective research follows the current journal and is explicitly a separate evidence plane. Browser fixtures assert DOM order."
       ],
       "open": [
         "Custom watchlist and personal-alert acceptance audit",
@@ -143,7 +144,7 @@
     }
   ],
   "evidence": {
-    "production_base": "cfb5a0a5b1d1b08d61ec304b22d8b3d8b4449147",
+    "production_base": "0f89e0e0a07e47ef5403354f2cae508009afe861",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,

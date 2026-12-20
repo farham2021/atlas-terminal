@@ -22,7 +22,9 @@ for target in (out/"desk/index.html",out/"docs/index.html"):
     overview='<div data-v61-pane="overview" class="v61-pane">'
     performance='<div data-v61-pane="performance" class="v61-pane" hidden>'
     if page.count(overview)!=1 or page.count(performance)!=1:raise ValueError("V7_SURFACE_ANCHORS")
-    page=page.replace(overview,overview+v7_overview).replace(performance,performance+v7_research)
+    live_details='<div id="v61-performance-details"></div>'
+    if page.count(live_details)!=1:raise ValueError("V7_LIVE_JOURNAL_ANCHOR")
+    page=page.replace(overview,overview+v7_overview).replace(live_details,live_details+v7_research)
     target.write_text(page)
 shutil.copy2(root/"jev.html",out/"jev/index.html")
 shutil.copy2(root/"atlas-dashboard.html",out/"atlas-dashboard.html")
