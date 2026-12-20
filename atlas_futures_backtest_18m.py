@@ -6,6 +6,27 @@ from pathlib import Path
 from atlas_futures_v2 import MS,candles,indicators,make_setup,audit_one
 from atlas_futures_costs import ExecutionCostModel,evaluate_trade_net_r
 UTC=datetime.timezone.utc
+
+def actual_rate(row):
+ value=row.get("realizedRate")
+ if isinstance(value,bool):raise ValueError("ACTUAL_FUNDING_RATE_UNAVAILABLE")
+ try:value=float(value)
+ except (TypeError,ValueError,OverflowError):raise ValueError("ACTUAL_FUNDING_RATE_UNAVAILABLE")
+ if not math.isfinite(value) or abs(value)>1:raise ValueError("ACTUAL_FUNDING_RATE_UNAVAILABLE")
+ return value
+
+def validation_scope():
+ # This legacy evaluator is a separate 4H strategy, not canonical JEV/V7.
+ # Observed funding rates do not establish settlement mark prices or fills.
+ return {"status":"NOT_V7_ACCEPTED","full_mission_approved":False,
+         "production_parameter_changes":False,"strategy":"legacy_v2_wilder_atr_4h",
+         "minimum_daily_bars_required":220,"verified_daily_bars_supplied":False,
+         "minimum_rr_required":2,"legacy_first_target_rr":1.5,"legacy_second_target_rr":2.5,
+         "funding_cash_basis":"ENTRY_NOTIONAL_APPROXIMATION_NOT_SETTLEMENT_MARK",
+         "blockers":["DAILY_220_EVIDENCE_NOT_EVALUATED",
+                     "CANONICAL_COST_ADJUSTED_RR_NOT_VERIFIED",
+                     "FUNDING_SETTLEMENT_MARK_AND_ASSESSMENT_EXPOSURE_UNVERIFIED",
+                     "CANONICAL_JEV_EQUIVALENCE_AND_INDEPENDENT_HOLDOUT_NOT_VERIFIED"]}
 def get(path,params):
  url="https://api.bybit.com"+path+"?"+urllib.parse.urlencode(params)
  req=urllib.request.Request(url,headers={"User-Agent":"ATLAS-Research/2.0"})
@@ -81,7 +102,7 @@ def okx_funding(symbol,start_ms,end_ms):
   if not rows:break
   for row in rows:
    t=int(row["fundingTime"])
-   if start_ms<=t<end_ms:result[t]=float(row.get("realizedRate") or row["fundingRate"])
+   if start_ms<=t<end_ms:result[t]=actual_rate(row)
   oldest=min(int(x["fundingTime"]) for x in rows)
   if oldest>=cursor:raise RuntimeError("OKX funding pagination stalled")
   cursor=oldest-1
@@ -120,7 +141,7 @@ def simulate(symbol,bars,rates,split_ms,end_ms,provider="BYBIT_LINEAR",funding_m
   direction=1 if setup["side"]=="LONG" else -1
   signed_funding=sum(direction*r for t,r in rates if signal_at<t<=int(closed.timestamp()*1000)) if funding_mode=="empirical" else direction*0.0001*math.floor((closed-opened).total_seconds()/28800)
   duration=(closed-opened).total_seconds()
-  # Use exact signed funding cash flow as a proportion of entry notional;
+  # Approximate signed funding using entry notional; settlement marks and actual assessment exposure are unverified.
   # dynamic stop/market slippage is a stress assumption, not measured fills.
   atr_ratio=setup["indicators"]["atr14"]/setup["entry"]
   slip=min(.005,max(.0002,.1*atr_ratio))
@@ -128,7 +149,7 @@ def simulate(symbol,bars,rates,split_ms,end_ms,provider="BYBIT_LINEAR",funding_m
   result=evaluate_trade_net_r(setup["side"],setup["entry"],setup["sl"],outcome["exit_price"],opened,closed,outcome["status"]=="WIN_TP2",costs)
   funding_r=signed_funding/(abs(setup["entry"]-setup["sl"])/setup["entry"])
   net=result["net_r"]-funding_r
-  trades.append({"symbol":symbol,"signal_at":setup["signal_at"],"exit_at":outcome["exit_at"],"side":setup["side"],"status":outcome["status"],"gross_r":result["gross_r"],"net_r":round(net,6),"funding_r":round(funding_r,6),"slippage_rate":slip,"funding_mode":funding_mode})
+  trades.append({"symbol":symbol,"signal_at":setup["signal_at"],"exit_at":outcome["exit_at"],"side":setup["side"],"status":outcome["status"],"gross_r":result["gross_r"],"net_r":round(net,6),"funding_r":round(funding_r,6),"slippage_rate":slip,"funding_mode":funding_mode,"funding_cash_basis":"ENTRY_NOTIONAL_APPROXIMATION_NOT_SETTLEMENT_MARK"})
   i+=max(1,len([b for b in future if b[0]+MS<=int(closed.timestamp()*1000)]))
  return trades
 def metrics(trades):
@@ -170,6 +191,7 @@ def main():
  start=datetime.datetime.fromtimestamp((int(start.timestamp()*1000)//MS)*MS/1000,UTC)
  split=end-datetime.timedelta(days=183)
  summary={"start":start.isoformat(),"end":end.isoformat(),"oos_start":split.isoformat(),"symbols":{},"assumptions":"OKX/Bybit perpetual, scenario taker fees and ATR slippage; empirical signed funding only when complete, otherwise explicitly scenario 0.01%/8h. Scenario is NOT acceptance evidence; no real fills"}
+ summary["validation_scope"]=validation_scope()
  all_trades=[]
  for symbol in a.symbols.split(","):
   symbol=symbol.strip().upper()
@@ -198,7 +220,7 @@ def main():
  summary["aggregate_oos"]["minimum_sample_met"]=len(all_trades)>=50
  summary["all_symbols_covered"]=all("metrics" in x for x in summary["symbols"].values()) and len(summary["symbols"])>0
  summary["all_funding_empirical"]=summary["all_symbols_covered"] and all(x["coverage"]["funding_complete"] for x in summary["symbols"].values())
- summary["verdict"]="EMPIRICAL_RESEARCH_COMPLETE" if summary["all_funding_empirical"] and summary["aggregate_oos"]["minimum_sample_met"] else "INSUFFICIENT_SAMPLE" if summary["all_funding_empirical"] else "SCENARIO_ONLY_NOT_ACCEPTED" if summary["all_symbols_covered"] else "INCOMPLETE"
+ summary["verdict"]="RESEARCH_ONLY_NOT_V7_ACCEPTED" if summary["all_funding_empirical"] and summary["aggregate_oos"]["minimum_sample_met"] else "INSUFFICIENT_SAMPLE" if summary["all_funding_empirical"] else "SCENARIO_ONLY_NOT_ACCEPTED" if summary["all_symbols_covered"] else "INCOMPLETE"
  (out/"summary.json").write_text(json.dumps(summary,indent=2,ensure_ascii=False))
  (out/"trades.json").write_text(json.dumps(all_trades,indent=2))
  print(json.dumps(summary,ensure_ascii=False))
