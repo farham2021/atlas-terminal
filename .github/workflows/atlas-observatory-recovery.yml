@@ -2,7 +2,7 @@ name: ATLAS Observatory guarded feed recovery
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/atlas-observatory-recovery.yml']
+    paths: ['.github/workflows/atlas-observatory-recovery.yml','atlas_feed_recovery.py','tests/test_v61_recovery_clock.py']
   schedule:
     - cron: '8,23,38,53 * * * *'
   workflow_dispatch:
@@ -23,6 +23,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+      - name: Verify recovery clock boundary contracts
+        run: python -m unittest discover -s tests -p test_v61_recovery_clock.py -v
       - name: Check public feed integrity and request existing collectors only
         env:
           GH_TOKEN: ${{ github.token }}
@@ -30,13 +32,14 @@ jobs:
           python - <<'PY'
           import datetime as dt,hashlib,json,subprocess,urllib.request
           now=dt.datetime.now(dt.timezone.utc)
+          from atlas_feed_recovery import assess
           def stamp(branch,file,maximum):
               try:
                   req=urllib.request.Request('https://raw.githubusercontent.com/farham2021/atlas-terminal/'+branch+'/'+file,headers={'User-Agent':'ATLAS-Feed-Recovery/1.0','Cache-Control':'no-cache'})
                   with urllib.request.urlopen(req,timeout=12) as r: e=json.load(r)
-                  assert hashlib.sha256(e['payload'].encode()).hexdigest()==e['sha256']
-                  p=json.loads(e['payload']);t=dt.datetime.fromisoformat((p.get('ts_utc') or p.get('generated_at')).replace('Z','+00:00'))
-                  age=(now-t).total_seconds();return 0<=age<=maximum
+                  result=assess(e,branch,maximum,dt.datetime.now(dt.timezone.utc))
+                  print(branch,'RECOVERY_FEED',result['reason'],result['age_seconds'])
+                  return result['current']
               except Exception:return False
           targets=[('atlas-jev-feed','atlas_state.jev.json',2700,'atlas-jev-feed.yml'),('atlas-news-feed','latest.json',2700,'atlas-news-intelligence.yml'),('atlas-market-shadow','latest.json',1800,'atlas-market-shadow.yml'),('atlas-market-radar','latest.json',600,'atlas-market-radar.yml')]
           broad_fresh=stamp('atlas-market-shadow','latest.json',3600)
