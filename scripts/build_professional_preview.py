@@ -14,6 +14,16 @@ for src,dsts in [(root/"docs",[out/"desk",out/"docs"]),(root/"assets",[out/"asse
     for p in src.iterdir():
         if p.is_file() and p.suffix in allowed:
             for dst in dsts:shutil.copy2(p,dst/p.name)
+from v7_release_surface import render as render_v7
+release_sha=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
+v7_overview,v7_research=render_v7(root,release_sha)
+for target in (out/"desk/index.html",out/"docs/index.html"):
+    page=target.read_text()
+    overview='<div data-v61-pane="overview" class="v61-pane">'
+    performance='<div data-v61-pane="performance" class="v61-pane" hidden>'
+    if page.count(overview)!=1 or page.count(performance)!=1:raise ValueError("V7_SURFACE_ANCHORS")
+    page=page.replace(overview,overview+v7_overview).replace(performance,performance+v7_research)
+    target.write_text(page)
 shutil.copy2(root/"jev.html",out/"jev/index.html")
 shutil.copy2(root/"atlas-dashboard.html",out/"atlas-dashboard.html")
 (out/"index.html").write_text('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="0;url=./desk/"><title>ATLAS Professional Terminal</title></head><body><a href="./desk/">Launch ATLAS Terminal</a></body></html>',encoding="utf8")

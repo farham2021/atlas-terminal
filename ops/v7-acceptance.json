@@ -113,7 +113,8 @@
         "Existing allowed inline chart/data adapters retained",
         "Original news text/link retained; machine translation budget explicit",
         "Issuer-publication versus speculation/unverified labeling and event freshness",
-        "Small nonzero prices are preserved in native V6.1 tables; no rounding to observed zero"
+        "Small nonzero prices are preserved in native V6.1 tables; no rounding to observed zero",
+        "V7 presentation integrates verified retrospective research aggregates and current phase acceptance inventory into the existing overview/performance panes. Build validates protocol, input/result and implementation hashes; no raw snapshots, private journals, API migration or historical performance claims are added. Existing V6.1 wire/storage identifiers remain compatible."
       ],
       "open": [
         "Custom watchlist and personal-alert acceptance audit",
@@ -142,12 +143,12 @@
     }
   ],
   "evidence": {
-    "production_base": "b3d99233d01f2e861b75b30d4280564ef655f952",
+    "production_base": "cfb5a0a5b1d1b08d61ec304b22d8b3d8b4449147",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
-    "python_tests_current": 231,
+    "python_tests_current": 237,
     "baseline_path": "ops/v7-baseline.json",
     "preview_drill_path": "ops/v7-preview-drill.json",
     "resource_audit_path": "ops/v7-resource-audit.json",
