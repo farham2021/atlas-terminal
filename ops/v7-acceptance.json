@@ -85,12 +85,14 @@
         "Production parameter mutation remains locked",
         "Read-only closed-hour OHLC range audit with archived entry-contract provenance, frozen inputs and deterministic reproduction; no inferred fills, touch order or replacement PnL",
         "Existing paper execution simulator extended with timestamped bracket replay, gap-stop open prices, partial TP exits, explicit unknown-order conservative assumptions and deterministic frozen-input reproduction; counterfactual results remain outside Forward Paper performance and learning",
-        "Read-only actual realizedRate history for up to the latest 20 reference-paper windows, with exact archived contract identity, bounded pagination/cache, settlement-boundary uncertainty and reproducible frozen inputs; no predicted-rate fallback or Funding cash/PnL inference. Historical OKX backtest parser also rejects absent actual rates."
+        "Read-only actual realizedRate history for up to the latest 20 reference-paper windows, with exact archived contract identity, bounded pagination/cache, settlement-boundary uncertainty and reproducible frozen inputs; no predicted-rate fallback or Funding cash/PnL inference. Historical OKX backtest parser also rejects absent actual rates.",
+        "Official OKX monthly funding-rate archive independently re-downloaded: 54/54 hashes match, 59 frozen sources verified, 1,704 observed rates per BTC/ETH/SOL contract and 40 API/archive overlaps per contract. Read-only rate evidence, not Funding cash or canonical strategy/OOS acceptance.",
+        "Legacy 4H backtest output explicitly blocks V7 acceptance even with complete actual-rate coverage and 50+ trades: daily 220 evidence is not evaluated, legacy TP1 RR=1.5, settlement-Mark cash is approximated and canonical JEV/independent holdout remain unverified. Synthetic approval-path regression added; legacy strategy and independent labs unchanged."
       ],
       "open": [
         "Prospective intrabar execution acceptance; current journal remains an hourly-close reference, separate OHLC counterfactual is not historical fill proof",
         "Historical data backtest with reproducible independent holdout",
-        "Settlement Mark-price and assessment-exposure provenance for Funding amounts; full historical funding coverage for backtest/holdout remains unverified"
+        "Settlement Mark-price and assessment-exposure provenance for Funding amounts; same-venue historical OHLC and canonical daily-history/strategy validation with an independent holdout remain open"
       ],
       "data_blocked": [
         "Enough closed forward trades for statistical performance and OOS acceptance",
@@ -134,16 +136,18 @@
     }
   ],
   "evidence": {
-    "production_base": "f8f300feff65b4a36ecfd14161817dcb088d8f0a",
+    "production_base": "c3b07ce9ceca0b94a44e782125e4e248d996e010",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
-    "python_tests_current": 205,
+    "python_tests_current": 213,
     "baseline_path": "ops/v7-baseline.json",
     "preview_drill_path": "ops/v7-preview-drill.json",
     "resource_audit_path": "ops/v7-resource-audit.json",
-    "replay_provenance_path": "ops/v7-replay-provenance.json"
+    "replay_provenance_path": "ops/v7-replay-provenance.json",
+    "research_acceptance_tests": 5,
+    "funding_archive_audit": "ops/evidence/okx-funding-archive-20261220.json"
   },
   "note": "This is an acceptance ledger, not a completion certificate. OPEN/DATA_BLOCKED/ACCESS_UNVERIFIED items must not be marketed as operational or statistically validated."
 }

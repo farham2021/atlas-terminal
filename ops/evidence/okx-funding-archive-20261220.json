@@ -1,0 +1,323 @@
+{
+  "schema": "ATLAS_OFFICIAL_FUNDING_ARCHIVE_AUDIT_V1",
+  "verified_at": "2026-12-20T13:24:51.811284+00:00",
+  "capture_at": "2026-12-20T09:45:52.927593+00:00",
+  "input_gzip_sha256": "1dc60609e0ceb3fd44d28a7ab6a71c602cabe18ef7322536b908b389bd8a20a1",
+  "frozen_sources": 59,
+  "monthly_archives": 54,
+  "manifest_archive_set_match": true,
+  "raw_hashes_verified": 59,
+  "api_archive_overlap_events": {
+    "BTC-USDT": 40,
+    "ETH-USDT": 40,
+    "SOL-USDT": 40
+  },
+  "fresh_official_downloads": [
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202506/BTC-USDT-SWAP-fundingrates-2025-06.zip?v=1001",
+      "sha256": "7d9c0081d864be097539ee6021ace42709fdadce148cd5cabde12ee3603b9a2a",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202506/ETH-USDT-SWAP-fundingrates-2025-06.zip?v=1001",
+      "sha256": "f22b51be857973900ac52dc3f89c9cd0d9e9277420dc4c3eb311998ff4741137",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202506/SOL-USDT-SWAP-fundingrates-2025-06.zip?v=1001",
+      "sha256": "8966e19ecd764993cf1979da6691e17473189e7f209fdbb5d8117db9d699b93c",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202507/BTC-USDT-SWAP-fundingrates-2025-07.zip?v=1001",
+      "sha256": "2a3e346fdf88d6f864187af77bdbebe6d344b0c4eb29c950170c4d1447996cd7",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202507/ETH-USDT-SWAP-fundingrates-2025-07.zip?v=1001",
+      "sha256": "d0aa7a136c2bcf0dae5fb726d9a7ffa21d9c4beb9899fd9da6634d65d27e244e",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202507/SOL-USDT-SWAP-fundingrates-2025-07.zip?v=1001",
+      "sha256": "9d566866c5d3d16ef8645d8fc0ac1d06d7f797b5a17a7c927c97200a461ecd95",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202508/BTC-USDT-SWAP-fundingrates-2025-08.zip?v=1001",
+      "sha256": "61b5a9ba5cb039a8ca4210d7da1242c9d54178b2d1715b002a60b8474deee84f",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202508/ETH-USDT-SWAP-fundingrates-2025-08.zip?v=1001",
+      "sha256": "4986d973ba8cb2663fe759a211054129c6373fd14b5318ebea3f041929faf5db",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202508/SOL-USDT-SWAP-fundingrates-2025-08.zip?v=1001",
+      "sha256": "dcc41a3e85b4336d6905ba047d9dff02fc3fffbbca5ebbb2eb910cac49f3fde8",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202509/BTC-USDT-SWAP-fundingrates-2025-09.zip?v=1001",
+      "sha256": "dfa52059846715ce2dad12f7d7e19b1e1e9b892918bfdc1649d3b769289f86db",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202509/ETH-USDT-SWAP-fundingrates-2025-09.zip?v=1001",
+      "sha256": "611f5732d53339dc311b1e1f26beabcec14b76328bd4fb76acab77266ba728e2",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202509/SOL-USDT-SWAP-fundingrates-2025-09.zip?v=1001",
+      "sha256": "45a06173d672e1f7554b6e8821eafa595e788d60775d7669afc0af4ff39c3889",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202510/BTC-USDT-SWAP-fundingrates-2025-10.zip?v=1001",
+      "sha256": "0f8b4b0320ec74a42d93ea456913464abcfd52933ed316c11a44a1e48b6508ff",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202510/ETH-USDT-SWAP-fundingrates-2025-10.zip?v=1001",
+      "sha256": "1eabb36a3db56c5ba4636272b03e125547b4d7b789db808f41b889f718a884e1",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202510/SOL-USDT-SWAP-fundingrates-2025-10.zip?v=1001",
+      "sha256": "3084c2f08a62af94f41dd98a4fb5e48de731fd89141aaceb3c818bc4d05e245d",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202511/BTC-USDT-SWAP-fundingrates-2025-11.zip?v=1001",
+      "sha256": "63841ef6c22cc4f9f0ceb5806097f396dd4e9688c73daf96aa0c81079eb6af34",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202511/ETH-USDT-SWAP-fundingrates-2025-11.zip?v=1001",
+      "sha256": "cef6c1d69bd96e91d66cb211f03d2bf9f370fc8d3e50c2a69758d3fd6847d2ea",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202511/SOL-USDT-SWAP-fundingrates-2025-11.zip?v=1001",
+      "sha256": "238c4299231757a2dac7e6eb6a6204574a8197862c1ec1836c6e203bb052f930",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202512/BTC-USDT-SWAP-fundingrates-2025-12.zip?v=1001",
+      "sha256": "cc2da7d9a5309f30d1ad51c6e3768d842aa26edbd6e815180d65358579c6baea",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202512/ETH-USDT-SWAP-fundingrates-2025-12.zip?v=1001",
+      "sha256": "99d4a571761c1fe239f1c6f2d966c6e1acdec8faab4a383377782597b37300ff",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202512/SOL-USDT-SWAP-fundingrates-2025-12.zip?v=1001",
+      "sha256": "6bad8ac92207368bbdaa3af7b19cc5ca622565a826986eff7a17d406220e5b56",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202601/BTC-USDT-SWAP-fundingrates-2026-01.zip?v=1001",
+      "sha256": "950c317f3bcc039d9619e7ce8bcd3ecd9ab98e9225f6d2399834863b8d33acd3",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202601/ETH-USDT-SWAP-fundingrates-2026-01.zip?v=1001",
+      "sha256": "d094993940d725b6c7dfbef1883abe1a4ee61070f64ff0bca31d06169519dae7",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202601/SOL-USDT-SWAP-fundingrates-2026-01.zip?v=1001",
+      "sha256": "d1fec7609f459e56a9c0e31ab97aa612c9fabb23525faa1d1c4ff6e727d21fbf",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202602/BTC-USDT-SWAP-fundingrates-2026-02.zip?v=1001",
+      "sha256": "1d38823ac86f7ffcba41d68809ee4eb401d6b08cb0620285e86ad98e151e319e",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202602/ETH-USDT-SWAP-fundingrates-2026-02.zip?v=1001",
+      "sha256": "17bba29df94ca75ba8546009517b2d4734f8d21ff65e0b17bb641bf0dc7407b3",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202602/SOL-USDT-SWAP-fundingrates-2026-02.zip?v=1001",
+      "sha256": "3ce37d8d12eac0cbf0b569a9c74e68fd312c7c04e00fdd481190054d70e34dbd",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202603/BTC-USDT-SWAP-fundingrates-2026-03.zip?v=1001",
+      "sha256": "56c6d567c67f8ffb2ab3302679829a2ee54e001eb30b6ebc0e90ecd4092b0441",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202603/ETH-USDT-SWAP-fundingrates-2026-03.zip?v=1001",
+      "sha256": "255d073db855ab900d18a9c4123a2ebb1f4066b67184355dce6b3dba79ac2fad",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202603/SOL-USDT-SWAP-fundingrates-2026-03.zip?v=1001",
+      "sha256": "01828ee3f8dc1243c267870983e2843ac7026e13b3016864f315913a09b4b4b9",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202604/BTC-USDT-SWAP-fundingrates-2026-04.zip?v=1001",
+      "sha256": "af12d2b6b53a19f1fa04fce3a1b2f0d69f6f21cf3f190d58de8b7824a2ea6d92",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202604/ETH-USDT-SWAP-fundingrates-2026-04.zip?v=1001",
+      "sha256": "b53c5604d6bd7da01f7647c44b451bd4c8a323a672199c95e1939e93278f7100",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202604/SOL-USDT-SWAP-fundingrates-2026-04.zip?v=1001",
+      "sha256": "8c885336011111c9fb020f996ef69de453ebbde7adbdab5239d55f634f156c11",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202605/BTC-USDT-SWAP-fundingrates-2026-05.zip?v=1001",
+      "sha256": "40215f2064a024caaeda10eb9b851b6cec120246d37269ef3df8c51803ae17fd",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202605/ETH-USDT-SWAP-fundingrates-2026-05.zip?v=1001",
+      "sha256": "e3d94ba123507b55d93339a6df5f42d5c2a70ddec35b515c552cbd7f3ba5a22a",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202605/SOL-USDT-SWAP-fundingrates-2026-05.zip?v=1001",
+      "sha256": "f8dd01de3859831a84030b8b5b682c1f1b0bff6d9a41ceefdaf0764f069da535",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202606/BTC-USDT-SWAP-fundingrates-2026-06.zip?v=1001",
+      "sha256": "99b10cf9290831055a6cd46a33ced6b8784041949219aad5654448d3425710e4",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202606/ETH-USDT-SWAP-fundingrates-2026-06.zip?v=1001",
+      "sha256": "3d0cd86f6e2a4ca8c9fcdd3ba0bb2d0f6e8dee7bbda8560fc88ecf96019f35f7",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202606/SOL-USDT-SWAP-fundingrates-2026-06.zip?v=1001",
+      "sha256": "c583879a52c78285bfb68d210b18814e50b4a896969f57c59f5f0d72949b75ca",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202607/BTC-USDT-SWAP-fundingrates-2026-07.zip?v=1001",
+      "sha256": "ff589201cc39e79558645766b914426607418ea68fa8ad8649b5c614d16c31dd",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202607/ETH-USDT-SWAP-fundingrates-2026-07.zip?v=1001",
+      "sha256": "21ca20817e1bfb2203a593f92b6aa491e9299cdd0e588e73b8f0b2b31a3a4291",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202607/SOL-USDT-SWAP-fundingrates-2026-07.zip?v=1001",
+      "sha256": "6dde7a7e180fdee18282afe037b0b7961d761bea4a97df38022947f3dc13197a",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202608/BTC-USDT-SWAP-fundingrates-2026-08.zip?v=1001",
+      "sha256": "d3efe1c8f7cc04f7de45f4e3372bef5756dda310edc46403a84150534c75518e",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202608/ETH-USDT-SWAP-fundingrates-2026-08.zip?v=1001",
+      "sha256": "40b3d541784d52ec716df55b5fa9d68f9b99e97e60f2591cd38715473c9104a0",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202608/SOL-USDT-SWAP-fundingrates-2026-08.zip?v=1001",
+      "sha256": "1b32bb0f6f4eb405bc2d793e6bbb0673137f138ffcb17a2a4860e5fda516a799",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202609/BTC-USDT-SWAP-fundingrates-2026-09.zip?v=1001",
+      "sha256": "ce5a600e578678a73294a316592afea9cc2a7f0702bf15d56eb0c9ee68fa5a65",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202609/ETH-USDT-SWAP-fundingrates-2026-09.zip?v=1001",
+      "sha256": "ad47af2ea264612e4a5d9a559a0bb544a1f8129db435af175aecb86e338fe650",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202609/SOL-USDT-SWAP-fundingrates-2026-09.zip?v=1001",
+      "sha256": "30b4324ee4409a3ef14b6f9e9cc39b7384d0e8b8d5f7a6ea77d7e2430fc5f1d3",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202610/BTC-USDT-SWAP-fundingrates-2026-10.zip?v=1001",
+      "sha256": "42e24e9877a85ddcfd1e71af788c796c666891897c7669538461334a90fa0857",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202610/ETH-USDT-SWAP-fundingrates-2026-10.zip?v=1001",
+      "sha256": "c200b0f6c6111fa0159cd6cc965779454f8030d6207bd252ec82f0e52bbe6fe1",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202610/SOL-USDT-SWAP-fundingrates-2026-10.zip?v=1001",
+      "sha256": "ade482a11da8da3f9a4818b9afcffd970745c0dc6261a47bf5a83dcd0d004209",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202611/BTC-USDT-SWAP-fundingrates-2026-11.zip?v=1001",
+      "sha256": "4eae2f427e940f50daff37e024f67eb5a345bdf9c9cb3416b57d6ea6c7e36a37",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202611/ETH-USDT-SWAP-fundingrates-2026-11.zip?v=1001",
+      "sha256": "6c0cbf955ce42c7ae3a4c85d1233ed1ce26ab60a7c1470ead6b53a884d9a3d5f",
+      "status": "MATCH"
+    },
+    {
+      "url": "https://static.okx.com/cdn/okex/traderecords/swaprates/monthly/202611/SOL-USDT-SWAP-fundingrates-2026-11.zip?v=1001",
+      "sha256": "23be760170110c622affead837da19ca99082fb786f24b6ea5e5a42d2efbf6f6",
+      "status": "MATCH"
+    }
+  ],
+  "families": {
+    "BTC-USDT": {
+      "events": 1704,
+      "first_at": "2025-05-31T16:00:00+00:00",
+      "last_at": "2026-12-20T08:00:00+00:00",
+      "observed_min_gap_hours": 8.0,
+      "observed_max_gap_hours": 8.0,
+      "timestamp_gaps_not_8h": 0,
+      "rates_sha256": "3a9075ff4e926952c16e4fb69aa089005cd10219cdb41065ea88bf3ae6b44787"
+    },
+    "ETH-USDT": {
+      "events": 1704,
+      "first_at": "2025-05-31T16:00:00+00:00",
+      "last_at": "2026-12-20T08:00:00+00:00",
+      "observed_min_gap_hours": 8.0,
+      "observed_max_gap_hours": 8.0,
+      "timestamp_gaps_not_8h": 0,
+      "rates_sha256": "d1a80ff9297cc957c51104052ec7eef20e72e9fea4434d10a37d629af617fd63"
+    },
+    "SOL-USDT": {
+      "events": 1704,
+      "first_at": "2025-05-31T16:00:00+00:00",
+      "last_at": "2026-12-20T08:00:00+00:00",
+      "observed_min_gap_hours": 8.0,
+      "observed_max_gap_hours": 8.0,
+      "timestamp_gaps_not_8h": 0,
+      "rates_sha256": "245099106e45d12ef2edf2913a84582e027ae975479d084852ae3b35d8415aaa"
+    }
+  },
+  "funding_cash_verified": false,
+  "canonical_strategy_validated": false,
+  "oos_accepted": false,
+  "production_parameter_changes": false,
+  "scope": "Read-only rate-source provenance and observed timestamp coverage. Hashes are integrity checks, not publisher signatures. No settlement mark prices, fills, Funding cash, PnL or strategy performance is inferred.",
+  "fresh_download_matches": 54,
+  "status": "VERIFIED_RATE_ARCHIVE_ONLY"
+}
