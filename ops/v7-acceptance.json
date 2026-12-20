@@ -81,10 +81,11 @@
         "Repeated mark idempotence and stale mark rejection",
         "Separate evidence planes and timestamp-normalized walk-forward with input hash",
         "Production parameter mutation remains locked",
-        "Read-only closed-hour OHLC range audit with archived entry-contract provenance, frozen inputs and deterministic reproduction; no inferred fills, touch order or replacement PnL"
+        "Read-only closed-hour OHLC range audit with archived entry-contract provenance, frozen inputs and deterministic reproduction; no inferred fills, touch order or replacement PnL",
+        "Existing paper execution simulator extended with timestamped bracket replay, gap-stop open prices, partial TP exits, explicit unknown-order conservative assumptions and deterministic frozen-input reproduction; counterfactual results remain outside Forward Paper performance and learning"
       ],
       "open": [
-        "Intrabar execution simulator; current journal explicitly uses observed hourly-close reference prices",
+        "Prospective intrabar execution acceptance; current journal remains an hourly-close reference, separate OHLC counterfactual is not historical fill proof",
         "Historical data backtest with reproducible independent holdout",
         "Observed funding-history integration"
       ],
@@ -130,12 +131,12 @@
     }
   ],
   "evidence": {
-    "production_base": "5290c21829143d292d85736e2666c6bc7aba3be2",
+    "production_base": "856d009cc52590757769ecdfdbe80bb370d21e99",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
-    "python_tests_current": 123,
+    "python_tests_current": 148,
     "baseline_path": "ops/v7-baseline.json",
     "preview_drill_path": "ops/v7-preview-drill.json",
     "resource_audit_path": "ops/v7-resource-audit.json",

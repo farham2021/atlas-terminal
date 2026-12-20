@@ -3,8 +3,14 @@ import copy,datetime as dt,hashlib,re,math
 from atlas.v61.analytics import canonical,number,positive,stamp
 
 HOUR=3600000
-VERSION='OHLC_RANGE_AUDIT_V1'
+VERSION='OHLC_RANGE_AUDIT_V2'
+LEGACY_VERSION='OHLC_RANGE_AUDIT_V1'
 URL='https://www.okx.com/api/v5/market/history-candles'
+RECORD_FIELDS=('id','kind','symbol','venue','signal_id','snapshot_at','entered_at','closed_at','status','entry','initial_sl','tp1','tp2','side','fills','qty','cost_model')
+
+def record_fingerprint(record):
+    return hashlib.sha256(canonical({k:record.get(k) for k in RECORD_FIELDS}).encode()).hexdigest()
+
 SCOPE='Observed closed-hour ranges only. A level inside a range does not prove a fill or touch order. No PnL or production parameters are changed.'
 
 def identity(record,legacy):
@@ -82,7 +88,10 @@ def audit(record,evidence,provenance,now,observed_at=None):
     attainability='WITHIN_ENTRY_HOUR_RANGE_NOT_PROOF_OF_FILL' if rows[0][3]<=e<=rows[0][2] else 'REFERENCE_OUTSIDE_ENTRY_HOUR_RANGE'
     if not all(math.isfinite(x) for x in (mfe,mae)):raise ValueError('NONFINITE_REPLAY_RETURN')
     lag=(stamp(record['closed_at'])-stamp(first['SL'])).total_seconds() if record.get('status')=='CLOSED' and first.get('SL') else None
-    return {'status':'ENTRY_WINDOW_AMBIGUOUS' if entry_ambiguous else 'AUDITED_RANGE_ONLY','events':events,'first_touches':first,'entry_reference_attainability':attainability,'initial_partial_hour_excluded_from_excursions':entry_ms>start,'complete_post_entry_hours':full,'observed_mfe_pct':mfe if full else None,'observed_mae_pct':mae if full else None,'excursion_basis':'Complete closed post-entry hours only; not full tick-path MFE/MAE','reference_exit_minus_first_stop_touch_seconds':lag,'evaluated_until':dt.datetime.fromtimestamp(end/1000,dt.timezone.utc).isoformat(),'input_sha256':digest(evidence),'execution_authorized':False}
+    from atlas_paper_execution_v2 import simulate_bracket_path
+    try:scenario=simulate_bracket_path(record,rows,now)
+    except ValueError as error:scenario={'status':'UNAVAILABLE','reason':str(error),'execution_authorized':False}
+    return {'execution_scenario':scenario,'status':'ENTRY_WINDOW_AMBIGUOUS' if entry_ambiguous else 'AUDITED_RANGE_ONLY','events':events,'first_touches':first,'entry_reference_attainability':attainability,'initial_partial_hour_excluded_from_excursions':entry_ms>start,'complete_post_entry_hours':full,'observed_mfe_pct':mfe if full else None,'observed_mae_pct':mae if full else None,'excursion_basis':'Complete closed post-entry hours only; not full tick-path MFE/MAE','reference_exit_minus_first_stop_touch_seconds':lag,'evaluated_until':dt.datetime.fromtimestamp(end/1000,dt.timezone.utc).isoformat(),'input_sha256':digest(evidence),'execution_authorized':False}
 
 def fetch_history(instrument,start,end,now,read,budget):
     cursor=end;rows={}
@@ -114,15 +123,15 @@ def collect(journal,previous,legacy,now,read):
     old_inputs=previous.get('inputs');old_inputs=old_inputs if isinstance(old_inputs,dict) else {}
     results={};inputs={};budget={'remaining':8}
     for record in journal.get('records',[])[-20:]:
-        rid=record['id'];reference=copy.deepcopy({k:record.get(k) for k in ('id','kind','symbol','venue','signal_id','snapshot_at','entered_at','closed_at','status','entry','initial_sl','tp1','tp2','side','fills')})
+        rid=record['id'];reference=copy.deepcopy({k:record.get(k) for k in RECORD_FIELDS})
         base={'id':rid,'symbol':record.get('symbol'),'reference_status':record.get('status'),'reference_record':reference,'kind':'READ_ONLY_RANGE_AUDIT','version':VERSION}
         try:
             provenance=identity(record,legacy);start,end,_=window(record,now)
-            fingerprint=hashlib.sha256(canonical({k:record.get(k) for k in ('id','symbol','venue','signal_id','snapshot_at','entered_at','closed_at','status','entry','initial_sl','tp1','tp2','side','fills')}).encode()).hexdigest()
+            fingerprint=record_fingerprint(record)
             try:
                 cached=old.get(rid) or {};input_hash=cached.get('input_sha256');cached_input=old_inputs.get(input_hash)
                 covered=cached_input and cached_input.get('bars') and cached_input['bars'][0][0]==start and cached_input['bars'][-1][0]+HOUR==end
-                if cached.get('version')==VERSION and covered and digest(cached_input)==input_hash:
+                if cached.get('version') in (VERSION,LEGACY_VERSION) and covered and digest(cached_input)==input_hash:
                     # Revalidate clocks, coverage and identity even when no network is needed.
                     result=audit(record,cached_input,provenance,now,max(now,dt.datetime.now(dt.timezone.utc)))
                     result.update(base,provenance=provenance,record_sha256=fingerprint,cache_used=True)
@@ -138,14 +147,16 @@ def collect(journal,previous,legacy,now,read):
         except Exception as error:
             reason=str(error) if isinstance(error,ValueError) and re.fullmatch(r'[A-Z0-9_]{1,80}',str(error)) else type(error).__name__
             results[rid]={**base,'status':'DEFERRED' if reason=='REQUEST_BUDGET_DEFERRED' else 'UNAVAILABLE','reason':reason}
-    return {'schema':VERSION,'generated_at':max(now,dt.datetime.now(dt.timezone.utc)).isoformat(),'as_of':now.isoformat(),'journal_observed_at':journal.get('generated_at'),'scope':SCOPE,'mode':'READ_ONLY_RESEARCH','execution_authorized':False,'max_recent_records':20,'requests_used':8-budget['remaining'],'results':results,'inputs':inputs,'funding':'NOT_OBSERVED; no PnL calculated','original_journal_mutated':False}
+    return {'schema':VERSION,'generated_at':max(now,dt.datetime.now(dt.timezone.utc)).isoformat(),'as_of':now.isoformat(),'journal_observed_at':journal.get('generated_at'),'scope':SCOPE,'mode':'READ_ONLY_RESEARCH','execution_authorized':False,'max_recent_records':20,'requests_used':8-budget['remaining'],'results':results,'inputs':inputs,'funding':'NOT_OBSERVED; separate scenario PnL excludes funding, original journal PnL is unchanged','original_journal_mutated':False}
 
 def reproduce(bundle,record_id):
     """Recompute a stored observation using only its frozen inputs; no network."""
-    if bundle.get('schema')!=VERSION:raise ValueError('REPLAY_SCHEMA')
+    if bundle.get('schema') not in (VERSION,LEGACY_VERSION):raise ValueError('REPLAY_SCHEMA')
     result=bundle['results'][record_id];evidence=bundle['inputs'][result['input_sha256']]
     if digest(evidence)!=result['input_sha256']:raise ValueError('REPLAY_INPUT_HASH')
     identity(result['reference_record'],{'schema':'ATLAS_V7_REPLAY_SOURCE_PROVENANCE_V1','records':{record_id:result['provenance']}})
+    if bundle['schema']==VERSION and record_fingerprint(result['reference_record'])!=result['record_sha256']:raise ValueError('REPLAY_RECORD_HASH')
     calculated=audit(result['reference_record'],evidence,result['provenance'],stamp(bundle['as_of']),stamp(bundle['generated_at']))
+    if bundle['schema']==LEGACY_VERSION:calculated.pop('execution_scenario',None)
     if any(result.get(k)!=v for k,v in calculated.items()):raise ValueError('REPLAY_RESULT_MISMATCH')
     return calculated
