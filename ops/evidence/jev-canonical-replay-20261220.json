@@ -1,0 +1,1059 @@
+{
+  "schema": "ATLAS_CANONICAL_JEV_DECISION_REPLAY_V1",
+  "status": "REPRODUCED_DECISIONS_ONLY",
+  "code_commit": "b3d99233d01f2e861b75b30d4280564ef655f952",
+  "protocol_sha256": "74a9f0fa06084fbd7788e45c4d76564dcfa79d75c06e9e086da4869e23a8c9eb",
+  "input_series_sha256": "816a33550091f7631b7a00311b4d2b4a157097736eb54654c5edb4b83beb8f80",
+  "research_start": "2025-06-20T12:00:00+00:00",
+  "research_end": "2026-12-20T12:00:00+00:00",
+  "decisions": 9867,
+  "state_counts": {
+    "WAIT": 8585,
+    "REVIEW": 1282
+  },
+  "wait_reasons": {
+    "side": 7811,
+    "alignment": 8559,
+    "geometry": 7811,
+    "rr_gross": 7811,
+    "rr_after_cost": 7854,
+    "entry_distance": 7811
+  },
+  "decision_rows_sha256": "1cb57c44f031cfb438c1a16211445f3036ec602b81b565d2e51788bcf9a910d6",
+  "numeric_audit_samples": 27,
+  "numeric_audit_matches": 27,
+  "numeric_audits": [
+    {
+      "symbol": "BTC",
+      "timeframe": "4H",
+      "as_of": "2025-06-20T12:00:00+00:00",
+      "input_sha256": "783f0bb651d5a3c140b2495b3a672a8333c9937a511aec89c9477ca9aa08b123",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 105932.4,
+          "reference": 105932.4,
+          "absolute_error": 0.0,
+          "tolerance": 1.0595102645149231e-05
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 105713.91877459388,
+          "reference": 105713.9187745939,
+          "absolute_error": 1.4551915228366852e-11,
+          "tolerance": 1.057325452260862e-05
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 55.516209361654994,
+          "reference": 55.516209361654994,
+          "absolute_error": 0.0,
+          "tolerance": 5.552530430867273e-09
+        },
+        "atr14": {
+          "status": "PASS",
+          "reported": 1035.2862701191402,
+          "reference": 1035.2862701191398,
+          "absolute_error": 4.547473508864641e-13,
+          "tolerance": 1.0539127216114494e-07
+        },
+        "percent_b": {
+          "status": "PASS",
+          "reported": 0.8922547144511386,
+          "reference": 0.8922547144511375,
+          "absolute_error": 1.1102230246251565e-15,
+          "tolerance": 8.925389315454415e-11
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "BTC",
+      "timeframe": "1H",
+      "as_of": "2025-06-20T12:00:00+00:00",
+      "input_sha256": "52667ec36144532ddbf351373b6b84022ee9bce553a447df00c3140c3a5b8bca",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 105932.4,
+          "reference": 105932.4,
+          "absolute_error": 0.0,
+          "tolerance": 1.0595102645149231e-05
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 105860.44045320801,
+          "reference": 105860.44045320801,
+          "absolute_error": 0.0,
+          "tolerance": 1.0587906690470032e-05
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 70.11613810301485,
+          "reference": 70.11613810301486,
+          "absolute_error": 1.4210854715202004e-14,
+          "tolerance": 7.013432799705033e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "BTC",
+      "timeframe": "1Dutc",
+      "as_of": "2025-06-20T12:00:00+00:00",
+      "input_sha256": "22302a2bd396a0d3271d67f43b247be3f8038686a681937e7121307d184274ba",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 104600.1,
+          "reference": 104600.1,
+          "absolute_error": 0.0,
+          "tolerance": 1.0461872645149231e-05
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 95618.17190531368,
+          "reference": 95618.17190531365,
+          "absolute_error": 2.9103830456733704e-11,
+          "tolerance": 9.563679835680595e-06
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 47.67782618849785,
+          "reference": 47.67782618849785,
+          "absolute_error": 0.0,
+          "tolerance": 4.768692113551558e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "ETH",
+      "timeframe": "4H",
+      "as_of": "2025-06-20T12:00:00+00:00",
+      "input_sha256": "95314b11124c16a43146aee1d84e628b9ddab130de0c4e9748fe75e44faeef66",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 2548.89,
+          "reference": 2548.89,
+          "absolute_error": 0.0,
+          "tolerance": 2.5494720766091347e-07
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 2559.8678240385207,
+          "reference": 2559.8678240385216,
+          "absolute_error": 9.094947017729282e-13,
+          "tolerance": 2.560449900647656e-07
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 52.16069264335784,
+          "reference": 52.160692643357834,
+          "absolute_error": 7.105427357601002e-15,
+          "tolerance": 5.2169787590375565e-09
+        },
+        "atr14": {
+          "status": "PASS",
+          "reported": 45.58141470060991,
+          "reference": 45.58141470060991,
+          "absolute_error": 0.0,
+          "tolerance": 4.616349130974459e-09
+        },
+        "percent_b": {
+          "status": "PASS",
+          "reported": 0.7988333069887597,
+          "reference": 0.7988333069887621,
+          "absolute_error": 2.4424906541753444e-15,
+          "tolerance": 7.991175240830661e-11
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "ETH",
+      "timeframe": "1H",
+      "as_of": "2025-06-20T12:00:00+00:00",
+      "input_sha256": "7edd1077a4b3e7f0814987609c001e261f073d131ce338f12589413bfd0a13a2",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 2548.89,
+          "reference": 2548.89,
+          "absolute_error": 0.0,
+          "tolerance": 2.5494720766091347e-07
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 2579.754478666974,
+          "reference": 2579.7544786669746,
+          "absolute_error": 4.547473508864641e-13,
+          "tolerance": 2.5803365552761096e-07
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 62.87596859574713,
+          "reference": 62.875968595747146,
+          "absolute_error": 1.4210854715202004e-14,
+          "tolerance": 6.288506354276488e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "ETH",
+      "timeframe": "1Dutc",
+      "as_of": "2025-06-20T12:00:00+00:00",
+      "input_sha256": "6dda54f55d8cbd400249c67daf9102ce431418662e6be62fa70fea9f548af6ec",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 2519.93,
+          "reference": 2519.93,
+          "absolute_error": 0.0,
+          "tolerance": 2.5210941532182693e-07
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 2632.0076371090336,
+          "reference": 2632.0076371090336,
+          "absolute_error": 0.0,
+          "tolerance": 2.633171790327303e-07
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 48.839585529731494,
+          "reference": 48.839585529731494,
+          "absolute_error": 0.0,
+          "tolerance": 4.884868047674922e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "SOL",
+      "timeframe": "4H",
+      "as_of": "2025-06-20T12:00:00+00:00",
+      "input_sha256": "85407162ad035bd9f3852323c399b53aab285aa79eb9a57b34642fba76a53b11",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 148.09,
+          "reference": 148.09,
+          "absolute_error": 0.0,
+          "tolerance": 1.4812637978807092e-08
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 159.26359687251062,
+          "reference": 159.26359687251065,
+          "absolute_error": 2.842170943040401e-14,
+          "tolerance": 1.5929997666058158e-08
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 50.71434433109082,
+          "reference": 50.714344331090814,
+          "absolute_error": 7.105427357601002e-15,
+          "tolerance": 5.072343927810855e-09
+        },
+        "atr14": {
+          "status": "PASS",
+          "reported": 3.0238202075331477,
+          "reference": 3.0238202075331477,
+          "absolute_error": 0.0,
+          "tolerance": 3.060199995604065e-10
+        },
+        "percent_b": {
+          "status": "PASS",
+          "reported": 0.6351247928429206,
+          "reference": 0.6351247928429214,
+          "absolute_error": 8.881784197001252e-16,
+          "tolerance": 6.354090099372256e-11
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "SOL",
+      "timeframe": "1H",
+      "as_of": "2025-06-20T12:00:00+00:00",
+      "input_sha256": "111ec5809d78169d3328c831d3fd438c29122278254f16eb15ac92d05e95cb98",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 148.09,
+          "reference": 148.09,
+          "absolute_error": 0.0,
+          "tolerance": 1.4812637978807092e-08
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 150.24229887041668,
+          "reference": 150.24229887041668,
+          "absolute_error": 0.0,
+          "tolerance": 1.502786786584876e-08
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 61.50281561935389,
+          "reference": 61.502815619353896,
+          "absolute_error": 7.105427357601002e-15,
+          "tolerance": 6.151191056637163e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "SOL",
+      "timeframe": "1Dutc",
+      "as_of": "2025-06-20T12:00:00+00:00",
+      "input_sha256": "df279d93d58461c0f60dadc50f2c7a29868b82c37bd071efe77f4d13767e96a3",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 146.96,
+          "reference": 146.96,
+          "absolute_error": 0.0,
+          "tolerance": 1.4703275957614185e-08
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 172.95957388329182,
+          "reference": 172.9595738832918,
+          "absolute_error": 2.842170943040401e-14,
+          "tolerance": 1.7303233345943364e-08
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 42.15686371496811,
+          "reference": 42.15686371496812,
+          "absolute_error": 7.105427357601002e-15,
+          "tolerance": 4.2165958661985845e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "BTC",
+      "timeframe": "4H",
+      "as_of": "2026-03-21T12:00:00+00:00",
+      "input_sha256": "5fdd07fecb07d05c22e62c7c7e2ab6f01c3b99e1ac082ae18cff7361fd0606b0",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 70618.1,
+          "reference": 70618.1,
+          "absolute_error": 0.0,
+          "tolerance": 7.0636726451492315e-06
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 69544.51996503143,
+          "reference": 69544.51996503145,
+          "absolute_error": 1.4551915228366852e-11,
+          "tolerance": 6.956314641652376e-06
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 45.30401430130559,
+          "reference": 45.30401430130559,
+          "absolute_error": 0.0,
+          "tolerance": 4.5313109248323326e-09
+        },
+        "atr14": {
+          "status": "PASS",
+          "reported": 954.4403897778582,
+          "reference": 954.4403897778583,
+          "absolute_error": 1.1368683772161603e-13,
+          "tolerance": 9.730668412701679e-08
+        },
+        "percent_b": {
+          "status": "PASS",
+          "reported": 0.460896708690589,
+          "reference": 0.46089670869058846,
+          "absolute_error": 5.551115123125783e-16,
+          "tolerance": 4.6118092578489254e-11
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "BTC",
+      "timeframe": "1H",
+      "as_of": "2026-03-21T12:00:00+00:00",
+      "input_sha256": "e065b874db4b31d1cf790669a1a8e38db231143b5512334ffb3730474d3d931b",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 70618.1,
+          "reference": 70618.1,
+          "absolute_error": 0.0,
+          "tolerance": 7.0636726451492315e-06
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 71202.15032905842,
+          "reference": 71202.15032905842,
+          "absolute_error": 0.0,
+          "tolerance": 7.122077678055074e-06
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 53.18175756991298,
+          "reference": 53.181757569912996,
+          "absolute_error": 1.4210854715202004e-14,
+          "tolerance": 5.319085251693073e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "BTC",
+      "timeframe": "1Dutc",
+      "as_of": "2026-03-21T12:00:00+00:00",
+      "input_sha256": "016e3aa6e920f7a841f9a5cb4b6fdd8ba9fd3ff3b06ce0c1b474f315b8843ab0",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 70476.2,
+          "reference": 70476.2,
+          "absolute_error": 0.0,
+          "tolerance": 7.049482645149231e-06
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 90817.43865171059,
+          "reference": 90817.43865171056,
+          "absolute_error": 2.9103830456733704e-11,
+          "tolerance": 9.083606510320287e-06
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 49.77925179408724,
+          "reference": 49.77925179408724,
+          "absolute_error": 0.0,
+          "tolerance": 4.978834674110497e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "ETH",
+      "timeframe": "4H",
+      "as_of": "2026-03-21T12:00:00+00:00",
+      "input_sha256": "96426873ee481679b6530eeb2a0610301846c0852c317f7ed60926cd7e304add",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 2156.45,
+          "reference": 2156.45,
+          "absolute_error": 0.0,
+          "tolerance": 2.1570320766091346e-07
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 2070.3564488324946,
+          "reference": 2070.3564488324955,
+          "absolute_error": 9.094947017729282e-13,
+          "tolerance": 2.0709385254416304e-07
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 45.228401647340675,
+          "reference": 45.22840164734067,
+          "absolute_error": 7.105427357601002e-15,
+          "tolerance": 4.52374965943584e-09
+        },
+        "atr14": {
+          "status": "PASS",
+          "reported": 39.129723515123,
+          "reference": 39.12972351512299,
+          "absolute_error": 7.105427357601002e-15,
+          "tolerance": 3.9711800124257665e-09
+        },
+        "percent_b": {
+          "status": "PASS",
+          "reported": 0.42648321470033485,
+          "reference": 0.42648321470033373,
+          "absolute_error": 1.1102230246251565e-15,
+          "tolerance": 4.2676743179463776e-11
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "ETH",
+      "timeframe": "1H",
+      "as_of": "2026-03-21T12:00:00+00:00",
+      "input_sha256": "e898a999c9d966aa1c18a005cf5a063acb225969239948dabd90e5c13b2ff0a7",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 2156.45,
+          "reference": 2156.45,
+          "absolute_error": 0.0,
+          "tolerance": 2.1570320766091346e-07
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 2153.940486120751,
+          "reference": 2153.94048612075,
+          "absolute_error": 9.094947017729282e-13,
+          "tolerance": 2.1545225627298847e-07
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 55.16433645084864,
+          "reference": 55.16433645084863,
+          "absolute_error": 7.105427357601002e-15,
+          "tolerance": 5.5173431397866364e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "ETH",
+      "timeframe": "1Dutc",
+      "as_of": "2026-03-21T12:00:00+00:00",
+      "input_sha256": "f10e781858db0d1cbd0d658210788c5cdd5908d53eede4cdfb35643a974ef8a6",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 2145.0,
+          "reference": 2145.0,
+          "absolute_error": 0.0,
+          "tolerance": 2.1461641532182693e-07
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 3039.3089502904286,
+          "reference": 3039.3089502904304,
+          "absolute_error": 1.8189894035458565e-12,
+          "tolerance": 3.0404731035086996e-07
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 51.83775050045571,
+          "reference": 51.83775050045571,
+          "absolute_error": 0.0,
+          "tolerance": 5.1846845447473445e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "SOL",
+      "timeframe": "4H",
+      "as_of": "2026-03-21T12:00:00+00:00",
+      "input_sha256": "b0ce9e42e000d8be02997a9f3b57397e3dab317d6af85fe08cd602536b464bcb",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 89.9,
+          "reference": 89.9,
+          "absolute_error": 0.0,
+          "tolerance": 8.991818989403547e-09
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 86.86348924808551,
+          "reference": 86.86348924808549,
+          "absolute_error": 2.842170943040401e-14,
+          "tolerance": 8.688167914212095e-09
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 48.649631639226605,
+          "reference": 48.64963163922661,
+          "absolute_error": 7.105427357601002e-15,
+          "tolerance": 4.865872658624434e-09
+        },
+        "atr14": {
+          "status": "PASS",
+          "reported": 1.5582876976067415,
+          "reference": 1.5582876976067408,
+          "absolute_error": 6.661338147750939e-16,
+          "tolerance": 1.5764775916421993e-10
+        },
+        "percent_b": {
+          "status": "PASS",
+          "reported": 0.5251936938124263,
+          "reference": 0.525193693812426,
+          "absolute_error": 3.3306690738754696e-16,
+          "tolerance": 5.2547791090673005e-11
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "SOL",
+      "timeframe": "1H",
+      "as_of": "2026-03-21T12:00:00+00:00",
+      "input_sha256": "332ca60d98abee0e2f846584e36a1e8479a29118cf2b785e7d20d6aabf37f198",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 89.9,
+          "reference": 89.9,
+          "absolute_error": 0.0,
+          "tolerance": 8.991818989403547e-09
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 89.56996059646738,
+          "reference": 89.56996059646735,
+          "absolute_error": 2.842170943040401e-14,
+          "tolerance": 8.958815049050282e-09
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 53.25194143344122,
+          "reference": 53.2519414334412,
+          "absolute_error": 1.4210854715202004e-14,
+          "tolerance": 5.3261036380458935e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "SOL",
+      "timeframe": "1Dutc",
+      "as_of": "2026-03-21T12:00:00+00:00",
+      "input_sha256": "dc62a85d5a4c291e30577094f241d2cf3ca09b0d7e3b6b8351b43639db3447ac",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 89.79,
+          "reference": 89.79,
+          "absolute_error": 0.0,
+          "tolerance": 8.982637978807092e-09
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 138.07276533865692,
+          "reference": 138.07276533865692,
+          "absolute_error": 0.0,
+          "tolerance": 1.3810914512672784e-08
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 51.29677901711672,
+          "reference": 51.29677901711671,
+          "absolute_error": 7.105427357601002e-15,
+          "tolerance": 5.130587396413445e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "BTC",
+      "timeframe": "4H",
+      "as_of": "2026-12-20T12:00:00+00:00",
+      "input_sha256": "c7e50d3fce86f9193f6293d21aa44685c408be1eb7db3e687ef8a101bfbd48c6",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 46482.6,
+          "reference": 46482.6,
+          "absolute_error": 0.0,
+          "tolerance": 4.650122645149231e-06
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 54221.25523693593,
+          "reference": 54221.25523693594,
+          "absolute_error": 7.275957614183426e-12,
+          "tolerance": 5.423988168842825e-06
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 53.91330137511868,
+          "reference": 53.91330137511869,
+          "absolute_error": 1.4210854715202004e-14,
+          "tolerance": 5.392239632213642e-09
+        },
+        "atr14": {
+          "status": "PASS",
+          "reported": 887.9278139972504,
+          "reference": 887.9278139972504,
+          "absolute_error": 0.0,
+          "tolerance": 9.0655426548956e-08
+        },
+        "percent_b": {
+          "status": "PASS",
+          "reported": 0.6338751788411373,
+          "reference": 0.633875178841138,
+          "absolute_error": 6.661338147750939e-16,
+          "tolerance": 6.34159395935442e-11
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "BTC",
+      "timeframe": "1H",
+      "as_of": "2026-12-20T12:00:00+00:00",
+      "input_sha256": "9cf37745c07e1224dcc473a98196d720374f6db18d6ef1e407c5689bddda6e04",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 46482.6,
+          "reference": 46482.6,
+          "absolute_error": 0.0,
+          "tolerance": 4.649191322574615e-06
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 46401.09761009396,
+          "reference": 46401.09761009396,
+          "absolute_error": 0.0,
+          "tolerance": 4.641041083584012e-06
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 45.22323729141208,
+          "reference": 45.22323729141207,
+          "absolute_error": 1.4210854715202004e-14,
+          "tolerance": 4.52323322384298e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "BTC",
+      "timeframe": "1Dutc",
+      "as_of": "2026-12-20T12:00:00+00:00",
+      "input_sha256": "aa04f646f096996e88bb125ba7a271015f4301265ac710c7f8e27fba18ad3056",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 47059.1,
+          "reference": 47059.1,
+          "absolute_error": 0.0,
+          "tolerance": 4.707772645149231e-06
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 67439.34027566406,
+          "reference": 67439.34027566404,
+          "absolute_error": 1.4551915228366852e-11,
+          "tolerance": 6.745796672715636e-06
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 37.720094981256935,
+          "reference": 37.720094981256935,
+          "absolute_error": 0.0,
+          "tolerance": 3.772918992827466e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "ETH",
+      "timeframe": "4H",
+      "as_of": "2026-12-20T12:00:00+00:00",
+      "input_sha256": "ccf08888ba1e3fcbfce4839b6f8e1c5d581e3d4d55f00039320a7c1a4498b7b5",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 1551.87,
+          "reference": 1551.87,
+          "absolute_error": 0.0,
+          "tolerance": 1.5524520766091347e-07
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 1606.8067476762387,
+          "reference": 1606.8067476762392,
+          "absolute_error": 4.547473508864641e-13,
+          "tolerance": 1.6073888242853738e-07
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 62.39197225525581,
+          "reference": 62.39197225525581,
+          "absolute_error": 0.0,
+          "tolerance": 6.240106720227354e-09
+        },
+        "atr14": {
+          "status": "PASS",
+          "reported": 35.23666109684423,
+          "reference": 35.23666109684422,
+          "absolute_error": 7.105427357601002e-15,
+          "tolerance": 3.5818737705978897e-09
+        },
+        "percent_b": {
+          "status": "PASS",
+          "reported": 0.7199679603247814,
+          "reference": 0.719967960324781,
+          "absolute_error": 3.3306690738754696e-16,
+          "tolerance": 7.202521774190851e-11
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "ETH",
+      "timeframe": "1H",
+      "as_of": "2026-12-20T12:00:00+00:00",
+      "input_sha256": "a145937159d4cad9ca06237908c51f64ca59d17e0d925ca46a8c0d66ef7bca52",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 1551.87,
+          "reference": 1551.87,
+          "absolute_error": 0.0,
+          "tolerance": 1.5521610383045673e-07
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 1476.8034082219995,
+          "reference": 1476.803408222,
+          "absolute_error": 4.547473508864641e-13,
+          "tolerance": 1.4770944465265674e-07
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 54.109975498498265,
+          "reference": 54.10997549849825,
+          "absolute_error": 1.4210854715202004e-14,
+          "tolerance": 5.411907044551598e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "ETH",
+      "timeframe": "1Dutc",
+      "as_of": "2026-12-20T12:00:00+00:00",
+      "input_sha256": "222b65738c9abcc7ec0d42e60e3f9ac75bbef64cf772d870d8cd89c65532b6cf",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 1563.39,
+          "reference": 1563.39,
+          "absolute_error": 0.0,
+          "tolerance": 1.5639720766091348e-07
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 1983.5585517938307,
+          "reference": 1983.5585517938312,
+          "absolute_error": 4.547473508864641e-13,
+          "tolerance": 1.9841406284029658e-07
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 50.47999241032828,
+          "reference": 50.47999241032828,
+          "absolute_error": 0.0,
+          "tolerance": 5.048908735734601e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "SOL",
+      "timeframe": "4H",
+      "as_of": "2026-12-20T12:00:00+00:00",
+      "input_sha256": "a10cb8bb94a842aa797758f4e0da9af015d0c97b0677d6ee4cbc9f27ab1e5330",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 59.86,
+          "reference": 59.86,
+          "absolute_error": 0.0,
+          "tolerance": 5.987818989403546e-09
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 65.246085873655,
+          "reference": 65.24608587365502,
+          "absolute_error": 1.4210854715202004e-14,
+          "tolerance": 6.526427576769048e-09
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 61.50670553445424,
+          "reference": 61.50670553445425,
+          "absolute_error": 7.105427357601002e-15,
+          "tolerance": 6.151580048147198e-09
+        },
+        "atr14": {
+          "status": "PASS",
+          "reported": 1.234701240467825,
+          "reference": 1.2347012404678248,
+          "absolute_error": 2.220446049250313e-16,
+          "tolerance": 1.2528911345032833e-10
+        },
+        "percent_b": {
+          "status": "PASS",
+          "reported": 0.7406863170381099,
+          "reference": 0.7406863170381098,
+          "absolute_error": 1.1102230246251565e-16,
+          "tolerance": 7.409705341324138e-11
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "SOL",
+      "timeframe": "1H",
+      "as_of": "2026-12-20T12:00:00+00:00",
+      "input_sha256": "f08e99031469f4d5a60531bbc34ed4a0ec94cfec9affe843f58f07664117f34d",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 59.86,
+          "reference": 59.86,
+          "absolute_error": 0.0,
+          "tolerance": 5.986909494701773e-09
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 57.809493143506934,
+          "reference": 57.809493143506934,
+          "absolute_error": 0.0,
+          "tolerance": 5.781858809052467e-09
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 55.59367720199225,
+          "reference": 55.59367720199224,
+          "absolute_error": 7.105427357601002e-15,
+          "tolerance": 5.5602772149009975e-09
+        }
+      },
+      "execution_authorized": false
+    },
+    {
+      "symbol": "SOL",
+      "timeframe": "1Dutc",
+      "as_of": "2026-12-20T12:00:00+00:00",
+      "input_sha256": "25c75d22698a83fdd4a469f8f8e20c062b26479bfc422434c3658aea061914e1",
+      "status": "PASS",
+      "checks": {
+        "price": {
+          "status": "PASS",
+          "reported": 60.27,
+          "reference": 60.27,
+          "absolute_error": 0.0,
+          "tolerance": 6.028818989403547e-09
+        },
+        "ema200": {
+          "status": "PASS",
+          "reported": 81.43072934445624,
+          "reference": 81.43072934445625,
+          "absolute_error": 1.4210854715202004e-14,
+          "tolerance": 8.144891923849172e-09
+        },
+        "rsi14": {
+          "status": "PASS",
+          "reported": 43.796021284790605,
+          "reference": 43.7960212847906,
+          "absolute_error": 7.105427357601002e-15,
+          "tolerance": 4.380511623180833e-09
+        }
+      },
+      "execution_authorized": false
+    }
+  ],
+  "retrospective_fold_decisions": [
+    {
+      "index": 1,
+      "train_start": "2025-06-20T12:00:00+00:00",
+      "train_end": "2025-10-20T12:00:00+00:00",
+      "test_start": "2025-10-20T12:00:00+00:00",
+      "test_end": "2025-12-20T12:00:00+00:00",
+      "decision_counts": {
+        "WAIT": 963,
+        "REVIEW": 135
+      },
+      "outcomes_evaluated": false
+    },
+    {
+      "index": 2,
+      "train_start": "2025-12-20T12:00:00+00:00",
+      "train_end": "2026-04-20T12:00:00+00:00",
+      "test_start": "2026-04-20T12:00:00+00:00",
+      "test_end": "2026-06-20T12:00:00+00:00",
+      "decision_counts": {
+        "WAIT": 1025,
+        "REVIEW": 73
+      },
+      "outcomes_evaluated": false
+    },
+    {
+      "index": 3,
+      "train_start": "2026-06-20T12:00:00+00:00",
+      "train_end": "2026-10-20T12:00:00+00:00",
+      "test_start": "2026-10-20T12:00:00+00:00",
+      "test_end": "2026-12-20T12:00:00+00:00",
+      "decision_counts": {
+        "WAIT": 1027,
+        "REVIEW": 71
+      },
+      "outcomes_evaluated": false
+    }
+  ],
+  "historical_publication_latency": "UNVERIFIED; completed bars are assumed available at each reconstructed cutoff",
+  "trade_outcomes_evaluated": false,
+  "independent_unseen_holdout": false,
+  "funding_cash_verified": false,
+  "production_parameters_changed": false,
+  "execution_authorized": false,
+  "full_mission_approved": false,
+  "scope": "Same production functions with frozen closed-bar reader. Selected independent 70-digit indicator arithmetic checks use exact canonical 250-bar seeds and quote-volume inputs. BACKTEST decisions are reconstructed, not historical published signals or executed trades. No return, Sharpe, profitability or independent unseen holdout claim.",
+  "conditional_setup_diagnostics": {
+    "canonical_setups": 2056,
+    "review": 1282,
+    "wait": 774,
+    "overlapping_wait_reason_counts": {
+      "alignment": 748,
+      "rr_after_cost": 43
+    },
+    "scope": "Retrospective cutoff assumptions only, not current transport freshness or profitability."
+  },
+  "implementation_sha256": {
+    "atlas/research/jev_history.py": "995f2cf50cf93750a995e0e0c25cae5f3497e4d40e475231cc2bfc3d4e277358",
+    "atlas/research/jev_replay.py": "d0a8c699e09be31f0356bc4b969dbddd191478b43d52efd965d4e09d448fc47f",
+    "atlas/trading/futures_costs.py": "b0dba1155cc20a13a943a66bcdea1e611032b8d8544acb76a6e822e22faff12a",
+    "atlas/v61/analytics.py": "d1b71f1808b00e6f728bd3fa8346f203c55124e6e5dc482eaaab240ee51f30cd",
+    "atlas/v61/explain.py": "4aa775a89c4e04110b0cb9ad6e43651b46110ed29db5bb4c2a0002024d0f7e84",
+    "atlas/v61/indicator_audit.py": "515bedb95bae002cf785f56908c35d59d91dbdce46f1dc24ff9e6509f6a907c4",
+    "atlas_core.py": "939ae19a1811bd4ad65a12bc4bcb5c15484af978fe113b644019939d54fa3b62",
+    "atlas_futures_backtest_18m.py": "47ff0f5f5be99bb5ab57d182a3dfc7b676763226cd8f56daa261a0702e4262d1",
+    "atlas_futures_costs.py": "707a162b82acb20272b8e3bee386d6071b5fcad2cc08eae1e19851e1662b6cde",
+    "atlas_futures_v2.py": "a14fd6ca15cac7b8589fcf3260ec1b33e391d1fbac7a4f11e7d5fe0fd88349b7",
+    "atlas_macro_events.py": "9fc382c130222f3f27b5e331953540d678187da84a4354923717de55ba0d4028"
+  }
+}

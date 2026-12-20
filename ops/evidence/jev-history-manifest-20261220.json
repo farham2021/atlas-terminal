@@ -1,0 +1,78 @@
+{
+  "schema": "ATLAS_JEV_HISTORY_MANIFEST_V1",
+  "captured_at": "2026-12-20T13:39:01.662607+00:00",
+  "input_filename": "okx-jev-history-20261220.json.gz",
+  "input_gzip_sha256": "02e8ea0683350717dda6b39f626874185988bcdb5c6cae26d1dd4e0ffbb8a17c",
+  "input_series_sha256": "816a33550091f7631b7a00311b4d2b4a157097736eb54654c5edb4b83beb8f80",
+  "decision_rows_sha256": "1cb57c44f031cfb438c1a16211445f3036ec602b81b565d2e51788bcf9a910d6",
+  "decision_gzip_sha256": "36deb781d34fe31dd365ae1d3a75583e124f7dcfc53e4d572230e6fd34e314d3",
+  "series": [
+    {
+      "instrument": "BTC-USDT-SWAP",
+      "timeframe": "1Dutc",
+      "closed_bars": 798,
+      "pages": 3,
+      "rows_sha256": "611e2090e52244f91d3566fff48cb4dd2872b687d2f6c09559ac41b13d24d55d"
+    },
+    {
+      "instrument": "BTC-USDT-SWAP",
+      "timeframe": "1H",
+      "closed_bars": 13402,
+      "pages": 45,
+      "rows_sha256": "3a363f0c3af215269bfd2df498b13bd7fccacc61d09cb97ea08235585373b2c4"
+    },
+    {
+      "instrument": "BTC-USDT-SWAP",
+      "timeframe": "4H",
+      "closed_bars": 3538,
+      "pages": 12,
+      "rows_sha256": "1a1e864dc6baef50b6dfa791600f91098e64199fdc832e51cefe179e473e4b1a"
+    },
+    {
+      "instrument": "ETH-USDT-SWAP",
+      "timeframe": "1Dutc",
+      "closed_bars": 798,
+      "pages": 3,
+      "rows_sha256": "af96319d88f63f857b999c6a917e70aaeb0e06983c8c539178ee7a995a6b7255"
+    },
+    {
+      "instrument": "ETH-USDT-SWAP",
+      "timeframe": "1H",
+      "closed_bars": 13402,
+      "pages": 45,
+      "rows_sha256": "741e6767c34d2b0e2bfdf13712abfeff0e07d93a9a92da21be554cecdb972cc7"
+    },
+    {
+      "instrument": "ETH-USDT-SWAP",
+      "timeframe": "4H",
+      "closed_bars": 3538,
+      "pages": 12,
+      "rows_sha256": "dad13e6a9f60cda4680dcc946ad42584dbe025f7933a6652b18fcc80194c1d63"
+    },
+    {
+      "instrument": "SOL-USDT-SWAP",
+      "timeframe": "1Dutc",
+      "closed_bars": 798,
+      "pages": 3,
+      "rows_sha256": "cd5885a278871affefdcff9700ef802f7d00350e0b809b2761ef65d1229c901c"
+    },
+    {
+      "instrument": "SOL-USDT-SWAP",
+      "timeframe": "1H",
+      "closed_bars": 13402,
+      "pages": 45,
+      "rows_sha256": "a31fce53c7b724bae8fb35e5a5cc22b080b16f9d6ea87039885f59d6dfda6adc"
+    },
+    {
+      "instrument": "SOL-USDT-SWAP",
+      "timeframe": "4H",
+      "closed_bars": 3538,
+      "pages": 12,
+      "rows_sha256": "aa9faa5261cc755ed1f74cac806f003a98655352fa919f61c24c503fe338cd32"
+    }
+  ],
+  "public_requests": 180,
+  "input_status": "COMPLETE_INPUTS_ONLY",
+  "errors": [],
+  "scope": "Raw OHLC and reconstructed BACKTEST decisions are retained separately in private saved files. These are not six-month Forward Paper history or actual fills."
+}

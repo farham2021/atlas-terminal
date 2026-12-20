@@ -1,0 +1,17 @@
+{
+  "schema": "ATLAS_RECOVERY_BOUNDARY_REGRESSION_V1",
+  "source_commit": "6628b6a6da8d23b7e70a4854bacd473bf5ef04ab",
+  "source_sha256": "11b12e16e9716a78066049da74f42d1b39de58d011fcb60c81ba4f5293d3686e",
+  "source_at": "2026-12-20T12:51:16.857166+00:00",
+  "original_recovery_run": 50629993231,
+  "original_recovery_job": 156226376846,
+  "evaluated_at": "2026-12-20T13:16:17+00:00",
+  "original_age_only_current": true,
+  "revised": {
+    "current": false,
+    "reason": "CURRENT_CLOSED_CANDLE_MISSING",
+    "age_seconds": 1500.142834,
+    "execution_authorized": false
+  },
+  "scope": "Retrospective reproduction of actual recovery input and logged timestamp; not a current live-health claim."
+}

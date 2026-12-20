@@ -1,0 +1,29 @@
+{
+  "schema": "ATLAS_CANONICAL_JEV_REPLAY_PROTOCOL_V1",
+  "frozen_at": "2026-12-20T13:34:16.902255+00:00",
+  "code_commit": "b3d99233d01f2e861b75b30d4280564ef655f952",
+  "canonical_blobs": {
+    "atlas/trading/futures_costs.py": "b85ea70b7d6b7c82a78bd14e90374f914c3d321a",
+    "atlas/v61/analytics.py": "0b8e05e8d9cd6d354b105b5d446fc3b4bcf32b55",
+    "atlas_core.py": "c85f7b1f3d5557dd7e0eaef35c85d2b31258a98c",
+    "atlas_futures_costs.py": "d6fbbfceacfc541dbe896dfd8c54317020278b1d",
+    "atlas_futures_v2.py": "3069bcb3d267c61ec09b00234d7064d9bcf7c7cb",
+    "atlas_macro_events.py": "eada0251309b5d4a4ff1bd711017e3bac70ddeb2"
+  },
+  "symbols": [
+    "BTC",
+    "ETH",
+    "SOL"
+  ],
+  "venue": "OKX_SWAP",
+  "research_start": "2025-06-20T12:00:00+00:00",
+  "research_end": "2026-12-20T12:00:00+00:00",
+  "minimum_daily_bars": 220,
+  "minimum_rr": 2,
+  "execution_authorized": false,
+  "production_parameters_changed": false,
+  "independent_labs": "DO_NOT_MUTATE",
+  "dataset_scope": "Existing fixed BTC/ETH/SOL research cohort; not a historical Top50 basket or survivorship-free universe. All data are retrieved retrospectively.",
+  "holdout_scope": "Chronological retrospective folds are not an unseen prospective holdout. No statistical approval or profitable result is assumed.",
+  "outcome_scope": "First validate canonical decision reconstruction from frozen closed bars. Funding cash and intrabar execution remain separate validation requirements."
+}

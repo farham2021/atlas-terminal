@@ -2,7 +2,7 @@ name: ATLAS V6.1 Adaptive Quant Observatory
 on:
   push:
     branches: [main, atlas-professional-preview, upgrade/v6-1-adaptive-quant, upgrade/v7-reliability-preview]
-    paths: ['atlas/v61/**','docs/atlas-v61*','tests/test_v61*.py','test_atlas_futures_backtest_18m.py','atlas_futures_backtest_18m.py','scripts/verify_okx_funding_cohort.py','tests/atlas-v61*','.github/workflows/atlas-v61.yml']
+    paths: ['atlas_feed_recovery.py','atlas/research/jev_*.py','atlas_core.py','atlas_futures_v2.py','atlas_macro_events.py','atlas_futures_costs.py','atlas/trading/futures_costs.py','atlas/v61/**','docs/atlas-v61*','tests/test_v61*.py','test_atlas_futures_backtest_18m.py','atlas_futures_backtest_18m.py','scripts/verify_okx_funding_cohort.py','tests/atlas-v61*','.github/workflows/atlas-v61.yml']
   schedule:
     - cron: '6,21,36,51 * * * *'
   workflow_dispatch:
