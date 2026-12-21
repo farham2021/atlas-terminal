@@ -1,7 +1,7 @@
 """Synthetic outcomes exercise the protocol; fixtures never become historical evidence."""
 import copy,datetime as dt,unittest
 from atlas.research.jev_outcomes import DEFAULTS,GATE_CHECKS,evaluate,describe,fold_rows
-from atlas.research.jev_history import fetch_series
+from atlas.research.jev_history import fetch_series,validate_series
 from atlas_paper_execution_v2 import simulate_bracket_path
 N=dt.datetime(2026,12,20,12,tzinfo=dt.timezone.utc);H=3600000
 
@@ -49,6 +49,11 @@ class Outcomes(unittest.TestCase):
   d=decision();r={'kind':'BACKTEST_SCENARIO','status':'OPEN','entered_at':d['decision_at'],'side':'LONG','entry':100,'initial_sl':95,'tp1':110,'tp2':120,'qty':1,'cost_model':{'roundtrip_bps':18,'not_actual_fills':True}}
   with self.assertRaisesRegex(ValueError,'EVIDENCE_PLANE'):simulate_bracket_path(r,[],N)
   with self.assertRaisesRegex(ValueError,'EVIDENCE_PLANE'):simulate_bracket_path({**r,'kind':'FORWARD_PAPER'},[],N,evidence_kind='BACKTEST_SCENARIO')
+ def test_default_forward_output_remains_compatible_with_archived_reports(self):
+  d=decision();r={'kind':'FORWARD_PAPER','status':'OPEN','entered_at':d['decision_at'],'side':'LONG','entry':100,'initial_sl':95,'tp1':110,'tp2':120,'qty':1,'cost_model':{'roundtrip_bps':18,'not_actual_fills':True}}
+  bars=[[int(x[0]),*[float(v) for v in x[1:5]]] for x in validate_series(series())]
+  result=simulate_bracket_path(r,bars,N)
+  self.assertNotIn('evidence_kind',result);self.assertEqual(result['status'],'OPEN_SCENARIO')
  def test_no_post_decision_hour_is_right_censored(self):
   d=decision();r=evaluate(d,series(),dt.datetime.fromisoformat(d['decision_at']),protocol());self.assertEqual(r['status'],'RIGHT_CENSORED')
  def test_inputs_and_existing_forward_plane_are_unchanged(self):

@@ -111,6 +111,6 @@
   "scope": "Per-signal fixed-protocol counterfactuals. Exact entry/open mismatch stays unresolved. Signals may overlap and are not a portfolio simulation. No six-month Forward Paper history, actual fills, Funding-zero assumption, full-net Sharpe/Sortino, parameter selection or production approval.",
   "implementation_sha256": {
     "atlas/research/jev_outcomes.py": "fed507dafe5e19ee2b9403bef93399f679af77cd3b063e0fcd7de3b694da1379",
-    "atlas_paper_execution_v2.py": "5b0b8f78f06e97395bbfc3d16b31f6dc5226230383421c06468d16ddeb26b0b9"
+    "atlas_paper_execution_v2.py": "7a34f7f6000e0b527ad44b0e30db9390765f95602ff11ee6fc934653cf7de98b"
   }
 }
