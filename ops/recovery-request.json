@@ -1,5 +1,5 @@
 {
-  "reason": "Recovery only: stale or missing candles BTC 1h, ETH 1h, SOL 1h; SHA-256 unverified.",
-  "requested_at": "2026-12-21T15:45:58.930Z",
+  "reason": "Recovery only: stale or missing candles BTC 1h, BTC 4h, ETH 1h, ETH 4h, SOL 1h, SOL 4h; SHA-256 unverified.",
+  "requested_at": "2026-12-21T21:46:01.045Z",
   "mode": "existing-read-only-feed"
 }
