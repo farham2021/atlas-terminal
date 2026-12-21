@@ -51,4 +51,8 @@ class ServiceObservations(unittest.TestCase):
   body={k:v for k,v in x.items() if k!='sha256'};other=seal({**body,'parent_state_sha256':'0'*64})
   self.assertEqual(restore(x,other,N)['reason'],'SERVICE_RESTORE_CONFLICT')
   self.assertEqual(restore(None,x,N-dt.timedelta(seconds=1))['reason'],'SERVICE_RESTORE_FUTURE')
+ def test_restore_same_instant_different_offset_cannot_hide_conflict(self):
+  x=advance(None,snapshot(),N);body={k:v for k,v in x.items() if k!='sha256'}
+  body['last_observed_at']=N.astimezone(dt.timezone(dt.timedelta(hours=3,minutes=30))).isoformat();other=seal(body)
+  self.assertEqual(restore(x,other,N)['reason'],'SERVICE_RESTORE_CONFLICT')
 if __name__=='__main__':unittest.main()

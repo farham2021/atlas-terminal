@@ -102,7 +102,7 @@ def restore(primary,sidecar,now):
             if stamp(body['last_observed_at'])>now:raise ValueError('SERVICE_RESTORE_FUTURE')
             candidates.append(item)
         candidates.sort(key=lambda x:stamp(x['last_observed_at']))
-        if len(candidates)==2 and candidates[0]['last_observed_at']==candidates[1]['last_observed_at'] and candidates[0]['sha256']!=candidates[1]['sha256']:raise ValueError('SERVICE_RESTORE_CONFLICT')
+        if len(candidates)==2 and stamp(candidates[0]['last_observed_at'])==stamp(candidates[1]['last_observed_at']) and candidates[0]['sha256']!=candidates[1]['sha256']:raise ValueError('SERVICE_RESTORE_CONFLICT')
         return copy.deepcopy(candidates[-1])
     except (ValueError,TypeError,KeyError,AttributeError,OverflowError) as e:
         return {'schema':SCHEMA,'status':'HISTORY_REJECTED','reason':str(e) if isinstance(e,ValueError) and str(e).startswith('SERVICE_') else type(e).__name__,'history_reset':False,'execution_authorized':False,'full_mission_approved':False,'scope':SCOPE}
