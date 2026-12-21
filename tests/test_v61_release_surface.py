@@ -29,6 +29,16 @@ class ReleaseSurfaceTests(unittest.TestCase):
    with self.assertRaisesRegex(ValueError,'NUMERIC_AUDIT'):render(ROOT,SHA)
   with self.alter('jev-canonical-replay-20261220.json',lambda x:next(iter(x['numeric_audits'][0]['checks'].values())).update(status='MISMATCH')):
    with self.assertRaisesRegex(ValueError,'NUMERIC_AUDIT'):render(ROOT,SHA)
+ def test_outcome_counts_and_scope_cannot_be_promoted_or_conflated(self):
+  _,research=render(ROOT,SHA)
+  self.assertIn('BACKTEST_SCENARIO',research);self.assertIn('620',research);self.assertIn('628',research)
+  for field in ('funding_cash_verified','independent_unseen_holdout','full_mission_approved'):
+   with self.alter('jev-outcomes-20261221.json',lambda x:x.update({field:True})):
+    with self.assertRaisesRegex(ValueError,'OUTCOME_SCOPE'):render(ROOT,SHA)
+  with self.alter('jev-outcomes-20261221.json',lambda x:x['summary']['statuses'].update(CLOSED_SCENARIO=999)):
+   with self.assertRaisesRegex(ValueError,'OUTCOME_COUNTS'):render(ROOT,SHA)
+  with self.alter('jev-outcomes-20261221.json',lambda x:x['implementation_sha256'].update({'atlas_paper_execution_v2.py':'0'*64})):
+   with self.assertRaisesRegex(ValueError,'OUTCOME_IMPLEMENTATION'):render(ROOT,SHA)
  def test_invalid_commit_never_becomes_a_link(self):
   with self.assertRaises(ValueError):render(ROOT,'javascript:alert(1)')
  def test_source_hash_mismatch_fails_build_closed(self):

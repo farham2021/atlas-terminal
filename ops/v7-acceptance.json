@@ -1,6 +1,6 @@
 {
   "schema": "ATLAS_V7_ACCEPTANCE_V1",
-  "audit_date_tehran": "2026-12-20",
+  "audit_date_tehran": "2026-12-21",
   "full_mission_approved": false,
   "policy": {
     "real_orders": false,
@@ -93,11 +93,12 @@
         "Official OKX monthly funding-rate archive independently re-downloaded: 54/54 hashes match, 59 frozen sources verified, 1,704 observed rates per BTC/ETH/SOL contract and 40 API/archive overlaps per contract. Read-only rate evidence, not Funding cash or canonical strategy/OOS acceptance.",
         "Legacy 4H backtest output explicitly blocks V7 acceptance even with complete actual-rate coverage and 50+ trades: daily 220 evidence is not evaluated, legacy TP1/TP2 ladder is 1.5R/2.5R without canonical cost-adjusted RR certification, settlement-Mark cash is approximated and canonical JEV/independent holdout remain unverified. Synthetic approval-path regression added; legacy strategy and independent labs unchanged.",
         "Retrospective same-contract OKX inputs: 53,214 closed bars across nine 1H/4H/UTC-daily series with 250-bar warmup, 180 public requests and no acquisition errors. Raw inputs and 9,867 deterministic BACKTEST decisions are preserved separately from Forward Paper. 2,056 canonical setups include 1,282 REVIEW and 774 WAIT, with overlapping rejection counts 748 daily-alignment and 43 cost-adjusted RR. No historical published-signal, actual-fill, return, funding-cash or unseen-holdout result is inferred.",
-        "Actual main-branch scheduled legacy research producer aligned in a2c920a58cb4d171ff6792d6e3603fe6a460fbc4: actual zero/negative realizedRate preserved, missing/forecast-only/nonfinite settlement rates rejected, entry-notional Funding approximation explicit and the old completion verdict blocked. Nine offline guards pass and exact-head Quality/Unified PR checks succeeded; no historical-performance approval is implied."
+        "Actual main-branch scheduled legacy research producer aligned in a2c920a58cb4d171ff6792d6e3603fe6a460fbc4: actual zero/negative realizedRate preserved, missing/forecast-only/nonfinite settlement rates rejected, entry-notional Funding approximation explicit and the old completion verdict blocked. Nine offline guards pass and exact-head Quality/Unified PR checks succeeded; no historical-performance approval is implied.",
+        "Fixed-protocol canonical REVIEW counterfactuals evaluated on frozen same-contract 1H OHLC: 1,282 candidates, 620 exact-entry mismatches remain unresolved, 628 closed scenarios, 34 open; 18bp assumed costs, Funding unknown, zero learning-eligible samples. Retrospective folds exclude the full fixed 168h horizon at boundaries irrespective of actual exit; not an unseen holdout or account simulation."
       ],
       "open": [
         "Prospective intrabar execution acceptance; current journal remains an hourly-close reference, separate OHLC counterfactual is not historical fill proof",
-        "Costed canonical trade-outcome backtest and genuinely independent holdout; frozen retrospective decisions are not trade performance evidence",
+        "Full-cost canonical outcome validation, settlement-Mark Funding cash, portfolio exposure and genuinely independent holdout; conditional OHLC scenarios are insufficient",
         "Settlement Mark-price and assessment-exposure provenance for Funding amounts; same-venue historical OHLC and canonical daily-history/strategy validation with an independent holdout remain open"
       ],
       "data_blocked": [
@@ -144,12 +145,12 @@
     }
   ],
   "evidence": {
-    "production_base": "0f89e0e0a07e47ef5403354f2cae508009afe861",
+    "production_base": "300319bffa17bd35f4fc62ab96983d1a255f3f5c",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
-    "python_tests_current": 237,
+    "python_tests_current": 249,
     "baseline_path": "ops/v7-baseline.json",
     "preview_drill_path": "ops/v7-preview-drill.json",
     "resource_audit_path": "ops/v7-resource-audit.json",
@@ -162,7 +163,8 @@
     "recovery_clock_live_run": 50662381342,
     "main_research_guard_commit": "a2c920a58cb4d171ff6792d6e3603fe6a460fbc4",
     "main_research_guard_tests": 9,
-    "recovery_live_evidence": "ops/evidence/recovery-live-20261220.json"
+    "recovery_live_evidence": "ops/evidence/recovery-live-20261220.json",
+    "canonical_outcomes_path": "ops/evidence/jev-outcomes-20261221.json"
   },
   "note": "This is an acceptance ledger, not a completion certificate. OPEN/DATA_BLOCKED/ACCESS_UNVERIFIED items must not be marketed as operational or statistically validated."
 }

@@ -1,0 +1,13 @@
+{
+  "schema": "ATLAS_JEV_OUTCOME_PROTOCOL_V1",
+  "entry": "ORIGINAL_REFERENCE_PRICE; REQUIRE_EXACT_NEXT_HOUR_OPEN_MATCH",
+  "holding_hours": 168,
+  "quantity": "ONE_BASE_UNIT; REPORT_R_PER_SIGNAL_NOT_ACCOUNT_RETURNS",
+  "roundtrip_bps": 18,
+  "funding": "UNKNOWN_NOT_ZERO",
+  "execution_kind": "BACKTEST_SCENARIO",
+  "independent_unseen_holdout": false,
+  "production_parameters_changed": false,
+  "execution_authorized": false,
+  "frozen_at": "2026-12-21T01:43:04.176368+00:00"
+}

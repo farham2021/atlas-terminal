@@ -29,4 +29,23 @@ def render(root,sha):
  metrics=[('کندل بسته در ۹ مجموعه',bars),('تصمیم بازسازی‌شده',r['decisions']),('تطبیق عددی منتخب',str(r['numeric_audit_matches'])+' / '+str(r['numeric_audit_samples']))]
  cards=''.join('<div class="card"><small>'+e(k)+'</small><div class="metric" dir="ltr">'+e(f'{v:,}' if isinstance(v,int) else v)+'</div></div>' for k,v in metrics)
  research='<article id="atlas-v7-research" class="card" data-evidence-plane="BACKTEST_DECISIONS_ONLY"><h3>V7 · شواهد بازپخش تاریخی موتور</h3><p>BTC، ETH و SOL · قراردادهای همان بازار OKX · بازه‌های ۱ساعته، ۴ساعته و روزانه UTC</p><div class="grid">'+cards+'</div><p>بازه بررسی: <time dir="ltr">'+e(r['research_start'])+'</time> تا <time dir="ltr">'+e(r['research_end'])+'</time></p><p class="v61-note">این جدول، معاملات Forward Paper نیست. بازپخش تصمیم‌ها، اجرای معامله، سودآوری یا قبولی OOS مستقل را اثبات نمی‌کند؛ آمار و ژورنال بالا جدا باقی می‌مانند.</p><details><summary>روش، محدودیت‌ها و شواهد</summary><p>توابع موتور بدون تغییر پارامتر اجرا شده‌اند. تطبیق عددی به نمونه‌های منتخب محدود است. تأخیر انتشار تاریخی و مبلغ واقعی Funding تأیید نشده‌اند.</p><p><a href="'+url+'ops/evidence/jev-canonical-replay-20261220.json">گزارش بازپخش و تطبیق عددی</a> · <a href="'+url+'ops/evidence/jev-history-manifest-20261220.json">هش و پوشش ورودی‌ها</a></p><code>'+e(r['decision_rows_sha256'])+'</code></details></article>'
+ research+=outcome_surface(root,url,r)
  return overview,research
+
+
+def outcome_surface(root,url,decision_report):
+ """Conditional OHLC scenarios cannot acquire the Forward Paper identity."""
+ root=Path(root);r=json.loads((root/'ops/evidence/jev-outcomes-20261221.json').read_text());p=json.loads((root/'ops/v7-outcome-research-protocol.json').read_text())
+ if r.get('status')!='RESEARCH_SCENARIOS_ONLY_NOT_ACCEPTED' or any(r.get(k) is not False for k in ('full_mission_approved','execution_authorized','production_parameters_changed','independent_unseen_holdout','funding_cash_verified')):raise ValueError('RELEASE_OUTCOME_SCOPE')
+ if r.get('protocol')!=p or r.get('protocol_sha256')!=hashlib.sha256(canonical(p).encode()).hexdigest() or r.get('decision_rows_sha256')!=decision_report.get('decision_rows_sha256'):raise ValueError('RELEASE_OUTCOME_PROVENANCE')
+ expected={'atlas/research/jev_outcomes.py','atlas_paper_execution_v2.py'}
+ if set(r.get('implementation_sha256',{}))!=expected:raise ValueError('RELEASE_OUTCOME_IMPLEMENTATION')
+ for name,value in r['implementation_sha256'].items():
+  if hashlib.sha256((root/name).read_bytes()).hexdigest()!=value:raise ValueError('RELEASE_OUTCOME_IMPLEMENTATION')
+ m=r['summary'];statuses=m['statuses']
+ if set(statuses)-{'ENTRY_WINDOW_UNRESOLVED','OPEN_SCENARIO','CLOSED_SCENARIO','RIGHT_CENSORED'} or any(type(v) is not int or v<0 for v in statuses.values()) or sum(statuses.values())!=m.get('all_candidates') or m['all_candidates']!=decision_report['state_counts']['REVIEW'] or m.get('closed_scenarios')!=statuses.get('CLOSED_SCENARIO',0):raise ValueError('RELEASE_OUTCOME_COUNTS')
+ if m.get('learning_eligible_samples')!=0 or m.get('win_rate_after_all_costs') is not None or m.get('portfolio_equity_curve') is not None:raise ValueError('RELEASE_OUTCOME_SCOPE')
+ e=lambda x:html.escape(str(x),quote=True)
+ metrics=[('کل موارد بررسی',m['all_candidates']),('سناریوی بسته',m['closed_scenarios']),('ورود تعیین‌نشده',statuses.get('ENTRY_WINDOW_UNRESOLVED',0)),('سناریوی باز',statuses.get('OPEN_SCENARIO',0))]
+ rows=''.join('<li>'+e(k)+': <b dir="ltr">'+e(f'{v:,}')+'</b></li>' for k,v in metrics)
+ return '<article id="atlas-v7-outcomes" class="card" data-evidence-plane="BACKTEST_SCENARIO"><details><summary>پژوهش V7 · نتیجه سناریوهای تاریخی SL/TP</summary><ul>'+rows+'</ul><p>سناریوهای مستقل با هزینه فرضی رفت‌وبرگشت ۱۸ bp و افق ثابت ۱۶۸ ساعت. ترتیب مبهم برخورد قیمت محافظه‌کارانه فرض می‌شود. ورود نامشخص به معامله تبدیل نمی‌شود.</p><p class="v61-note">Funding نامعلوم است. این اعداد عملکرد حساب، معاملات واقعی یا Forward Paper، سود خالص کامل و قبولی OOS مستقل نیستند. هیچ نمونه‌ای وارد یادگیری Production نمی‌شود.</p><a href="'+url+'ops/evidence/jev-outcomes-20261221.json">گزارش، هزینه‌ها و محدودیت‌های همین نسخه</a></details></article>'

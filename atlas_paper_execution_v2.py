@@ -58,7 +58,7 @@ def simulate_closed_candle(order:PaperOrder,high:float,low:float,
             "cost_model":"SCENARIO_ONLY","real_order":False}
 
 
-def simulate_bracket_path(record, bars, as_of):
+def simulate_bracket_path(record, bars, as_of, *, evidence_kind="FORWARD_PAPER"):
     """Counterfactual closed-hour bracket scenario; never replaces a journal fill.
 
     Assumes the recorded entry was attainable (OHLC cannot prove this).
@@ -70,7 +70,7 @@ def simulate_bracket_path(record, bars, as_of):
     entered=stamp(record.get('entered_at'))
     if not entered or not isinstance(as_of,dt.datetime) or not as_of.tzinfo or entered>as_of:
         raise ValueError('SCENARIO_CLOCK')
-    if record.get('kind')!='FORWARD_PAPER' or record.get('status') not in ('OPEN','CLOSED'):raise ValueError('SCENARIO_EVIDENCE_PLANE')
+    if evidence_kind not in ('FORWARD_PAPER','BACKTEST_SCENARIO') or record.get('kind')!=evidence_kind or record.get('status') not in ('OPEN','CLOSED'):raise ValueError('SCENARIO_EVIDENCE_PLANE')
     e,sl,tp1,tp2,qty=[number(record.get(k)) for k in ('entry','initial_sl','tp1','tp2','qty')]
     side=record.get('side');cost=record.get('cost_model') or {}
     if not all(positive(v) for v in (e,sl,tp1,tp2,qty)) or side not in ('LONG','SHORT'):
@@ -100,10 +100,10 @@ def simulate_bracket_path(record, bars, as_of):
     for t,o,h,l,c in bars:
         if not remaining:break
         if t==start and t==entered.timestamp()*1000 and o!=e:
-            return {'status':'ENTRY_WINDOW_UNRESOLVED','model':'CONSERVATIVE_OHLC_BRACKET_V1','reason':'Reference entry differs from the observed entry-time open','execution_authorized':False,'funding_status':'NOT_OBSERVED','original_journal_mutated':False}
+            return {'status':'ENTRY_WINDOW_UNRESOLVED','model':'CONSERVATIVE_OHLC_BRACKET_V1','evidence_kind':evidence_kind,'reason':'Reference entry differs from the observed entry-time open','execution_authorized':False,'funding_status':'NOT_OBSERVED','original_journal_mutated':False}
         if t<entered.timestamp()*1000:
             if not l<=e<=h or (l<=sl if sign==1 else h>=sl) or (h>=tp1 if sign==1 else l<=tp1):
-                return {'status':'ENTRY_WINDOW_UNRESOLVED','model':'CONSERVATIVE_OHLC_BRACKET_V1','reason':'Entry-hour pre/post-entry sequence or reference attainability is unknown','execution_authorized':False,'funding_status':'NOT_OBSERVED','original_journal_mutated':False}
+                return {'status':'ENTRY_WINDOW_UNRESOLVED','model':'CONSERVATIVE_OHLC_BRACKET_V1','evidence_kind':evidence_kind,'reason':'Entry-hour pre/post-entry sequence or reference attainability is unknown','execution_authorized':False,'funding_status':'NOT_OBSERVED','original_journal_mutated':False}
             continue
         last=c
         # Open is observed before the remaining range: a protective stop gapped through
@@ -131,4 +131,4 @@ def simulate_bracket_path(record, bars, as_of):
         if taken and remaining and second_hit:fill(t,tp2,remaining,'TP2_LIMIT','RANGE_TOUCH_SCENARIO')
     unrealized=sign*(last-e)*remaining-remaining*(e+last)*oneway if last is not None and remaining else 0. if not remaining else None
     if unrealized is not None and not isfinite(unrealized):raise ValueError('SCENARIO_NONFINITE_RESULT')
-    return {'status':'CLOSED_SCENARIO' if not remaining else 'OPEN_SCENARIO','model':'CONSERVATIVE_OHLC_BRACKET_V1','assumption':'Recorded entry assumed attainable; closed-hour OHLC is not tick order or actual execution','funding_status':'NOT_OBSERVED; PnL explicitly excludes funding','execution_authorized':False,'original_journal_mutated':False,'roundtrip_bps':18,'initial_sl':initial_sl,'remaining_qty':remaining,'tp1_taken':taken,'fills':fills,'ambiguities':flags,'scenario_realized_pnl_excluding_funding':realized,'scenario_unrealized_pnl_excluding_funding':unrealized,'realized_costs_scenario':costs,'closed_bar_at':closed,'mark_basis':'Last complete post-entry hour before simulated closure; no post-exit mark','initial_partial_hour_excluded':entered.timestamp()*1000>start}
+    return {'status':'CLOSED_SCENARIO' if not remaining else 'OPEN_SCENARIO','model':'CONSERVATIVE_OHLC_BRACKET_V1','evidence_kind':evidence_kind,'assumption':'Recorded entry assumed attainable; closed-hour OHLC is not tick order or actual execution','funding_status':'NOT_OBSERVED; PnL explicitly excludes funding','execution_authorized':False,'original_journal_mutated':False,'roundtrip_bps':18,'initial_sl':initial_sl,'remaining_qty':remaining,'tp1_taken':taken,'fills':fills,'ambiguities':flags,'scenario_realized_pnl_excluding_funding':realized,'scenario_unrealized_pnl_excluding_funding':unrealized,'realized_costs_scenario':costs,'closed_bar_at':closed,'mark_basis':'Last complete post-entry hour before simulated closure; no post-exit mark','initial_partial_hour_excluded':entered.timestamp()*1000>start}

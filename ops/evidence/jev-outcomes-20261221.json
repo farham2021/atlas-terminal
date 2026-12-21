@@ -1,0 +1,116 @@
+{
+  "schema": "ATLAS_JEV_OUTCOME_AUDIT_V1",
+  "status": "RESEARCH_SCENARIOS_ONLY_NOT_ACCEPTED",
+  "protocol": {
+    "schema": "ATLAS_JEV_OUTCOME_PROTOCOL_V1",
+    "entry": "ORIGINAL_REFERENCE_PRICE; REQUIRE_EXACT_NEXT_HOUR_OPEN_MATCH",
+    "holding_hours": 168,
+    "quantity": "ONE_BASE_UNIT; REPORT_R_PER_SIGNAL_NOT_ACCOUNT_RETURNS",
+    "roundtrip_bps": 18,
+    "funding": "UNKNOWN_NOT_ZERO",
+    "execution_kind": "BACKTEST_SCENARIO",
+    "independent_unseen_holdout": false,
+    "production_parameters_changed": false,
+    "execution_authorized": false,
+    "frozen_at": "2026-12-21T01:43:04.176368+00:00"
+  },
+  "protocol_sha256": "a5ccb1bb6f2ab5f5c38eb2615537fb8852f1732af6ee942e46a743b21f5f7bc5",
+  "decision_rows_sha256": "1cb57c44f031cfb438c1a16211445f3036ec602b81b565d2e51788bcf9a910d6",
+  "outcome_rows_sha256": "b419ec3a45c1c63b3f050592d46939cd4785f8b1a17795e936f1b27b6590a423",
+  "summary": {
+    "all_candidates": 1282,
+    "statuses": {
+      "ENTRY_WINDOW_UNRESOLVED": 620,
+      "CLOSED_SCENARIO": 628,
+      "OPEN_SCENARIO": 34
+    },
+    "closed_scenarios": 628,
+    "conditional_closed_mean_r_excluding_funding": -0.05032030132698992,
+    "conditional_closed_profit_factor_excluding_funding": 0.9207548812481695,
+    "unknown_order_cases": 4,
+    "win_rate_after_all_costs": null,
+    "portfolio_equity_curve": null,
+    "learning_eligible_samples": 0,
+    "scope": "Closed-scenario conditional descriptive values exclude unresolved/open entries and Funding; not the full strategy win rate, total net return, account performance or calibrated probability."
+  },
+  "retrospective_folds": [
+    {
+      "index": 1,
+      "test_start": "2025-10-20T12:00:00+00:00",
+      "test_end": "2025-12-20T12:00:00+00:00",
+      "fixed_horizon_boundary_filter": true,
+      "description": {
+        "all_candidates": 134,
+        "statuses": {
+          "CLOSED_SCENARIO": 70,
+          "ENTRY_WINDOW_UNRESOLVED": 64
+        },
+        "closed_scenarios": 70,
+        "conditional_closed_mean_r_excluding_funding": 0.22463051305618648,
+        "conditional_closed_profit_factor_excluding_funding": 1.3989135771180905,
+        "unknown_order_cases": 0,
+        "win_rate_after_all_costs": null,
+        "portfolio_equity_curve": null,
+        "learning_eligible_samples": 0,
+        "scope": "Closed-scenario conditional descriptive values exclude unresolved/open entries and Funding; not the full strategy win rate, total net return, account performance or calibrated probability."
+      },
+      "unseen_independent_holdout": false
+    },
+    {
+      "index": 2,
+      "test_start": "2026-04-20T12:00:00+00:00",
+      "test_end": "2026-06-20T12:00:00+00:00",
+      "fixed_horizon_boundary_filter": true,
+      "description": {
+        "all_candidates": 25,
+        "statuses": {
+          "ENTRY_WINDOW_UNRESOLVED": 15,
+          "CLOSED_SCENARIO": 10
+        },
+        "closed_scenarios": 10,
+        "conditional_closed_mean_r_excluding_funding": -0.29000178732025395,
+        "conditional_closed_profit_factor_excluding_funding": 0.6099796274526983,
+        "unknown_order_cases": 0,
+        "win_rate_after_all_costs": null,
+        "portfolio_equity_curve": null,
+        "learning_eligible_samples": 0,
+        "scope": "Closed-scenario conditional descriptive values exclude unresolved/open entries and Funding; not the full strategy win rate, total net return, account performance or calibrated probability."
+      },
+      "unseen_independent_holdout": false
+    },
+    {
+      "index": 3,
+      "test_start": "2026-10-20T12:00:00+00:00",
+      "test_end": "2026-12-20T12:00:00+00:00",
+      "fixed_horizon_boundary_filter": true,
+      "description": {
+        "all_candidates": 46,
+        "statuses": {
+          "CLOSED_SCENARIO": 26,
+          "ENTRY_WINDOW_UNRESOLVED": 19,
+          "OPEN_SCENARIO": 1
+        },
+        "closed_scenarios": 26,
+        "conditional_closed_mean_r_excluding_funding": 1.4055878815731973,
+        "conditional_closed_profit_factor_excluding_funding": 12.372576393820705,
+        "unknown_order_cases": 0,
+        "win_rate_after_all_costs": null,
+        "portfolio_equity_curve": null,
+        "learning_eligible_samples": 0,
+        "scope": "Closed-scenario conditional descriptive values exclude unresolved/open entries and Funding; not the full strategy win rate, total net return, account performance or calibrated probability."
+      },
+      "unseen_independent_holdout": false
+    }
+  ],
+  "full_mission_approved": false,
+  "execution_authorized": false,
+  "production_parameters_changed": false,
+  "independent_unseen_holdout": false,
+  "funding_cash_verified": false,
+  "source_code_commit": "b3d99233d01f2e861b75b30d4280564ef655f952",
+  "scope": "Per-signal fixed-protocol counterfactuals. Exact entry/open mismatch stays unresolved. Signals may overlap and are not a portfolio simulation. No six-month Forward Paper history, actual fills, Funding-zero assumption, full-net Sharpe/Sortino, parameter selection or production approval.",
+  "implementation_sha256": {
+    "atlas/research/jev_outcomes.py": "fed507dafe5e19ee2b9403bef93399f679af77cd3b063e0fcd7de3b694da1379",
+    "atlas_paper_execution_v2.py": "5b0b8f78f06e97395bbfc3d16b31f6dc5226230383421c06468d16ddeb26b0b9"
+  }
+}
