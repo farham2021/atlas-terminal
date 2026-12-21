@@ -3,6 +3,7 @@ import argparse,concurrent.futures,datetime as dt,hashlib,json,pathlib,re,urllib
 from atlas.v61.analytics import *
 from atlas.v61.forward import advance
 from atlas.v61.acceptance import assess
+from atlas.v61.service_observations import safe_advance as record_service_observation
 from atlas.v61.eligibility import collect as collect_eligibility,valid_groups
 from atlas.v61.replay_audit import collect as collect_replay_audit
 from atlas.v61.fx_recovery import recover as recover_fx,combine as combine_fx
@@ -180,6 +181,7 @@ def run(now,prior=None,selection=None):
     result['component_health']['iran_fx']=components({'iran':{'fx':fx['rows']}},completed)['iran_fx']
     try:manifest=json.loads((pathlib.Path(__file__).resolve().parents[2]/'ops/v7-acceptance.json').read_text())
     except (OSError,ValueError):manifest={}
+    result['service_observations']=record_service_observation(prior.get('service_observations'),result,completed)
     result['mission_acceptance']=assess(result,manifest,completed)
     return result
 

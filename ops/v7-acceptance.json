@@ -50,7 +50,8 @@
         "FX remains independent of analysis transport availability: retain still-valid row clocks, permitted bounded canonical provider fallback, same-source timestamp conflict quarantine, 120s retry backoff and publication-time expiry revalidation",
         "Guarded recovery now requires original schema/hash/age and the existing canonical BTC/ETH/SOL current closed 1H/4H check. Seven boundary/schema/hash/future-clock tests pass. Actual 12:51 snapshot incorrectly labeled FRESH at 13:16 is reproduced as CURRENT_CLOSED_CANDLE_MISSING without changing cooldown, collector targets, risk thresholds or GRAM daily-history rules; orchestration is on main.",
         "Actual guarded-recovery run 50662381342 at 18:20 UTC rejected a JEV feed aged 2,232.9 seconds (inside the 2,700-second transport TTL) for CURRENT_CLOSED_CANDLE_MISSING and requested the existing collector. Seven recovery tests passed in that run; dispatch is not itself a claim of completed recovery or sustained SLA.",
-        "Actual recovery completed: collector run 50662402535/job 156327938423 succeeded 155.356221 seconds after the recorded request; recovered source 242b0f2478179ab4a298500e5291b7b031d60c29 was independently read and passed current 1H/4H and original age checks. This single-cycle measurement is not a sustained SLA guarantee."
+        "Actual recovery completed: collector run 50662402535/job 156327938423 succeeded 155.356221 seconds after the recorded request; recovered source 242b0f2478179ab4a298500e5291b7b031d60c29 was independently read and passed current 1H/4H and original age checks. This single-cycle measurement is not a sustained SLA guarantee.",
+        "Durable sampled service-observation recorder added to the existing single-writer collector: independent source-clock checks, idempotent observations, anti-rollback/conflict rejection, SHA-linked states, 183-day bounded daily aggregates and explicit unobserved gaps. No continuous-uptime or sustained-SLA acceptance claim; collection starts with the first real deployed cycle."
       ],
       "open": [
         "Sustained freshness SLA acceptance across multiple sessions",
@@ -145,12 +146,12 @@
     }
   ],
   "evidence": {
-    "production_base": "300319bffa17bd35f4fc62ab96983d1a255f3f5c",
+    "production_base": "82e68641530d6cd8324e6833784a138fb2d38378",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
-    "python_tests_current": 250,
+    "python_tests_current": 261,
     "baseline_path": "ops/v7-baseline.json",
     "preview_drill_path": "ops/v7-preview-drill.json",
     "resource_audit_path": "ops/v7-resource-audit.json",
