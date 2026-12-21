@@ -47,6 +47,9 @@ jobs:
           if git ls-remote --exit-code origin refs/heads/atlas-v61-feed >/dev/null; then
             git fetch --depth=1 origin atlas-v61-feed
             git show FETCH_HEAD:latest.json > "$RUNNER_TEMP/v61/previous.json"
+            if git cat-file -e FETCH_HEAD:service-observations.json 2>/dev/null; then
+              git show FETCH_HEAD:service-observations.json > "$RUNNER_TEMP/v61/service-observations.json"
+            fi
           fi
       - name: Collect public evidence and advance prospective reference-paper only
         env:
@@ -84,6 +87,10 @@ jobs:
           print('V61_LIVE_PUBLISH_GATE_PASS',len(p['universe']['global_top50']),p['fx']['effective'])
           PY
           cp "$RUNNER_TEMP/v61/latest.json" "$RUNNER_TEMP/v61/publish/latest.json"
+          if [ -f "$RUNNER_TEMP/v61/service-observations.json" ]; then
+            cp "$RUNNER_TEMP/v61/service-observations.json" "$RUNNER_TEMP/v61/publish/service-observations.json"
+            git -C "$RUNNER_TEMP/v61/publish" add service-observations.json
+          fi
           git -C "$RUNNER_TEMP/v61/publish" add latest.json
           if ! git -C "$RUNNER_TEMP/v61/publish" diff --cached --quiet; then
             git -C "$RUNNER_TEMP/v61/publish" -c user.name=ATLAS -c user.email=github-actions[bot]@users.noreply.github.com commit -m 'Persist prospective V6.1 evidence and paper journal'

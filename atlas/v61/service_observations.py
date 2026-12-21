@@ -90,3 +90,19 @@ def safe_advance(previous,snapshot,now):
     except (ValueError,TypeError,KeyError,AttributeError,OverflowError) as e:
         code=str(e) if isinstance(e,ValueError) and str(e).startswith('SERVICE_') else type(e).__name__
         return {'schema':SCHEMA,'status':'HISTORY_REJECTED','reason':code,'previous_state_sha256':previous.get('sha256') if isinstance(previous,dict) and isinstance(previous.get('sha256'),str) and len(previous['sha256'])==64 else None,'history_reset':False,'full_mission_approved':False,'execution_authorized':False,'scope':SCOPE}
+
+def restore(primary,sidecar,now):
+    """Restore only verified observation state after an older collector omitted it."""
+    if primary is None and sidecar is None:return None
+    try:
+        candidates=[]
+        for item in (primary,sidecar):
+            if item is None:continue
+            body=verify(item)
+            if stamp(body['last_observed_at'])>now:raise ValueError('SERVICE_RESTORE_FUTURE')
+            candidates.append(item)
+        candidates.sort(key=lambda x:stamp(x['last_observed_at']))
+        if len(candidates)==2 and candidates[0]['last_observed_at']==candidates[1]['last_observed_at'] and candidates[0]['sha256']!=candidates[1]['sha256']:raise ValueError('SERVICE_RESTORE_CONFLICT')
+        return copy.deepcopy(candidates[-1])
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError) as e:
+        return {'schema':SCHEMA,'status':'HISTORY_REJECTED','reason':str(e) if isinstance(e,ValueError) and str(e).startswith('SERVICE_') else type(e).__name__,'history_reset':False,'execution_authorized':False,'full_mission_approved':False,'scope':SCOPE}

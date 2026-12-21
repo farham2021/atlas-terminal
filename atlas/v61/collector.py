@@ -3,7 +3,7 @@ import argparse,concurrent.futures,datetime as dt,hashlib,json,pathlib,re,urllib
 from atlas.v61.analytics import *
 from atlas.v61.forward import advance
 from atlas.v61.acceptance import assess
-from atlas.v61.service_observations import safe_advance as record_service_observation
+from atlas.v61.service_observations import safe_advance as record_service_observation, restore as restore_service_observations
 from atlas.v61.eligibility import collect as collect_eligibility,valid_groups
 from atlas.v61.replay_audit import collect as collect_replay_audit
 from atlas.v61.fx_recovery import recover as recover_fx,combine as combine_fx
@@ -188,6 +188,15 @@ def run(now,prior=None,selection=None):
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--previous');parser.add_argument('--output',required=True);parser.add_argument('--symbols',default='BTC,ETH,SOL,DOGE,XRP,BNB');args=parser.parse_args();prior={}
     if args.previous and pathlib.Path(args.previous).exists():prior=unpack(json.loads(pathlib.Path(args.previous).read_text()),SCHEMA)
-    now=dt.datetime.now(UTC);p=run(now,prior,args.symbols.split(','));pathlib.Path(args.output).write_text(canonical(envelope(p)),encoding='utf8')
+    now=dt.datetime.now(UTC)
+    if args.previous:
+        sidecar=pathlib.Path(args.previous).with_name('service-observations.json')
+        if sidecar.exists():
+            try:value=json.loads(sidecar.read_text())
+            except (OSError,ValueError):value={'schema':'UNREADABLE_SERVICE_SIDECAR'}
+            prior['service_observations']=restore_service_observations(prior.get('service_observations'),value,now)
+    p=run(now,prior,args.symbols.split(','));pathlib.Path(args.output).write_text(canonical(envelope(p)),encoding='utf8')
+    if p['service_observations'].get('status')=='RECORDING':
+        pathlib.Path(args.output).with_name('service-observations.json').write_text(canonical(p['service_observations']),encoding='utf8')
     print(canonical({'status':'COLLECTED','generated_at':p['generated_at'],'health':p['health'],'global_top50':len(p['universe']['global_top50']),'fx_effective':p['fx']['effective'],'forward_records':len(p['forward']['records']),'mtf_ok':sum(x['status']=='OK' for r in p['mtf'] for x in r['timeframes'].values()),'production_parameters_changed':False}))
 if __name__=='__main__':main()

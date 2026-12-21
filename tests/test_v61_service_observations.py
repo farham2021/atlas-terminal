@@ -1,5 +1,5 @@
 import copy,datetime as dt,unittest
-from atlas.v61.service_observations import advance,safe_advance,summarize,seal,CHANNEL_SLA,verify
+from atlas.v61.service_observations import advance,safe_advance,summarize,seal,CHANNEL_SLA,verify,restore
 N=dt.datetime(2026,12,21,2,tzinfo=dt.timezone.utc)
 def snapshot(now=N):return {'generated_at':now.isoformat(),'collection_started_at':(now-dt.timedelta(seconds=90)).isoformat(),'health':{k:{'status':'VERIFIED','at':now.isoformat()} for k in CHANNEL_SLA}}
 class ServiceObservations(unittest.TestCase):
@@ -39,4 +39,16 @@ class ServiceObservations(unittest.TestCase):
  def test_future_or_missing_publication_clock_rejected(self):
   with self.assertRaisesRegex(ValueError,'PUBLICATION_CLOCK'):advance(None,snapshot(N+dt.timedelta(seconds=1)),N)
   with self.assertRaisesRegex(ValueError,'PUBLICATION_CLOCK'):advance(None,{},N)
+ def test_old_collector_snapshot_can_restore_verified_sidecar_without_reset(self):
+  x=advance(None,snapshot(),N);later=N+dt.timedelta(minutes=15);restored=restore(None,x,later);y=advance(restored,snapshot(later),later)
+  self.assertEqual(y['started_at'],x['started_at']);self.assertEqual(y['summary']['retained_cycles'],2);self.assertEqual(y['parent_state_sha256'],x['sha256'])
+ def test_valid_newer_snapshot_wins_over_stale_sidecar(self):
+  x=advance(None,snapshot(),N);later=N+dt.timedelta(minutes=15);y=advance(x,snapshot(later),later)
+  self.assertEqual(restore(y,x,later),y);self.assertEqual(restore(x,y,later),y)
+ def test_restore_never_ignores_invalid_conflicting_or_future_state(self):
+  x=advance(None,snapshot(),N);bad=copy.deepcopy(x);bad['started_at']='invalid'
+  self.assertEqual(restore(x,bad,N)['status'],'HISTORY_REJECTED')
+  body={k:v for k,v in x.items() if k!='sha256'};other=seal({**body,'parent_state_sha256':'0'*64})
+  self.assertEqual(restore(x,other,N)['reason'],'SERVICE_RESTORE_CONFLICT')
+  self.assertEqual(restore(None,x,N-dt.timedelta(seconds=1))['reason'],'SERVICE_RESTORE_FUTURE')
 if __name__=='__main__':unittest.main()
