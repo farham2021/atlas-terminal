@@ -1,5 +1,5 @@
 {
-  "reason": "Recovery only: feed timestamp exceeds 60 minutes; SHA-256 unverified.",
-  "requested_at": "2026-12-22T05:45:34.000Z",
+  "reason": "Recovery only: BTC/ETH/SOL 1H closed candles remain at 06:00 UTC after 07:10 UTC grace; feed timestamp exceeds 60 minutes; SHA-256 unverified.",
+  "requested_at": "2026-12-22T07:46:23.353Z",
   "mode": "existing-read-only-feed"
 }
