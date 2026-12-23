@@ -1,5 +1,5 @@
 {
-  "reason": "Recovery only: feed age exceeds 60 minutes; BTC/ETH/SOL 1H candles stale; SHA-256 unverified.",
-  "requested_at": "2026-12-23T07:46:02.216Z",
+  "reason": "Recovery only: BTC/ETH/SOL 1H candles closed at 22:00 UTC, stale after 23:10 UTC; feed timestamp 22:09 UTC; SHA-256 unverified.",
+  "requested_at": "2026-12-23T23:46:11.995Z",
   "mode": "existing-read-only-feed"
 }
