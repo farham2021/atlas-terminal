@@ -1,5 +1,5 @@
 {
-  "reason": "Recovery only: stale or invalid closed candles for BTC,ETH,SOL after 10-minute grace; feed timestamp 2026-12-24T17:11:24.659575+00:00; SHA-256 unverified.",
-  "requested_at": "2026-12-24T18:45:59.488Z",
+  "reason": "Recovery only: stale 1H closed candles for BTC,SOL,ETH after 10-minute grace; feed timestamp 2026-12-25T12:10:03.570376+00:00; SHA-256 unverified.",
+  "requested_at": "2026-12-25T13:45:34.000Z",
   "mode": "existing-read-only-feed"
 }
