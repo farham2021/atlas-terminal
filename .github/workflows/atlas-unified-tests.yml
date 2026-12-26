@@ -92,7 +92,11 @@ jobs:
           assert 'Generate public JEV snapshot' in yaml.dump(producer)
           assert docs['atlas-jev-feed.yml']['concurrency']['cancel-in-progress']=='false'
           gate=next(s for s in producer['steps'] if s.get('id')=='gate')
-          assert 'age<=3600' in gate['run'] and 'needs_refresh' in gate['run']
+          # Shared preventive target must cause refresh before the unchanged health SLA.
+          from atlas_feed_recovery import JEV_PROACTIVE_REFRESH_SECONDS
+          assert JEV_PROACTIVE_REFRESH_SECONDS == 1500
+          assert 'assess_jev_preventive' in gate['run'] and 'validate_snapshot' in gate['run']
+          assert 'JEV_PROACTIVE_REFRESH_SECONDS' in yaml.dump(docs['atlas-observatory-recovery.yml']['jobs']['recover'])
           assert 'refresh=false' in gate['run']
           assert 'SUPABASE_' not in yaml.dump(producer)
           assert pages['jobs']['build']['needs']=='plan'
