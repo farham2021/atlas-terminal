@@ -1,6 +1,8 @@
 """Read-only recovery health: transport age cannot replace closed-candle currency."""
 import datetime as dt,hashlib,json,math
 from atlas_derivatives_fallback import needs_refresh
+# Operational refresh lead time only: health WARN remains at 60m; trading rules unchanged.
+JEV_PROACTIVE_REFRESH_SECONDS=1500
 SCHEMAS={'atlas-jev-feed':'ATLAS_JEV_V3','atlas-news-feed':'ATLAS_NEWS_INTELLIGENCE_V1','atlas-market-shadow':'ATLAS_SHADOW_V2','atlas-market-radar':'ATLAS_FAST_RADAR_V1'}
 
 def assess(envelope,branch,maximum,now):
@@ -18,6 +20,17 @@ def assess(envelope,branch,maximum,now):
         age=(now-t).total_seconds();result['age_seconds']=age
         if age<0:return {**result,'reason':'FUTURE_FEED'}
         if age>maximum:return {**result,'reason':'STALE_FEED'}
-        if branch=='atlas-jev-feed' and needs_refresh(json.dumps(envelope),now):return {**result,'reason':'CURRENT_CLOSED_CANDLE_MISSING'}
+        if branch=='atlas-jev-feed':
+            if needs_refresh(json.dumps(envelope),now):return {**result,'reason':'CURRENT_CLOSED_CANDLE_MISSING'}
+            # Match the Watchdog's 4H status/source/close contract too.
+            for symbol in ('BTC','ETH','SOL'):
+                a=next(a for a in p['assets'] if a.get('symbol')==symbol)
+                f=(a.get('timeframes') or {}).get('4h') or {}
+                if f.get('status')!='OK' or f.get('source')!=a.get('source') or f.get('closed_at')!=a.get('candle_closed_at'):
+                    return {**result,'reason':'CURRENT_CLOSED_CANDLE_MISSING'}
         return {**result,'current':True,'reason':'FRESH'}
     except (ValueError,TypeError,KeyError,AttributeError,OverflowError):return result
+
+def assess_jev_preventive(envelope,now):
+    """Refresh well before the unchanged health SLA; never authorize execution."""
+    return assess(envelope,'atlas-jev-feed',JEV_PROACTIVE_REFRESH_SECONDS,now)

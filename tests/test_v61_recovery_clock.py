@@ -1,6 +1,6 @@
 """Recovery must request current candles without weakening any trading gate."""
 import copy,datetime as dt,hashlib,json,unittest
-from atlas_feed_recovery import assess,SCHEMAS
+from atlas_feed_recovery import assess,SCHEMAS,assess_jev_preventive,JEV_PROACTIVE_REFRESH_SECONDS
 UTC=dt.timezone.utc
 
 def envelope(p):
@@ -8,7 +8,7 @@ def envelope(p):
 def snapshot():
  p={'schema':'ATLAS_JEV_V3','status':'PARTIAL','ts_utc':'2026-12-20T12:51:16+00:00','assets':[]}
  for symbol in ('BTC','ETH','SOL'):
-  p['assets'].append({'symbol':symbol,'source':'OKX_SWAP','candle_closed_at':'2026-12-20T12:00:00+00:00','timeframes':{'1h':{'closed_at':'2026-12-20T12:00:00+00:00','source':'OKX_SWAP','status':'OK','price':100}}})
+  p['assets'].append({'symbol':symbol,'source':'OKX_SWAP','candle_closed_at':'2026-12-20T12:00:00+00:00','timeframes':{'1h':{'closed_at':'2026-12-20T12:00:00+00:00','source':'OKX_SWAP','status':'OK','price':100},'4h':{'closed_at':'2026-12-20T12:00:00+00:00','source':'OKX_SWAP','status':'OK','price':100}}})
  return p
 
 class RecoveryClockTests(unittest.TestCase):
@@ -42,5 +42,23 @@ class RecoveryClockTests(unittest.TestCase):
  def test_no_naive_clock_unknown_source_or_empty_payload_is_accepted(self):
   for e,b,m,n in [({},'atlas-jev-feed',2700,dt.datetime.now(UTC)),(envelope(snapshot()),'unknown',2700,dt.datetime.now(UTC)),(envelope(snapshot()),'atlas-jev-feed',True,dt.datetime.now(UTC)),(envelope(snapshot()),'atlas-jev-feed',2700,dt.datetime.now())]:
    self.assertFalse(assess(e,b,m,n)['current'])
+
+ def test_preventive_refresh_happens_before_warning_threshold(self):
+  p=snapshot();p['ts_utc']='2026-12-20T12:05:00+00:00'
+  t=dt.datetime(2026,12,20,12,30,tzinfo=UTC)
+  self.assertEqual(JEV_PROACTIVE_REFRESH_SECONDS,1500)
+  fresh=assess_jev_preventive(envelope(p),t)
+  self.assertTrue(fresh['current']);self.assertFalse(fresh['execution_authorized'])
+  old=assess_jev_preventive(envelope(p),t+dt.timedelta(seconds=1))
+  self.assertEqual(old['reason'],'STALE_FEED');self.assertFalse(old['execution_authorized'])
+ def test_four_hour_reference_must_be_valid_not_just_parent_clock(self):
+  now=dt.datetime(2026,12,20,12,59,tzinfo=UTC)
+  for mutation in ('missing','wrong-source','bad-status','wrong-clock'):
+   p=snapshot();f=p['assets'][0]['timeframes']['4h']
+   if mutation=='missing': del p['assets'][0]['timeframes']['4h']
+   elif mutation=='wrong-source': f['source']='OTHER'
+   elif mutation=='bad-status': f['status']='UNAVAILABLE'
+   else: f['closed_at']='2026-12-20T08:00:00+00:00'
+   self.assertEqual(assess_jev_preventive(envelope(p),now)['reason'],'CURRENT_CLOSED_CANDLE_MISSING')
 
 if __name__=='__main__':unittest.main()

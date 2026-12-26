@@ -33,16 +33,16 @@ jobs:
           python - <<'PY'
           import datetime as dt,hashlib,json,subprocess,urllib.request
           now=dt.datetime.now(dt.timezone.utc)
-          from atlas_feed_recovery import assess
+          from atlas_feed_recovery import assess, JEV_PROACTIVE_REFRESH_SECONDS
           def stamp(branch,file,maximum):
               try:
-                  req=urllib.request.Request('https://raw.githubusercontent.com/farham2021/atlas-terminal/'+branch+'/'+file,headers={'User-Agent':'ATLAS-Feed-Recovery/1.0','Cache-Control':'no-cache'})
+                  req=urllib.request.Request('https://raw.githubusercontent.com/farham2021/atlas-terminal/'+branch+'/'+file+('?recovery='+str(int(dt.datetime.now(dt.timezone.utc).timestamp())) if branch=='atlas-jev-feed' else ''),headers={'User-Agent':'ATLAS-Feed-Recovery/1.0','Cache-Control':'no-cache'})
                   with urllib.request.urlopen(req,timeout=12) as r: e=json.load(r)
                   result=assess(e,branch,maximum,dt.datetime.now(dt.timezone.utc))
                   print(branch,'RECOVERY_FEED',result['reason'],result['age_seconds'])
                   return result['current']
               except Exception:return False
-          targets=[('atlas-jev-feed','atlas_state.jev.json',2700,'atlas-jev-feed.yml'),('atlas-news-feed','latest.json',2700,'atlas-news-intelligence.yml'),('atlas-market-shadow','latest.json',1800,'atlas-market-shadow.yml'),('atlas-market-radar','latest.json',600,'atlas-market-radar.yml')]
+          targets=[('atlas-jev-feed','atlas_state.jev.json',JEV_PROACTIVE_REFRESH_SECONDS,'atlas-jev-feed.yml'),('atlas-news-feed','latest.json',2700,'atlas-news-intelligence.yml'),('atlas-market-shadow','latest.json',1800,'atlas-market-shadow.yml'),('atlas-market-radar','latest.json',600,'atlas-market-radar.yml')]
           broad_fresh=stamp('atlas-market-shadow','latest.json',3600)
           for branch,file,ttl,workflow in targets:
               if stamp(branch,file,ttl):print(workflow,'FRESH');continue
