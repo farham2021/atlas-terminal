@@ -10,7 +10,7 @@ def payload(b,age=0):
     if b==r.MARKET:
         return envelope({**snapshot(),'ts_utc':t})
     if b==r.DESK:
-        return envelope({'schema':'ATLAS_V61_V1','generated_at':t,'policy':{'daily_min_bars':220,'rr_min':2,'production_parameter_changes':False},'forward':{'kind':'FORWARD_PAPER'},'execution_authorized':False})
+        return envelope({'schema':'ATLAS_V61_V1','generated_at':t,'health':{'market':{'status':'VERIFIED','at':t},'broad':{'status':'VERIFIED'},'radar':{'status':'VERIFIED'}},'policy':{'daily_min_bars':220,'rr_min':2,'production_parameter_changes':False},'forward':{'kind':'FORWARD_PAPER'},'execution_authorized':False})
     return envelope({'schema':SCHEMAS[b],'generated_at':t})
 
 class Pipeline(unittest.TestCase):
@@ -54,6 +54,29 @@ class Pipeline(unittest.TestCase):
             self.assertFalse(r.desk_current(e,N))
         p=json.loads(payload(r.DESK)['payload']);p['policy']['rr_min']=1.9
         self.assertFalse(r.desk_current(envelope(p),N))
+    def test_desk_needs_current_market_source_and_verified_dependencies(self):
+        p=json.loads(payload(r.DESK)['payload'])
+        for k in ('market','broad','radar'):
+            with self.subTest(source=k):
+                p['health'][k]['status']='UNAVAILABLE'
+                self.assertFalse(r.desk_current(envelope(p),N))
+                p['health'][k]['status']='VERIFIED'
+        for at in (N.replace(minute=0)-dt.timedelta(seconds=1),N+dt.timedelta(seconds=1)):
+            p['health']['market']['at']=at.isoformat()
+            self.assertFalse(r.desk_current(envelope(p),N))
+        p.pop('health')
+        self.assertFalse(r.desk_current(envelope(p),N))
+    def test_desk_requests_once_when_recent_snapshot_still_has_unavailable_radar(self):
+        def mutate(b,e):
+            if b!=r.DESK:return e
+            p=json.loads(e['payload']);p['health']['radar']['status']='UNAVAILABLE'
+            return envelope(p)
+        self.run_case({},mutate=mutate)
+        self.assertEqual(self.called,[(r.DESK,0)])
+    def test_news_publication_rechecked_while_waiting_for_other_inputs(self):
+        status,_=self.run_case({r.MARKET:2,r.NEWS:1})
+        self.assertTrue(status[r.NEWS])
+        self.assertEqual(self.called,[(r.MARKET,0),(r.NEWS,0)])
     def test_git_object_selection_fixed_ref_and_size(self):
         sha=b'3'*40;out=json.dumps(payload(r.RADAR)).encode()
         with patch.object(r,'git',side_effect=[b'',sha,str(len(out)).encode(),out])as git:

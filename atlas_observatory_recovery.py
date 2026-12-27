@@ -62,7 +62,13 @@ def desk_current(envelope,now):
             return False
         p=json.loads(raw)
         at=dt.datetime.fromisoformat(p['generated_at'].replace('Z','+00:00'))
-        return (p['schema']==envelope['schema'] and p['execution_authorized'] is False
+        # A recent output can still contain the previous hour or a missing input.
+        market=p['health']['market']
+        source=dt.datetime.fromisoformat(market['at'].replace('Z','+00:00'))
+        hour=now.astimezone(UTC).replace(minute=0,second=0,microsecond=0)
+        return (market['status']=='VERIFIED' and hour<=source<=at<=now
+                and all(p['health'][b]['status']=='VERIFIED' for b in ('broad','radar'))
+                and p['schema']==envelope['schema'] and p['execution_authorized'] is False
                 and p['policy']['daily_min_bars']==220 and p['policy']['rr_min']>=2
                 and p['policy']['production_parameter_changes'] is False
                 and p['forward']['kind']=='FORWARD_PAPER' and 0<=(now-at).total_seconds()<=1800)
@@ -115,8 +121,6 @@ def recover(jev_seconds,trigger='',read=pinned_read,dispatch=request,
         if delay:
             sleep(delay)
         for branch,limit in limits.items():
-            if branch==NEWS and delay:
-                continue
             if branch in previous and assess(previous[branch],branch,limit,clock())['current']:
                 body,good=previous[branch],True
             else:

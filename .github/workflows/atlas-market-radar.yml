@@ -11,6 +11,8 @@ on:
     branches: [main]
     paths:
       - 'atlas/research/market_shadow_fast.py'
+      - 'atlas/research/radar_input.py'
+      - 'tests/test_radar_input.py'
       - '.github/workflows/atlas-market-radar.yml'
 permissions:
   contents: write
@@ -21,7 +23,7 @@ jobs:
   radar:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
