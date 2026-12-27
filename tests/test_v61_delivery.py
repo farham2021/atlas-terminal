@@ -2,7 +2,9 @@ import datetime as dt,unittest
 import contextlib,io,json,pathlib,tempfile,types
 from unittest.mock import patch
 from atlas.v61 import delivery
-from atlas.v61.analytics import envelope
+from atlas.v61.analytics import envelope,POLICY,boundary
+from atlas.v61.reference_gate import check
+from test_v61 import asset
 from atlas.v61.delivery import candidates,queued_events,packets
 N=dt.datetime(2026,12,15,tzinfo=dt.timezone.utc)
 class Delivery(unittest.TestCase):
@@ -39,14 +41,40 @@ class Delivery(unittest.TestCase):
             self.assertEqual(text,'\n\n'.join(e['text'] for e in batch))
     def test_oversized_event_is_not_silently_truncated(self):
         with self.assertRaises(ValueError):packets([self.event(1,'x'*3501)])
+    def delivery_fixture(self,names):
+        moment=dt.datetime.now(dt.timezone.utc)
+        now=moment.isoformat()
+        base={'schema':'ATLAS_V61_V1','generated_at':now,'diagnostics':[],'execution_authorized':False,
+              'health':{'market':{'status':'VERIFIED','at':now}},'policy':dict(POLICY)}
+        rows=[]
+        for name in names:
+            a=asset();a['symbol']=name
+            for field,tf in [('1d','1D'),('1h','1H'),('4h','4H')]:
+                a['timeframes'][field]['closed_at']=boundary(moment,tf).isoformat()
+            a['candle_closed_at']=a['timeframes']['4h']['closed_at'];rows.append(a)
+        src={'assets':rows,'schema':'ATLAS_JEV_V3','ts_utc':now,'status':'PARTIAL'}
+        return base,{**base,'diagnostics':[check(a,src,moment) for a in rows]}
+
+    def test_review_expired_or_rejected_never_reaches_notifications(self):
+        base,current=self.delivery_fixture(['BTC'])
+        moment=dt.datetime.fromisoformat(current['generated_at'])
+        e=self.event(1)
+        self.assertTrue(delivery.still_valid(e,current,moment))
+        self.assertFalse(delivery.still_valid(e,current,moment+dt.timedelta(hours=1)))
+        d=current['diagnostics'][0]
+        d['reference_rr_net']=1.999
+        self.assertFalse(delivery.still_valid(e,current,moment))
+        with tempfile.TemporaryDirectory() as tmp:
+            self.run_delivery(pathlib.Path(tmp),current,base,lambda *_:self.fail('Invalid review sent'))
+        self.assertTrue(delivery.still_valid(dict(e,type='PAPER_CLOSED'),current,moment))
+
     def run_delivery(self,root,current,previous,send):
         path=root/'current.json';old=root/'previous.json'
         path.write_text(json.dumps(envelope(current)));old.write_text(json.dumps(envelope(previous)))
         with patch('sys.argv',['delivery','--current',str(path),'--previous',str(old),'--repo',str(root)]),patch.object(delivery,'configured',lambda c:('test',) if c=='telegram' else None),patch.object(delivery,'send',send),patch.object(delivery.subprocess,'run',return_value=types.SimpleNamespace(returncode=0)),contextlib.redirect_stdout(io.StringIO()):
             delivery.main()
     def test_real_coordinator_defers_then_sends_without_losing_events(self):
-        now=dt.datetime.now(dt.timezone.utc).isoformat();base={'schema':'ATLAS_V61_V1','generated_at':now,'diagnostics':[]}
-        current={**base,'diagnostics':[{'symbol':str(i),'state':'REVIEW'} for i in range(12)]};sent=[]
+        base,current=self.delivery_fixture([str(i) for i in range(12)]);sent=[]
         def send(c,cfg,text):sent.append(text);return 'API_ACKNOWLEDGED',str(len(sent))
         with tempfile.TemporaryDirectory() as tmp:
             root=pathlib.Path(tmp);self.run_delivery(root,current,base,send)
@@ -57,8 +85,7 @@ class Delivery(unittest.TestCase):
             self.assertEqual(len(claims['claims']),12)
             self.assertTrue(all(v['status']=='API_ACKNOWLEDGED' for v in claims['claims'].values()))
     def test_ambiguous_send_is_not_automatically_retried(self):
-        now=dt.datetime.now(dt.timezone.utc).isoformat();base={'schema':'ATLAS_V61_V1','generated_at':now,'diagnostics':[]}
-        current={**base,'diagnostics':[{'symbol':'BTC','state':'REVIEW'}]};sent=[]
+        base,current=self.delivery_fixture(['BTC']);sent=[]
         def send(*args):sent.append(1);return 'UNCONFIRMED',None
         with tempfile.TemporaryDirectory() as tmp:
             root=pathlib.Path(tmp);self.run_delivery(root,current,base,send);self.run_delivery(root,current,base,send)

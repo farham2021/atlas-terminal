@@ -9,12 +9,92 @@ function usableTf(t,now=Date.now()){return t?.status==='OK'&&(!t.indicator_audit
 async function validate(e,now=Date.now(),crypto=root.crypto,previous,{allowStale=false}={}){
  if(e?.schema!==SCHEMA||typeof e.payload!=='string'||e.payload.length>15000000||!/^[a-f0-9]{64}$/.test(e.sha256||''))throw Error('ENVELOPE');
  const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(e.payload))),x=>x.toString(16).padStart(2,'0')).join('');if(h!==e.sha256)throw Error('HASH');const p=JSON.parse(e.payload);
- if(p.schema!==SCHEMA||p.execution_authorized!==false||p.mode!=='RESEARCH_AND_FORWARD_PAPER_ONLY'||p.policy?.daily_min_bars!==220||p.policy?.production_parameter_changes!==false||(!allowStale&&!fresh(p,now)||!Number.isFinite(Date.parse(p.generated_at))||Date.parse(p.generated_at)>now)||!Array.isArray(p.diagnostics)||!Array.isArray(p.mtf)||p.forward?.kind!=='FORWARD_PAPER'||!Array.isArray(p.forward.records)||p.learning?.production_parameters_changed!==false)throw Error('POLICY_OR_STALE');
- if(previous&&(Date.parse(p.generated_at)<Date.parse(previous.generated_at)||p.generated_at===previous.generated_at&&e.sha256!==previous._hash))throw Error('ROLLBACK_OR_CONFLICT');p._hash=e.sha256;return p;
+ if(p.schema!==SCHEMA||p.execution_authorized!==false||p.mode!=='RESEARCH_AND_FORWARD_PAPER_ONLY'||p.policy?.daily_min_bars!==220||!Number.isFinite(p.policy?.rr_min)||p.policy.rr_min<2||p.policy?.production_parameter_changes!==false||(!allowStale&&!fresh(p,now)||!Number.isFinite(Date.parse(p.generated_at))||Date.parse(p.generated_at)>now)||!Array.isArray(p.diagnostics)||!Array.isArray(p.mtf)||p.forward?.kind!=='FORWARD_PAPER'||!Array.isArray(p.forward.records)||p.learning?.production_parameters_changed!==false)throw Error('POLICY_OR_STALE');
+ if(previous&&(Date.parse(p.generated_at)<Date.parse(previous.generated_at)||Date.parse(p.generated_at)===Date.parse(previous.generated_at)&&e.sha256!==previous._hash))throw Error('ROLLBACK_OR_CONFLICT');p._hash=e.sha256;return p;
 }
 function formatNumber(v){if(typeof v!=='number'||!Number.isFinite(v))return 'ناموجود';const a=Math.abs(v);if(a>0&&a<1e-12)return v.toExponential(6);return v.toLocaleString('en-US',a>0&&a<1e-5?{maximumSignificantDigits:8,useGrouping:false}:{maximumFractionDigits:5})}
 function indicatorAuditSummary(t){const a=t?.indicator_audit;if(!a)return {status:'NOT_CHECKED'};const {frozen_evidence,...summary}=a;return summary}
-const exported={validate,fresh,usableTf,boundary,SOURCE_LINKS,formatNumber,indicatorAuditSummary};if(typeof module==='object'&&module.exports){module.exports=exported;return}
+const MIRROR='https://cdn.jsdelivr.net/gh/farham2021/atlas-terminal@atlas-v61-feed/latest.json';
+const FX_KEYS=new Set(['USD_IRR','EUR_IRR','AED_IRR','TRY_IRR','USDT_IRR','GOLD18','COIN_EMAMI','COIN_AZADI','COIN_HALF','COIN_QUARTER']);
+function within(at,now,seconds){
+ const delta=now-Date.parse(at);
+ return typeof at==='string'&&/(Z|[+-]\d\d:\d\d)$/.test(at)&&Number.isFinite(delta)&&delta>=0&&delta<=seconds*1000;
+}
+function fxInputOk(t,now){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(t))return within(t,now,7200);
+ const day=Date.parse(t);
+ return Number.isFinite(day)&&new Date(day).toISOString().slice(0,10)===t&&day<=now&&boundary(now,'1D')-day<=4*86400000;
+}
+// Compute an expiring display copy. Never mutate the verified envelope or its watermark.
+function currentView(p,now=Date.now(),cached=false){
+ const live=!cached&&fresh(p,now),u={...p.universe},fx={...p.fx};
+ const accepted=new Set(),direct=new Set();
+ fx.rows=(fx.rows||[]).map(r=>{
+  if(!['OBSERVED','COMPUTED'].includes(r.data_class))return r;
+  if(!pos(r.price_toman))return {...r,data_class:'INVALID'};
+  if(!live||!within(r.captured_at,now,7200)||!Array.isArray(r.inputs_at??[])||!(r.inputs_at??[]).every(t=>fxInputOk(t,now)))
+    return {...r,data_class:'STALE'};
+  if(FX_KEYS.has(r.covers)){accepted.add(r.covers);if(r.data_class==='OBSERVED')direct.add(r.covers)}
+  return r;
+ });
+ fx.effective=accepted.size;fx.direct=direct.size;fx.computed=accepted.size-direct.size;
+ fx.missing=[...FX_KEYS].filter(k=>!accepted.has(k));
+ const market=p.health?.market;
+ const sourceCurrent=live&&market?.status==='VERIFIED'&&within(market.at,now,4500)&&Date.parse(market.at)>=boundary(now,'1H')&&Date.parse(market.at)<=Date.parse(p.generated_at);
+ const diagnostics=(p.diagnostics||[]).map(r=>{
+  if(r.state!=='REVIEW')return r;
+  const checks=r.checks||{};
+  const valid=sourceCurrent&&within(r.source_at,now,4500)&&Date.parse(r.source_at)===Date.parse(market.at)&&
+   Date.parse(r.reference_at)===boundary(now,'1H')&&r.execution_authorized===false&&
+   ['daily_220','current_4h','current_1h','rr_after_cost','rr_gross','snapshot_fresh','canonical_research','side','entry_distance','alignment','geometry','reference_rr','reference_clock','unique_asset'].every(k=>checks[k]===true)&&
+   Object.values(checks).every(x=>x===true)&&r.reasons?.length===0&&
+   [r.rr_net_scenario,r.reference_rr_net].every(v=>Number.isFinite(v)&&v>=Math.max(2,p.policy.rr_min));
+  return valid?r:{...r,state:'WAIT',reasons:[...(r.reasons||[]),'reference_expired']};
+ });
+ const reviews=new Set(diagnostics.filter(r=>r.state==='REVIEW').map(r=>r.symbol));
+ for(const k of ['global_top50','tradable_top50','perpetual_top50','opportunity_top50']){
+  u[k]=(u[k]||[]).map(r=>r.price_status==='OBSERVED'&&live&&pos(r.price_usd)&&within(r.price_at,now,3600)?r:
+    {...r,price_usd:null,price_status:r.price_status==='INVALID'?'INVALID':'STALE'});
+ }
+ u.fresh_global_prices=u.global_top50.filter(r=>r.price_status==='OBSERVED').length;
+ u.opportunity_top50=u.opportunity_top50.filter(r=>r.price_status==='OBSERVED'&&reviews.has(r.symbol));
+ const news=(p.news||[]).map(r=>live&&r.news_freshness==='FRESH'&&within(r.published_at,now,7200)?r:{...r,news_freshness:'STALE_OR_UNKNOWN'});
+ const radar=p.fast_radar;
+ const radarRows=live&&radar?.execution_authorized===false&&radar.mode==='SHADOW_OBSERVATION_ONLY'&&
+  ['CURRENT','PARTIAL'].includes(radar.status)&&within(radar.generated_at,now,1200)?
+  (radar.rows||[]).filter(r=>pos(r.close)&&Date.parse(r.closed_at)===boundary(now,'15M')&&Date.parse(r.closed_at)<=Date.parse(radar.generated_at)):[];
+ const ranking=(p.opportunity_ranking||[]).map(r=>r.state==='REVIEW'&&!reviews.has(r.symbol)?
+  {...r,state:'WAIT',reasons:[...(r.reasons||[]),'reference_expired']}:r);
+ return {...p,fx,universe:u,diagnostics,news,opportunity_ranking:ranking,fast_radar:{...radar,rows:radarRows}};
+}
+async function readVerified(fetcher,crypto,previous,clock=Date.now){
+ const failures=[];
+ for(const [provider,base] of [['GitHub',BASE],['jsDelivr',MIRROR]]){
+  try{
+   const url=base===BASE?base+'?v='+Math.floor(clock()/60000):base;
+   const r=await fetcher(url,{cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
+   if(!r.ok)throw Error('HTTP_'+r.status);
+   const raw=await r.text();if(raw.length>15000000)throw Error('SIZE');
+   const payload=await validate(JSON.parse(raw),clock(),crypto,previous);
+   if(!fresh(payload,clock()))throw Error('POLICY_OR_STALE');
+   return {raw,payload,provider,failures};
+  }catch(e){
+   const code=/^(HASH|ENVELOPE|SIZE|ROLLBACK_OR_CONFLICT|POLICY_OR_STALE|HTTP_\d{3})$/.test(e.message)?e.message:'NETWORK_OR_FORMAT';
+   failures.push(provider+' '+code);
+  }
+ }
+ throw Error(failures.join(' · '));
+}
+function nextUpdate(p,now){
+ let next=boundary(now,'15M')+900000;
+ function due(at,seconds){const t=Date.parse(at)+seconds*1000+1;if(t>now)next=Math.min(next,t)}
+ due(p.generated_at,1800);due(p.health?.market?.at,4500);due(p.fast_radar?.generated_at,1200);
+ for(const row of p.fx?.rows||[]){due(row.captured_at,7200);if(Array.isArray(row.inputs_at))for(const at of row.inputs_at)due(at,7200)}
+ for(const k of ['global_top50','tradable_top50','perpetual_top50','opportunity_top50'])for(const row of p.universe?.[k]||[])due(row.price_at,3600);
+ for(const r of p.news||[])due(r.published_at,7200);
+ return next;
+}
+const exported={readVerified,currentView,nextUpdate,validate,fresh,usableTf,boundary,SOURCE_LINKS,formatNumber,indicatorAuditSummary};if(typeof module==='object'&&module.exports){module.exports=exported;return}
 const doc=root.document,$=id=>doc.getElementById(id);if(!$('v61'))return;
 const el=(tag,text,cls)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e};
 const n=formatNumber;const pct=v=>typeof v==='number'&&Number.isFinite(v)?n(v*100)+'٪':'نمونه ناکافی';
@@ -23,12 +103,12 @@ function link(url,label){try{const u=new URL(url);if(u.protocol!=='https:'||u.us
 function table(host,headers,rows){host.replaceChildren();if(!rows.length){host.append(el('p','دادهٔ واجد شرایط ثبت نشده است؛ ردیف ساختگی اضافه نمی‌شود.','v61-note'));return}const scroll=el('div',undefined,'v61-scroll'),t=el('table'),head=el('thead'),tr=el('tr');headers.forEach(h=>tr.append(el('th',h)));head.append(tr);t.append(head);const body=el('tbody');for(const row of rows){const tr=el('tr');for(const v of row){const td=el('td');td.append(v instanceof Node?v:doc.createTextNode(String(v??'ناموجود')));tr.append(td)}body.append(tr)}t.append(body);scroll.append(t);host.append(scroll)}
 function metrics(host,rows){host.replaceChildren();for(const [label,value]of rows){const d=el('div',undefined,'v61-metric');d.append(el('small',label),el('strong',value));host.append(d)}}
 function details(label,value){const d=el('details');d.append(el('summary',label),el('pre',JSON.stringify(value,null,2)));return d}
-const reasons={snapshot_fresh:'فید تازه نیست',canonical_research:'منبع فقط مشاهده‌ای است یا قرارداد پژوهشی معتبر نیست',side:'محرک معتبر LONG/SHORT وجود ندارد',daily_220:'۲۲۰ کندل روزانهٔ معتبر و هم‌منبع فراهم نیست',current_4h:'آخرین کندل بستهٔ ۴ساعته در دسترس نیست',current_1h:'آخرین کندل بستهٔ یک‌ساعته در دسترس نیست',alignment:'هم‌سویی تایم‌فریم‌ها تأیید نشده',geometry:'هندسهٔ ورود/حدضرر/اهداف معتبر نیست',rr_gross:'نسبت ناخالص سود به ریسک کمتر از ۲ است',rr_after_cost:'نسبت پس از هزینه کمتر از ۲ است',entry_distance:'قیمت از محدودهٔ ورود بیشتر از ۰٫۲۵٪ فاصله دارد'};
-let data=null,busy=false,pane='overview',error='',cached=false,watermark=null;
+const reasons={reference_expired:'شواهد به‌روز قیمت و ریسک تأیید نشد',reference_clock:'زمان فید از کندل مرجع عقب است',reference_rr:'نسبت سود به ریسک قیمت مرجع پس از هزینه به ۲ نمی‌رسد یا معتبر نیست',unique_asset:'نماد تکراری یا نامشخص است',snapshot_fresh:'فید تازه نیست',canonical_research:'منبع فقط مشاهده‌ای است یا قرارداد پژوهشی معتبر نیست',side:'محرک معتبر LONG/SHORT وجود ندارد',daily_220:'۲۲۰ کندل روزانهٔ معتبر و هم‌منبع فراهم نیست',current_4h:'آخرین کندل بستهٔ ۴ساعته در دسترس نیست',current_1h:'آخرین کندل بستهٔ یک‌ساعته در دسترس نیست',alignment:'هم‌سویی تایم‌فریم‌ها تأیید نشده',geometry:'هندسهٔ ورود/حدضرر/اهداف معتبر نیست',rr_gross:'نسبت ناخالص سود به ریسک کمتر از ۲ است',rr_after_cost:'نسبت پس از هزینه کمتر از ۲ است',entry_distance:'قیمت از محدودهٔ ورود بیشتر از ۰٫۲۵٪ فاصله دارد'};
+let data=null,busy=false,pane='overview',error='',cached=false,watermark=null,route='',updateAt=0;
 const panes=[['overview','نمای هوشمند'],['universes','چهار فهرست بازار'],['gates','گیت و نزدیک ورود'],['mtf','تحلیل چندبازه‌ای'],['meme','رادار آلت و میم'],['iran','کوانت ایران'],['performance','عملکرد و معاملات'],['learning','یادگیری و راهبردها'],['news','اخبار فارسی'],['calendar','رویدادها'],['health','منابع و ممیزی']];
 for(const [id,title]of panes){const b=el('button',title);b.type='button';b.dataset.pane=id;b.onclick=()=>{pane=id;render()};$('v61-nav').append(b)}
 function renderUniverse(){const field=$('v61-universe-kind').value,u=data.universe||{};table($('v61-universe-table'),['رتبه جهانی','دارایی','نام','قیمت USD','زمان قیمت','اعتبار قیمت','بازار/منبع'],(u[field]||[]).map(r=>[r.global_rank,r.symbol,r.name,n(r.price_usd),time(r.price_at),r.price_status,r.venue||u.ranking_source]));$('v61-universe-note').textContent='عضویت جهانی: '+(u.global_top50||[]).length+'/50 · قیمت تازه: '+u.fresh_global_prices+'/50 · رتبه‌های غایب: '+(u.missing_global_ranks||[]).join(', ')+'؛ فیلتر استیبل/Wrapped: '+(u.category_filter_status==='VERIFIED'?'معتبر':'تأیید نشده')+'؛ تعداد Tradable: '+(u.tradable_top50||[]).length+'/50؛ فهرست فرصت‌ها حداکثر ۵۰ مورد دارد و با موارد ضعیف پر نمی‌شود.'}
-function renderGates(){const q=$('v61-gate-search').value.toUpperCase();table($('v61-gate-table'),['نماد','منبع','وضعیت پژوهشی','کیفیت داده','هم‌جهتی روند / پوشش','آمادگی شرایط','فاصله ورود','RR خالص سناریویی','علت انتظار / توضیح'],data.diagnostics.filter(r=>!q||r.symbol.includes(q)).map(r=>[r.symbol,r.source,fresh(data)&&!cached?r.state:'STALE · WAIT',n(r.data_quality_score),n(r.confluence_score)+' / '+(r.confluence_coverage||'ناموجود'),n(r.readiness_score)+'/100',r.entry_distance_pct===null?'مرجع ورود موجود نیست':n(r.entry_distance_pct)+'٪',n(r.rr_net_scenario),r.reasons.map(x=>reasons[x]||x).join('؛ ')||'عبور پژوهشی؛ تأیید سیگنال Production نیست']));$('v61-wait-root').replaceChildren(details('قراردادهای متفاوتِ WAIT و ریشه‌یابی مسیر',data.wait_root_causes))}
+function renderGates(){const q=$('v61-gate-search').value.toUpperCase();table($('v61-gate-table'),['نماد','منبع','وضعیت پژوهشی','کیفیت داده','هم‌جهتی روند / پوشش','آمادگی شرایط','فاصله ورود','RR طرح پس از هزینه','RR مرجع پس از هزینه','علت انتظار / توضیح'],data.diagnostics.filter(r=>!q||r.symbol.includes(q)).map(r=>[r.symbol,r.source,fresh(data)&&!cached?r.state:'STALE · WAIT',n(r.data_quality_score),n(r.confluence_score)+' / '+(r.confluence_coverage||'ناموجود'),n(r.readiness_score)+'/100',r.entry_distance_pct===null?'مرجع ورود موجود نیست':n(r.entry_distance_pct)+'٪',n(r.rr_net_scenario),n(r.reference_rr_net),r.reasons.map(x=>reasons[x]||x).join('؛ ')||'عبور پژوهشی؛ تأیید سیگنال Production نیست']));$('v61-wait-root').replaceChildren(details('قراردادهای متفاوتِ WAIT و ریشه‌یابی مسیر',data.wait_root_causes))}
 function renderMtf(){const symbol=$('v61-symbol').value,market=$('v61-market').value,r=data.mtf.find(x=>x.symbol===symbol&&x.market===market),host=$('v61-mtf-detail');if(!r){host.textContent='این نماد هنوز در چرخهٔ جمع‌آوری چندبازه‌ای قرار نگرفته است.';return}
  table($('v61-mtf-table'),['بازه','زمان بسته‌شدن','منبع','روند / ساختار','BOS / CHoCH','حمایت / مقاومت','VWAP','RSI','MACD / Hist','ATR','حجم نسبی','وضعیت','تطبیق مستقل اعداد'],Object.entries(r.timeframes).map(([tf,x])=>[tf,time(x.closed_at),x.source||'ناموجود',usableTf(x)?x.trend+' / '+x.structure:'نامعتبر',x.bos+' / '+x.choch,n(x.support)+' / '+n(x.resistance),n(x.vwap),n(x.rsi14),n(x.macd)+' / '+n(x.macd_histogram),n(x.atr14),n(x.relative_volume),usableTf(x)&&fresh(data)&&!cached?'داده مشاهده‌شده':'منقضی یا ناموجود',x.indicator_audit?.status==='PASS'?'مطابق مرجع عددی':x.indicator_audit?.status==='MISMATCH'?'اختلاف؛ تحلیل متوقف':'هنوز تطبیق نشده']));host.replaceChildren();for(const [tf,x]of Object.entries(r.timeframes)){if(!usableTf(x)||!fresh(data)||cached)continue;const d=el('div',undefined,'v61-tile');d.append(el('h3',tf+' · '+x.regime),details('نقدینگی، FVG و iFVG',{liquidity:x.liquidity,fvg:x.fvg,ifvg:x.ifvg}),details('سناریوهای شرطی و نقاط ابطال؛ بدون مجوز معامله',{bullish:x.bullish,bearish:x.bearish,daily_gate:x.daily_gate}),el('p',x.vwap_basis,'v61-note'),details('تطبیق مستقل اندیکاتورها؛ روش، خطا و تلورانس',indicatorAuditSummary(x)));host.append(d)}host.append(details('Funding و Open Interest با منبع مستقل',r.derivatives));const src=$('v61-source').value;$('v61-source-link').textContent='منبع داخل همین صفحه: '+src;root.AtlasInlineSources?.show($('v61-inline-source'),src,symbol,$('v61-inline-tf')?.value||'1H',market);}
 function drawdownCurve(){let host=$('v61-drawdown');if(!host){host=el('div');host.id='v61-drawdown';$('v61-equity-note').after(host)}host.replaceChildren();const rows=data.forward.metrics.drawdown_curve||[];host.append(el('h3','افت سرمایهٔ تحقق‌یافته / Realized Drawdown'));if(!rows.length){host.append(el('p','رویداد خروج ثبت نشده؛ منحنی ساختگی رسم نمی‌شود.'));return}const max=Math.max(...rows.map(r=>r.drawdown),.000001),svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 900 220');svg.setAttribute('role','img');svg.setAttribute('aria-label','Realized scenario drawdown curve');const p=doc.createElementNS(svg.namespaceURI,'polyline');p.setAttribute('points',rows.map((r,i)=>(15+i/Math.max(1,rows.length-1)*870)+','+(20+r.drawdown/max*180)).join(' '));p.setAttribute('fill','none');p.setAttribute('stroke','#ff969d');p.setAttribute('stroke-width','3');svg.append(p);host.append(svg,el('small','بر مبنای خروج‌های ثبت‌شده، شامل TP1؛ افت لحظه‌ای بین نمونه‌ها نامعلوم است.'))}
@@ -39,11 +119,25 @@ function renderPerformance(){const f=data.forward,m=f.metrics;metrics($('v61-per
 function renderNews(){const host=$('v61-news-list');host.replaceChildren();for(const r of data.news||[]){const d=el('article',undefined,'v61-news');d.append(el('strong',({'CONFIRMED':'تأیید انتشار اطلاعیه رسمی','SPECULATIVE':'محتوای احتمالی؛ نه واقعیت قطعی','UNVERIFIED':'تأییدنشده'})[r.verification_status]||'وضعیت تأیید ثبت نشده'),el('small',r.news_freshness==='FRESH'?' · تازه':' · قدیمی یا زمان نامشخص'),el('h3',r.title_fa||'ترجمه هنوز آماده نیست'),el('p',r.summary_fa||'خلاصهٔ ترجمه‌شده در دسترس نیست؛ متن منبع را بررسی کنید.'));const original=el('p',r.title_original||'تیتر اصلی در فید قبلی ذخیره نشده است.');original.lang='en';d.append(original);if(r.summary_original){const p=el('p',r.summary_original);p.lang='en';d.append(p)}d.append(el('small',r.source+' · '+time(r.published_at)+' · '+r.impact_direction+' · '+r.credibility+' · '+r.urgency+' · '+r.translation_status),el('br'),link(r.url,'مشاهدهٔ منبع اصلی'));host.append(d)}host.append(details('دامنه تأیید خبر؛ تأیید انتشار با صحت ادعا یا پیش‌بینی قیمت متفاوت است',{scope:'CONFIRMED فقط اطلاعیه ناشر رسمی با زمان انتشار معتبر؛ SPECULATIVE براساس واژه‌های صریح احتمال و شایعه؛ UNVERIFIED در سایر موارد. این طبقه‌بندی دستی تأیید نشده و سیگنال معامله نیست.'}));if(!(data.news||[]).length)host.append(el('p','خبر تازهٔ دارای متادیتای معتبر دریافت نشده است.'));}
 function serviceObservationPanel(){const panel=el('details');panel.id='v7-service-observations';panel.append(el('summary','سابقه پایدار پایش سرویس · نمونه‌ها، نه تضمین آپ‌تایم'));const s=data.service_observations;if(s?.status!=='RECORDING'||!s.summary){panel.append(el('p',s?.status==='HISTORY_REJECTED'?'سابقه پایش قرنطینه شده است؛ شمارنده‌ها بازنشانی نشده‌اند. کد: '+s.reason:'ثبت پایدار این بخش هنوز دریافت نشده است.'));return panel}const m=s.summary;panel.append(el('p','آغاز ثبت: '+time(s.started_at)+' · آخرین مشاهده: '+time(s.last_observed_at)+' · چرخه ثبت‌شده: '+n(m.retained_cycles)+' · روز دارای نمونه: '+n(m.retained_days_with_samples)));const host=el('div');table(host,['کانال','نمونه تازه / کل','نسبت تازگی نمونه‌ها','قدیمی','ناموجود','زمان نامعتبر'],Object.entries(m.channels||{}).map(([name,r])=>[name,n(r.FRESH)+' / '+n(m.retained_cycles),pct(r.fresh_sample_fraction),n(r.STALE),n(r.UNAVAILABLE),n(r.TIME_UNVERIFIED)]));panel.append(host,el('p','فاصله‌های بیش از ۳۰ دقیقه بدون مشاهده: '+n(m.gap_events)+' · بیشترین فاصله ثبت: '+n(m.max_gap_seconds)+' ثانیه'),el('p','تازگی فایل منبع سنجیده می‌شود؛ زمان هر قیمت و خبر جداگانه بررسی می‌شود. این درصد، تازگی نمونه‌های دریافت‌شده است؛ آپ‌تایم پیوسته یا وضعیت لحظه‌ای بازار را اثبات نمی‌کند. فاصله بدون مشاهده، اختلال اثبات‌شده نیست. نگهداری روزانه تا ۱۸۳ روز؛ تاریخچه گذشته ساخته نمی‌شود.','v61-note'));return panel}
 function renderSourceHealth(){table($('v61-source-health'),['منبع','حالت اکنون / کد','زمان داده / سن','حد تازگی','آخرین دریافت موفق','موفقیت / بازیابی','مسیر دریافت'],Object.entries(data.health).map(([k,v])=>{const age=v.at?(Date.now()-Date.parse(v.at))/1000:null;const expired=v.sla_seconds!=null&&(!Number.isFinite(age)||age<0||age>v.sla_seconds);return[k,(expired?'STALE · داده قدیمی':v.status)+(v.reason?' · '+v.reason:''),v.at?time(v.at)+' · '+Math.max(0,Math.floor(age/60))+' دقیقه':'ناموجود',v.sla_seconds!=null?v.sla_seconds+' ثانیه':'ثبت نشده',time(v.last_success_at),v.success_rate!=null?(100*v.success_rate).toFixed(1)+'٪ / '+(v.recovery_seconds!=null?v.recovery_seconds+' ثانیه':'بدون بازیابی ثبت‌شده'):'ثبت نشده',v.source||'ثبت نشده']}));}
-function render(){for(const b of $('v61-nav').children)b.setAttribute('aria-selected',String(b.dataset.pane===pane));for(const p of doc.querySelectorAll('#v61 [data-v61-pane]'))p.hidden=p.dataset.v61Pane!==pane;
- $('v61-status').textContent=data?(cached||!fresh(data)?'CACHED · STALE؛ صرفاً سابقه، ورود و تحلیل تازه تأیید نمی‌شود.':'دریافت و SHA-256 تأیید شد · '+time(data.generated_at))+(error?' · '+error:''):'در حال دریافت فید V6.1؛ '+(error||'اولین چرخهٔ سرور باید منتشر شود.');if(!data)return;
+function renderFastRadar(){
+ let panel=$('v7-fast-radar');
+ if(!panel){panel=el('section');panel.id='v7-fast-radar';$('v61-meme-table').before(panel)}
+ const radar=data.fast_radar,rows=radar.rows;
+ panel.replaceChildren(el('h3','رادار سریع · کندل بسته ۱۵ دقیقه'));
+ if(!rows.length){
+  panel.append(el('p','برای این بازه کندل معتبر دریافت نشده است. آخرین فایل '+time(radar.generated_at)+' · '+(radar.status==='UNAVAILABLE'?'UNAVAILABLE':'WAIT'),'v61-note'));
+  return;
+ }
+ const host=el('div');
+ panel.append(el('p','نماد با کندل جاری '+rows.length+' از '+radar.targeted+' · زمان فایل '+time(radar.generated_at)+' · فقط مشاهده','v61-note'),host);
+ table(host,['نماد','بازار','بسته‌شدن به وقت تهران','قیمت بسته','حجم نسبی'],rows.map(r=>[r.symbol,r.venue+' · '+r.contract,time(r.closed_at),n(r.close),n(r.rvol)]));
+}
+function render(){if(watermark){const now=Date.now();data=currentView(watermark,now,cached);updateAt=nextUpdate(watermark,now)}for(const b of $('v61-nav').children)b.setAttribute('aria-selected',String(b.dataset.pane===pane));for(const p of doc.querySelectorAll('#v61 [data-v61-pane]'))p.hidden=p.dataset.v61Pane!==pane;
+ $('v61-status').textContent=data?(cached||!fresh(data)?'CACHED · STALE؛ صرفاً سابقه، ورود و تحلیل تازه تأیید نمی‌شود.':'دریافت و SHA-256 تأیید شد · '+route+' · '+time(data.generated_at))+(error?' · '+error:''):(error?'هر دو مسیر دریافت ناموفق بود. بررسی خودکار ادامه دارد. '+error:'در حال بررسی داده‌های بازار…');if(!data)return;
  const u=data.universe||{};metrics($('v61-overview-metrics'),[['رژیم مشاهده‌شده',data.regime?.label||'ناموجود'],['Global Top 50',(u.global_top50||[]).length+'/50'],['قیمت تازه جهانی',u.fresh_global_prices+'/50'],['ایران: مستقیم / مؤثر',data.fx.direct+'/10 · '+data.fx.effective+'/10'],['بررسی پژوهشی معتبر',fresh(data)&&!cached?data.diagnostics.filter(r=>r.state==='REVIEW').length:0],['ردیف Forward Paper',data.forward.records.length]]);
  $('v61-overview-note').textContent='فهرست‌های بازار، دادهٔ مشاهده‌شده و تصمیم پژوهشی مستقل‌اند. ثبت ژورنال از '+time(data.forward.started_at)+' آغاز شده؛ سابقهٔ شش‌ماههٔ قبلی ساخته نشده است.';
  renderUniverse();renderGates();renderMtf();renderPerformance();renderNews();
+ renderFastRadar();
  table($('v61-meme-table'),['دارایی / منبع','حجم نسبی','قدرت نسبی BTC','نشانه‌های مشاهده‌شده','نهنگ / تمرکز مالکیت','ریسک / اقدام'],(data.meme_alt_radar?.assets||[]).map(r=>[r.symbol+' / '+r.venue,n(r.relative_volume),n(r.relative_strength_vs_btc_1h),r.signals.join(' · ')||'نشانه کافی نیست',r.whale_flow?'نمونه جریان؛ نه شناسایی نهنگ':'ناموجود / ناموجود',r.manipulation_risk+' / '+r.action]));
  $('v61-dex-details').replaceChildren(details('استخرهای DEX با شناسهٔ زنجیره و آدرس؛ بدون ادعای هویت از روی نماد',data.meme_alt_radar?.dex_pools));
  table($('v61-fx-table'),['نرخ','پوشش','تومان','نوع داده','زمان منبع','روش'],data.fx.rows.map(r=>[r.symbol,r.covers,n(r.price_toman),r.data_class,time(r.captured_at),r.method]));
@@ -54,12 +148,12 @@ function render(){for(const b of $('v61-nav').children)b.setAttribute('aria-sele
  table($('v61-events-table'),['رویداد','زمان تهران','شمارش معکوس','نوع','منبع'],data.economic_calendar.events.map(r=>[r.title,time(r.event_at),Math.max(0,Math.floor((Date.parse(r.event_at)-Date.now())/60000))+' دقیقه',r.kind,r.source]));
  renderSourceHealth();
  table($('v61-news-health'),['Agent خبری','حالت','رکورد / تازه','علت'],Object.entries(data.news_source_health).map(([k,v])=>[k,v.status,v.items+' / '+v.fresh_items,v.reason||'—']));
- $('v61-delivery').replaceChildren(serviceObservationPanel(),details('تطبیق مستقل اندیکاتورها و دامنهٔ بررسی',data.indicator_reconciliation||{status:'NOT_CHECKED'}),details('بازیابی مستقل نرخ‌های ایران؛ زمان اصلی داده محفوظ است',data.fx_recovery),details('طبقه‌بندی دارایی‌ها و علت حذف از Tradable',data.universe?.category_decisions||[]),details('پذیرش نهایی مأموریت و معیارهای باز',data.mission_acceptance||{status:'NOT_YET_ASSESSED'}),details('تازگی قیمت، مشتقات، نرخ ایران و NAV؛ مستقل از سن فایل',data.component_health||{status:'NOT_YET_COLLECTED'}),details('رسید کانال‌های Early Warning و تأیید API',data.delivery));
- for(const parent of ['paperChart','labChart']){const target=$('v61-'+parent+'-summary');if(!target)continue;const symbol=parent==='paperChart'?$('paperChartSymbol')?.value:$('labSymbol')?.value?.replace(/USDT$/,'');const r=data.mtf.find(x=>x.symbol===symbol&&x.market===(parent==='paperChart'?'PERPETUAL':'SPOT'));target.replaceChildren(el('strong','تحلیل حرفه‌ای V7 · '+(symbol||'انتخاب نماد')));if(r){for(const [tf,x]of Object.entries(r.timeframes))target.append(el('p',tf+' · '+(usableTf(x)?x.trend+' · RSI '+n(x.rsi14)+' · ATR '+n(x.atr14):'دادهٔ تازه ناموجود'),'v61-note'))}else target.append(el('p','برای این نماد هنوز داده چندبازه‌ای جمع‌آوری نشده است.'));const b=el('button','باز کردن تحلیل کامل و منابع');b.onclick=()=>{root.switchTab?.('v61');pane='mtf';if(r){$('v61-symbol').value=symbol;$('v61-market').value=r.market}render()};target.append(b)}
+ $('v61-delivery').replaceChildren(serviceObservationPanel(),details('بازیابی رادار و زمان اصلی فایل',data.fast_radar?.transport||{status:'NO_RECHECK'}),details('تطبیق مستقل اندیکاتورها و دامنهٔ بررسی',data.indicator_reconciliation||{status:'NOT_CHECKED'}),details('بازیابی مستقل نرخ‌های ایران؛ زمان اصلی داده محفوظ است',data.fx_recovery),details('طبقه‌بندی دارایی‌ها و علت حذف از Tradable',data.universe?.category_decisions||[]),details('پذیرش نهایی مأموریت و معیارهای باز',data.mission_acceptance||{status:'NOT_YET_ASSESSED'}),details('تازگی قیمت، مشتقات، نرخ ایران و NAV؛ مستقل از سن فایل',data.component_health||{status:'NOT_YET_COLLECTED'}),details('رسید کانال‌های Early Warning و تأیید API',data.delivery));
+ for(const parent of ['paperChart','labChart']){const target=$('v61-'+parent+'-summary');if(!target)continue;const symbol=parent==='paperChart'?$('paperChartSymbol')?.value:$('labSymbol')?.value?.replace(/USDT$/,'');const r=data.mtf.find(x=>x.symbol===symbol&&x.market===(parent==='paperChart'?'PERPETUAL':'SPOT'));target.replaceChildren(el('strong','تحلیل حرفه‌ای V7 · '+(symbol||'انتخاب نماد')));if(r){for(const [tf,x]of Object.entries(r.timeframes))target.append(el('p',tf+' · '+(usableTf(x)&&fresh(data)&&!cached?x.trend+' · RSI '+n(x.rsi14)+' · ATR '+n(x.atr14):'دادهٔ تازه ناموجود'),'v61-note'))}else target.append(el('p','برای این نماد هنوز داده چندبازه‌ای جمع‌آوری نشده است.'));const b=el('button','باز کردن تحلیل کامل و منابع');b.onclick=()=>{root.switchTab?.('v61');pane='mtf';if(r){$('v61-symbol').value=symbol;$('v61-market').value=r.market}render()};target.append(b)}
  $('v61-header-status').textContent='V7 · جهانی '+(u.global_top50||[]).length+'/50 · ایران مؤثر '+data.fx.effective+'/10'+(cached||!fresh(data)?' · STALE':'');
 }
-root.AtlasV61Public={snapshot:()=>data&&!cached&&fresh(data)?data:null};
-async function refresh(){if(busy)return;busy=true;$('v61-refresh').disabled=true;try{const r=await fetch(BASE+'?v='+Math.floor(Date.now()/60000),{cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('HTTP '+r.status);const raw=await r.text();if(raw.length>15000000)throw Error('SIZE');const p=await validate(JSON.parse(raw),Date.now(),root.crypto,watermark);data=p;watermark=p;cached=false;error='';try{localStorage.setItem('atlas_v61_public_cache',raw)}catch{}const choices=[...new Set(p.mtf.map(x=>x.symbol))],selected=$('v61-symbol').value;$('v61-symbol').replaceChildren(...choices.map(x=>{const o=el('option',x);o.value=x;return o}));if(choices.includes(selected))$('v61-symbol').value=selected;}catch(e){error=String(e.message);cached=!!data}finally{busy=false;$('v61-refresh').disabled=false;render();doc.dispatchEvent(new Event('atlas-v61-update'))}}
+root.AtlasV61Public={snapshot:()=>watermark&&!cached&&fresh(watermark)?currentView(watermark):null};
+async function refresh(){if(busy)return;busy=true;$('v61-refresh').disabled=true;try{const {raw,payload:p,provider,failures}=await readVerified(root.fetch.bind(root),root.crypto,watermark);data=p;watermark=p;cached=false;route=provider;error=failures.length?'مسیر پشتیبان فعال شد · '+failures.join(' · '):'';try{localStorage.setItem('atlas_v61_public_cache',raw)}catch{}const choices=[...new Set(p.mtf.map(x=>x.symbol))],selected=$('v61-symbol').value;$('v61-symbol').replaceChildren(...choices.map(x=>{const o=el('option',x);o.value=x;return o}));if(choices.includes(selected))$('v61-symbol').value=selected;}catch(e){error=String(e.message);cached=!!data}finally{busy=false;$('v61-refresh').disabled=false;render();doc.dispatchEvent(new Event('atlas-v61-update'))}}
 $('v61-refresh').onclick=refresh;for(const id of ['v61-universe-kind','v61-market','v61-symbol','v61-source','v61-record-status'])$(id).onchange=render;$('v61-gate-search').oninput=renderGates;
 $('v61-export').onclick=()=>{if(!data)return;const b=new Blob([JSON.stringify({schema:'ATLAS_V61_FORWARD_EXPORT_V1',exported_at:new Date().toISOString(),forward:data.forward,replay_audit:data.replay_audit,funding_history:data.funding_history,indicator_audits:(data.mtf||[]).map(r=>({symbol:r.symbol,market:r.market,timeframes:Object.fromEntries(Object.entries(r.timeframes).map(([tf,x])=>[tf,x.indicator_audit||null]))})),evidence_planes:data.evidence_planes},null,2)],{type:'application/json'}),url=URL.createObjectURL(b),a=el('a');a.href=url;a.download='atlas-v61-forward-journal.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 for(const [name,url]of Object.entries(SOURCE_LINKS)){const o=el('option',name+(url?'':' · نشانی تأیید نشده'));o.value=name;$('v61-source').append(o)}
@@ -67,5 +161,5 @@ for(const [anchor,market]of [['paperChart','PERPETUAL'],['labChart','SPOT']]){co
 $('v61-header-status').onclick=()=>{root.switchTab?.('v61');refresh()};new MutationObserver(()=>{if(!$('v61').hidden)refresh()}).observe($('v61'),{attributes:true,attributeFilter:['hidden']});
 for(const id of ['paperChartSymbol','labSymbol'])$(id)?.addEventListener('change',()=>{if(data)render()});
 async function initialize(){try{const saved=localStorage.getItem('atlas_v61_public_cache');if(saved){const e=JSON.parse(saved),p=await validate(e,Date.now(),root.crypto,null,{allowStale:true});data=p;watermark=p;cached=true;render()}}catch{}await refresh()}
-initialize();setInterval(()=>{if(!doc.hidden)refresh()},60000);setInterval(()=>{if(!doc.hidden&&data){if(pane==='calendar')render();else if(pane==='health')renderSourceHealth()}},1000);doc.addEventListener('visibilitychange',()=>{if(!doc.hidden)refresh()});
+initialize();setInterval(()=>{if(!doc.hidden)refresh()},60000);setInterval(()=>{if(!doc.hidden&&data){if(Date.now()>=updateAt){render();doc.dispatchEvent(new Event('atlas-v61-update'))}else if(pane==='calendar')render();else if(pane==='health')renderSourceHealth()}},1000);doc.addEventListener('visibilitychange',()=>{if(!doc.hidden){if(data)render();refresh()}});
 })(typeof window==='object'?window:globalThis);

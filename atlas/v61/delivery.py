@@ -2,6 +2,7 @@
 import argparse,datetime as dt,json,pathlib,subprocess
 from atlas.v61.analytics import canonical,envelope,unpack,recent,stamp
 from atlas_news_delivery import configured,send
+from atlas.v61.reference_gate import review_current
 
 def candidates(current,previous):
     previous=previous or {};old={r['symbol']:r for r in previous.get('diagnostics',[])};out=[]
@@ -29,6 +30,12 @@ def queued_events(events,pending,now):
     active={k:e for k,e in pending.items() if stamp(e.get('expires_at')) and now<stamp(e['expires_at'])}
     return active,len(pending)-len(active)
 
+def still_valid(event,payload,now):
+    if event.get('type') != 'RESEARCH_REVIEW':
+        return True
+    rows=[r for r in payload.get('diagnostics',[]) if r.get('symbol')==event.get('symbol')]
+    return len(rows)==1 and review_current(rows[0],payload,now)
+
 def packets(events,limit=3500):
     """Never claim an event whose text is absent from the message; UTF-16 budget."""
     batches=[];batch=[];text=''
@@ -47,7 +54,11 @@ def main():
     if args.previous and pathlib.Path(args.previous).exists():old=unpack(json.loads(pathlib.Path(args.previous).read_text()),'ATLAS_V61_V1')
     root=pathlib.Path(args.repo);claims_path=root/'delivery-claims.json';claims=json.loads(claims_path.read_text()) if claims_path.exists() else {'schema':'ATLAS_V61_DELIVERY_CLAIMS_V1','claims':{}};state={'channels':{},'events':[]};events=candidates(p,old)
     claims['outbox'],expired=queued_events(events,claims.get('outbox'),dt.datetime.now(dt.timezone.utc))
+    now=dt.datetime.now(dt.timezone.utc)
+    invalid=[k for k,e in claims['outbox'].items() if not still_valid(e,p,now)]
+    for key in invalid:del claims['outbox'][key]
     state['expired_events']=expired
+    state['withdrawn_before_delivery']=len(invalid)
     def checkpoint():
         claims_path.write_text(canonical(claims));subprocess.run(['git','-C',str(root),'add','delivery-claims.json'],check=True)
         changed=subprocess.run(['git','-C',str(root),'diff','--cached','--quiet']).returncode
@@ -73,10 +84,20 @@ def main():
         for batch,message in packets(valid):
             for e in batch:claims['claims'][channel+':'+e['id']]={'status':'CLAIMED_NO_AUTOMATIC_RETRY','at':p['generated_at']}
             checkpoint()
-            status,receipt=send(channel,cfg,message)
-            for e in batch:claims['claims'][channel+':'+e['id']].update(status=status,receipt=receipt)
+            # The claim checkpoint itself can straddle the hourly close.
+            at=dt.datetime.now(dt.timezone.utc)
+            if all(still_valid(event,p,at) for event in batch):
+                status,receipt=send(channel,cfg,message)
+            else:
+                status,receipt='EXPIRED_BEFORE_SEND',None
+                survivors=[event for event in batch if still_valid(event,p,at)]
+                if survivors:
+                    status,receipt=send(channel,cfg,packets(survivors)[0][1])
+            for e in batch:
+                valid_event=still_valid(e,p,at)
+                claims['claims'][channel+':'+e['id']].update(status=status if valid_event else 'EXPIRED_BEFORE_SEND',receipt=receipt if valid_event else None)
             checkpoint();statuses.append(status);receipts.append(receipt)
-            state['events'].extend({'symbol':e['symbol'],'type':e['type'],'channel':channel,'status':status} for e in batch)
+            state['events'].extend({'symbol':e['symbol'],'type':e['type'],'channel':channel,'status':claims['claims'][channel+':'+e['id']]['status']} for e in batch)
         state['channels'][channel]={'status':statuses[0] if len(set(statuses))==1 and len(valid)==len(todo) else 'PARTIAL_DELIVERY','last_receipt':receipts[-1],'receipts':receipts,'deferred_events':len(waiting)-len(todo),'checked_at':dt.datetime.now(dt.timezone.utc).isoformat()}
     checkpoint()  # Persist deferred and expired queue transitions even without a send.
     p['delivery']=state;path.write_text(canonical(envelope(p)));print('V61_DELIVERY '+canonical(state))

@@ -3,7 +3,7 @@ const now=Date.parse('2026-12-14T16:00:00Z');
 test('small observed prices retain nonzero magnitude and sign',()=>{for(const v of [0.0000007,0.00000491,1e-14,-0.0000007,Number.MIN_VALUE]){const rendered=P.formatNumber(v);assert.notEqual(Number(rendered),0);assert.equal(Math.sign(Number(rendered)),Math.sign(v));assert(Math.abs(Number(rendered)/v-1)<1e-6)}});
 test('missing and nonfinite numbers are never rendered as an observed zero',()=>{for(const v of [null,undefined,NaN,Infinity,'0.0000007'])assert.equal(P.formatNumber(v),'ناموجود');assert.equal(P.formatNumber(0),'0')});
 test('ordinary price formatting remains readable',()=>{assert.equal(P.formatNumber(45713.25),'45,713.25');assert.equal(P.formatNumber(12.3456789),'12.34568')});
-const p=()=>({schema:'ATLAS_V61_V1',generated_at:new Date(now).toISOString(),mode:'RESEARCH_AND_FORWARD_PAPER_ONLY',execution_authorized:false,policy:{daily_min_bars:220,production_parameter_changes:false},diagnostics:[],mtf:[],forward:{kind:'FORWARD_PAPER',records:[]},learning:{production_parameters_changed:false}});
+const p=()=>({schema:'ATLAS_V61_V1',generated_at:new Date(now).toISOString(),mode:'RESEARCH_AND_FORWARD_PAPER_ONLY',execution_authorized:false,policy:{daily_min_bars:220,rr_min:2,production_parameter_changes:false},diagnostics:[],mtf:[],forward:{kind:'FORWARD_PAPER',records:[]},learning:{production_parameters_changed:false}});
 function wrap(x){const payload=JSON.stringify(x);return {schema:x.schema,payload,sha256:crypto.createHash('sha256').update(payload).digest('hex')}}
 test('valid public research envelope and policy',async()=>{const r=await P.validate(wrap(p()),now,crypto.webcrypto);assert.equal(r.execution_authorized,false)});
 test('changed hash, weakened 220 gate and auto parameter mutation fail closed',async()=>{let e=wrap(p());e.payload+=' ';await assert.rejects(P.validate(e,now,crypto.webcrypto));for(const field of ['bars','parameters']){const x=p();if(field==='bars')x.policy.daily_min_bars=219;else x.learning.production_parameters_changed=true;await assert.rejects(P.validate(wrap(x),now,crypto.webcrypto));}});
@@ -13,3 +13,72 @@ test('source selector uses official HTTPS destinations and unresolved names have
 
 test('numeric audit mismatch blocks a timeframe even if status claims OK',()=>{const t={status:'OK',timeframe:'1H',closed_at:new Date(now).toISOString(),indicator_audit:{status:'MISMATCH'}};assert.equal(P.usableTf(t,now),false);t.indicator_audit.status='PASS';assert.equal(P.usableTf(t,now),true)});
 test('audit detail preserves numerical checks without dumping frozen raw candles',()=>{const x={indicator_audit:{status:'PASS',checks:{rsi14:{reported:50,reference:50}},frozen_input_available:true,frozen_evidence:{input:{rows:[[1,2,3]]}}}};const s=P.indicatorAuditSummary(x);assert.equal(s.status,'PASS');assert.equal(s.checks.rsi14.reference,50);assert.equal(s.frozen_input_available,true);assert.equal(s.frozen_evidence,undefined);assert.equal(P.indicatorAuditSummary({}).status,'NOT_CHECKED');assert(x.indicator_audit.frozen_evidence)});
+
+const ago=seconds=>new Date(now-seconds*1000).toISOString();
+const response=e=>({ok:true,text:async()=>JSON.stringify(e)});
+test('public replay cannot bypass watermark with a different UTC offset',async()=>{
+ const prior=await P.validate(wrap(p()),now,crypto.webcrypto);
+ await assert.rejects(P.validate(wrap({...p(),generated_at:'2026-12-14T17:00:00+01:00'}),now,crypto.webcrypto,prior),/CONFLICT/);
+});
+test('weaker or missing RR policy fails closed even on saved history',async()=>{
+ for(const value of [null,undefined,'2',1.999]){let r=p();r.policy.rr_min=value;
+  await assert.rejects(P.validate(wrap(r),now,crypto.webcrypto,null,{allowStale:true}),/POLICY/)}
+});
+test('tampered primary falls back only to an independently verified public copy',async()=>{
+ const seen=[];const fetch=async(url,opt)=>{seen.push(url);assert.equal(opt.credentials,'omit');assert.equal(opt.redirect,'error');
+  return response(seen.length===1?{...wrap(p()),sha256:'0'.repeat(64)}:wrap(p()))};
+ const value=await P.readVerified(fetch,crypto.webcrypto,null,()=>now);
+ assert.equal(value.provider,'jsDelivr');assert.equal(value.failures[0],'GitHub HASH');assert.equal(seen.length,2);
+ assert.equal(new URL(seen[1]).hostname,'cdn.jsdelivr.net');assert.equal(value.payload.generated_at,p().generated_at);
+});
+test('primary success makes only one request',async()=>{
+ let n=0;const x=await P.readVerified(async()=>{n++;return response(wrap(p()))},crypto.webcrypto,null,()=>now);
+ assert.equal(n,1);assert.equal(x.provider,'GitHub');
+});
+test('both transports reject rollback, stale and invalid data without leaking errors',async()=>{
+ const prior=await P.validate(wrap(p()),now,crypto.webcrypto);
+ for(const dt of [1,2000,-1]){
+  let n=0;await assert.rejects(P.readVerified(async()=>{if(++n===1)throw Error('private URL');return response(wrap({...p(),generated_at:ago(dt)}))},crypto.webcrypto,prior,()=>now),
+  e=>!e.message.includes('private')&&/ROLLBACK|STALE/.test(e.message));assert.equal(n,2)
+ }
+});
+function display(){
+ const market={status:'VERIFIED',at:ago(0)};
+ const quote={symbol:'TEST',price_at:ago(3599),price_status:'OBSERVED',price_usd:80};
+ const row={covers:'USD_IRR',price_toman:123,captured_at:ago(7199),data_class:'OBSERVED'};
+ const review={state:'REVIEW',source_at:ago(0),reference_at:ago(0),reference_rr_net:2,rr_net_scenario:2.1,execution_authorized:false,symbol:'TEST',reasons:[],
+   checks:{daily_220:true,current_4h:true,current_1h:true,rr_after_cost:true,rr_gross:true,snapshot_fresh:true,canonical_research:true,side:true,entry_distance:true,alignment:true,geometry:true,reference_rr:true,reference_clock:true,unique_asset:true}};
+ return {...p(),health:{market},fx:{effective:10,rows:[row,{...row,covers:'EUR_IRR',data_class:'COMPUTED',inputs_at:[ago(1),'2026-12-10']}]},
+  universe:{global_top50:[quote],opportunity_top50:[quote]},news:[{news_freshness:'FRESH',published_at:ago(7199)}],
+  diagnostics:[review],opportunity_ranking:[review],fast_radar:{mode:'SHADOW_OBSERVATION_ONLY',status:'CURRENT',execution_authorized:false,generated_at:ago(0),rows:[{closed_at:ago(0),close:80}]}};
+}
+test('row prices, FX and news expire independently, global ranks retained and hash input unchanged',()=>{
+ const x=display(),before=JSON.stringify(x);
+ const good=P.currentView(x,now);assert.equal(good.universe.fresh_global_prices,1);
+ assert.equal(good.fx.direct,1);assert.equal(good.fx.effective,2);assert.equal(good.news[0].news_freshness,'FRESH');
+ const expired=P.currentView(x,now+1001);
+ assert.equal(expired.universe.global_top50.length,1);assert.equal(expired.universe.global_top50[0].price_usd,null);
+ assert.equal(expired.universe.opportunity_top50.length,0);assert.equal(expired.fx.effective,0);
+ assert.equal(expired.news[0].news_freshness,'STALE_OR_UNKNOWN');assert.equal(P.nextUpdate(x,now),now+1001);
+ assert.equal(JSON.stringify(x),before);
+});
+test('invalid, missing and five-day FX bases are excluded without extending the calendar TTL',()=>{
+ for(const t of ['2026-12-09','2026-12-15','2026-11-31','bad',null,ago(-1)]){const x=display();x.fx.rows[1].inputs_at=[t];assert.equal(P.currentView(x,now).fx.effective,1)}
+});
+test('saved history cannot present current quotes, radar observations, reviews or fresh news',()=>{
+ const x=P.currentView(display(),now,true);
+ assert.equal(x.fx.effective,0);assert.equal(x.universe.fresh_global_prices,0);
+ assert.equal(x.diagnostics[0].state,'WAIT');assert.equal(x.opportunity_ranking[0].state,'WAIT');
+ assert.equal(x.fast_radar.rows.length,0);assert.equal(x.news[0].news_freshness,'STALE_OR_UNKNOWN');
+});
+test('15m close expires before the parent file; observations never replace the gate',()=>{
+ const x=display();assert.equal(P.currentView(x,now).fast_radar.rows.length,1);
+ assert.equal(P.currentView(x,now+900000).fast_radar.rows.length,0);
+ x.fast_radar.execution_authorized=true;assert.equal(P.currentView(x,now).fast_radar.rows.length,0);
+});
+test('new hour or insufficient observed RR immediately withdraws REVIEW',()=>{
+ const x=display();assert.equal(P.currentView(x,now).diagnostics[0].state,'REVIEW');
+ x.diagnostics[0].reference_rr_net=1.99;assert.equal(P.currentView(x,now).diagnostics[0].state,'WAIT');
+ x.diagnostics[0].reference_rr_net=2;x.generated_at=ago(-3500);
+ assert.equal(P.currentView(x,now+3600000).diagnostics[0].state,'WAIT');
+});

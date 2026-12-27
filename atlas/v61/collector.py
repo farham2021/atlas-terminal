@@ -2,6 +2,8 @@
 import argparse,concurrent.futures,datetime as dt,hashlib,json,pathlib,re,urllib.request,urllib.parse,xml.etree.ElementTree as ET
 from atlas.v61.analytics import *
 from atlas.v61.forward import advance
+from atlas.v61 import radar_refresh
+from atlas.v61.reference_gate import check as reference_check
 from atlas.v61.acceptance import assess
 from atlas.v61.service_observations import safe_advance as record_service_observation, restore as restore_service_observations
 from atlas.v61.eligibility import collect as collect_eligibility,valid_groups
@@ -106,7 +108,7 @@ def run(now,prior=None,selection=None):
         from atlas_news_agent import run as collect_news
         feeds['news']=collect_news(now);health['news']={'status':'VERIFIED','at':feeds['news']['generated_at']}
     except Exception as e:health['news_collection']={'status':'UNAVAILABLE','reason':type(e).__name__}
-    market=feeds['market'];diagnostics=[gate(a,market,now) for a in market.get('assets',[])];rank_rows=[];spot={};perps={};references=[];dex={}
+    market=feeds['market'];rank_rows=[];spot={};perps={};references=[];dex={}
     def collect(name,fn):
         try:return name,fn(),None
         except Exception as e:return name,None,type(e).__name__+':'+str(e)[:100]
@@ -122,7 +124,6 @@ def run(now,prior=None,selection=None):
         rank_rows=[{'id':r['id'],'symbol':r['symbol'],'name':r['name'],'market_cap_rank':r['global_rank'],'current_price':r.get('last_price_usd'),'last_updated':r.get('price_at')} for r in prior.get('universe',{}).get('global_top50',[])]
     category_evidence=data.get('eligibility') or {}
     health['eligibility']={'status':category_evidence.get('status','UNAVAILABLE'),'reason':category_evidence.get('errors')}
-    u=universe(rank_rows,spot,perps,diagnostics,now,category_evidence)
     selected=selection or ['BTC','ETH','SOL','DOGE','XRP','BNB']
     selected=list(dict.fromkeys(s for s in selected if re.fullmatch(r'[A-Z0-9]{2,20}',s)))[:12]
     # Bounded collection; all requested TF are reported, even when unavailable.
@@ -142,7 +143,7 @@ def run(now,prior=None,selection=None):
         market=market or {}
     except Exception:market={}
     feeds['market']=market
-    diagnostics=[gate(a,market,decision_now) for a in market.get('assets',[])]
+    diagnostics=[reference_check(a,market,decision_now) for a in market.get('assets',[])]
     journal=advance(prior.get('forward'),market,diagnostics,decision_now)
     from atlas.v61.news import translate_events
     translated,translation_cache=translate_events(feeds['news'].get('events',[]),prior.get('translation_cache'),now)
@@ -154,10 +155,11 @@ def run(now,prior=None,selection=None):
             risk=r['qty']*abs(r['entry']-r['initial_sl'])
             if risk>0:samples.append({'id':r['id'],'decision_at':r['entered_at'],'label_end':r['closed_at'],'net_r':r['realized_pnl']/risk,'cost_r':r['costs']/risk,'kind':'FORWARD_PAPER'})
     learning=walk_forward(samples,as_of=decision_now)
+    feeds['radar'],transport['radar']=radar_refresh.recheck(feeds.get('radar'),transport.get('radar'),dt.datetime.now(UTC))
     completed=dt.datetime.now(UTC)
     category_evidence['status']='VERIFIED' if valid_groups(category_evidence,completed) else 'UNAVAILABLE'
     health['eligibility']['status']=category_evidence['status']
-    diagnostics=[gate(a,market,completed) for a in market.get('assets',[])]
+    diagnostics=[reference_check(a,market,completed) for a in market.get('assets',[])]
     u=universe(rank_rows,spot,perps,diagnostics,completed,category_evidence)
     fx=combine_fx(iran.get('fx',[]),recovered_fx['rows'],references,completed)
     fx_recovery['publication_effective']=fx['effective'];fx_recovery['publication_evaluated_at']=completed.isoformat()
@@ -172,6 +174,7 @@ def run(now,prior=None,selection=None):
         health['news']=source_health(feeds.get('news'),{'last_success_at':feeds.get('news',{}).get('generated_at'),'last_source':'EXISTING_PUBLIC_NEWS_AGENTS'},completed,FEEDS['news'][3])
     result={'component_health':components(market,completed,translated),'reliability_version':'v7-transport-1','transport':transport,'schema':SCHEMA,'generated_at':completed.isoformat(),'collection_started_at':now.isoformat(),'version':'6.1','mode':'RESEARCH_AND_FORWARD_PAPER_ONLY','execution_authorized':False,'policy':POLICY,'health':health,'universe':u,'fx':fx,'diagnostics':diagnostics,'near_entry':sorted([d for d in diagnostics if d['state']=='WAIT'],key=lambda x:-x['readiness_score'])[:20],'mtf':mtf,'correlation':corr,'regime':feeds['broad'].get('regime') or {'label':'UNAVAILABLE'},'meme_alt_radar':meme_radar(feeds['broad'],dex),'iran_scores':scores,'opportunity_ranking':ranked[:50],'news':translated,'news_source_health':feeds['news'].get('health') or {},'x':'DEFERRED','translation_cache':translation_cache,'forward':journal,'evidence_planes':{'forward':{'mode':'FORWARD_PAPER','started_at':journal['started_at'],'records':len(journal['records'])},'backtest':market.get('oos_baseline') or {'status':'UNAVAILABLE'},'shadow':{'branch':'atlas-market-shadow','mode':'READ_ONLY','evaluation':feeds['broad'].get('evaluation'),'generated_at':feeds['broad'].get('generated_at')},'independent_labs':{'mode':'READ_ONLY','imported':[],'reason':'No unverified provenance imported; independent repositories are never mutated.'}},'learning':learning,'competition_lab':{'environment':'ISOLATED_RESEARCH','production_parameters_changed':False,'strategies':[{'name':'EMA trend + RSI pullback','status':'CANONICAL_OBSERVED','evidence':'JEV'},{'name':'Breakout + flow + depth','status':'SHADOW_ONLY','evidence':'atlas-market-radar'},{'name':'Adaptive risk weights','status':learning['status'],'evidence':learning['parameter_version']}],'ranking_basis':'No cross-plane performance aggregation; insufficient OOS remains unranked'},'economic_calendar':economic_events(market,now),'wait_root_causes':{'confirmed_signal_contract':'Legacy signal list requires CONFIRMED lifecycle and calibrated confidence; JEV emits RESEARCH_ONLY and confidence=null. This intentionally cannot produce confirmed production signals.','venue_safety':'Gate-only fallback may be OBSERVATION_ONLY until venue-specific setup and OOS evidence are established.','daily_history':'220 contiguous daily bars required unchanged.','closed_bar_clock':'Snapshot recency does not guarantee current 1H/4H closed bars.'},'delivery':prior.get('delivery') or {'channels':{}},'source_selector_version':'v61-sources-1'}
 
+    result['fast_radar']=radar_refresh.report(feeds['radar'],transport['radar'],completed)
     result['category_evidence']=category_evidence
     result['replay_audit']=replay_audit
     result['fx_recovery']=fx_recovery

@@ -1,6 +1,6 @@
 {
   "schema": "ATLAS_V7_ACCEPTANCE_V1",
-  "audit_date_tehran": "2026-12-21",
+  "audit_date_tehran": "2026-12-27",
   "full_mission_approved": false,
   "policy": {
     "real_orders": false,
@@ -51,7 +51,10 @@
         "Guarded recovery now requires original schema/hash/age and the existing canonical BTC/ETH/SOL current closed 1H/4H check. Seven boundary/schema/hash/future-clock tests pass. Actual 12:51 snapshot incorrectly labeled FRESH at 13:16 is reproduced as CURRENT_CLOSED_CANDLE_MISSING without changing cooldown, collector targets, risk thresholds or GRAM daily-history rules; orchestration is on main.",
         "Actual guarded-recovery run 50662381342 at 18:20 UTC rejected a JEV feed aged 2,232.9 seconds (inside the 2,700-second transport TTL) for CURRENT_CLOSED_CANDLE_MISSING and requested the existing collector. Seven recovery tests passed in that run; dispatch is not itself a claim of completed recovery or sustained SLA.",
         "Actual recovery completed: collector run 50662402535/job 156327938423 succeeded 155.356221 seconds after the recorded request; recovered source 242b0f2478179ab4a298500e5291b7b031d60c29 was independently read and passed current 1H/4H and original age checks. This single-cycle measurement is not a sustained SLA guarantee.",
-        "Durable sampled service-observation recorder added to the existing single-writer collector: independent source-clock checks, idempotent observations, anti-rollback/conflict rejection, SHA-linked states, 183-day bounded daily aggregates and explicit unobserved gaps. No continuous-uptime or sustained-SLA acceptance claim; collection starts with the first real deployed cycle. A separately persisted same-branch sidecar survives older collector output; verified restore preserves start time and counters, rejects conflicting/future/corrupt states and never fabricates missing observations."
+        "Durable sampled service-observation recorder added to the existing single-writer collector: independent source-clock checks, idempotent observations, anti-rollback/conflict rejection, SHA-linked states, 183-day bounded daily aggregates and explicit unobserved gaps. No continuous-uptime or sustained-SLA acceptance claim; collection starts with the first real deployed cycle. A separately persisted same-branch sidecar survives older collector output; verified restore preserves start time and counters, rejects conflicting/future/corrupt states and never fabricates missing observations.",
+        "Guarded recovery on main checked immutable Git snapshots. The Dec 27 run read the current broad feed, recovered radar and requested the dependent observatory. The published sidecar advanced from 248 to 249 observations. The next hour boundary still required a new JEV candle.",
+        "Rechecked 50 historical radar observations and 49 parent links. Of 11 unavailable samples, 7 had a timestamp-eligible candidate and 4 still failed. Retrospective upper bound only. The collector rechecks the radar at the end of collection and retains source clocks and rollback protection.",
+        "Separate published membership and price counts, source-clock expiry in the viewer, delayed derivatives and core candle diagnostics. Mirror fallback enforces the primary integrity and time policy."
       ],
       "open": [
         "Sustained freshness SLA acceptance across multiple sessions",
@@ -72,7 +75,8 @@
         "Incomplete Iran evidence yields no full score; coverage is separate; NAV uses explicit IRR/TMN units and fresh quote/NAV clocks",
         "Iran NAV comparison requires the same Tehran date, explicit currency units and verified fresh price time; valid LAST_SESSION timestamps retain their independent freshness checks",
         "Available V6.1 crypto spot/perpetual MTF numeric fields reconciled by separate 70-digit geometric-weight reference arithmetic; mismatches are quarantined. Three bounded BTC perpetual raw inputs (1H/4H/1D) retained for deterministic reproduction. No claim of canonical JEV/vendor equivalence, source authenticity, structural hypothesis or profitability validation.",
-        "Frozen canonical decision replay reuses byte-matched Production/JEV-producer core functions. Selected independent 70-digit arithmetic checks matched 27/27 symbol/timeframe/cutoff cases across BTC/ETH/SOL, 1H/4H/UTC daily and first/middle/last retrospective dates. Future-bar mutation cannot alter an earlier reconstructed decision. This is not whole-market numeric or publisher-authenticity certification."
+        "Frozen canonical decision replay reuses byte-matched Production/JEV-producer core functions. Selected independent 70-digit arithmetic checks matched 27/27 symbol/timeframe/cutoff cases across BTC/ETH/SOL, 1H/4H/UTC daily and first/middle/last retrospective dates. Future-bar mutation cannot alter an earlier reconstructed decision. This is not whole-market numeric or publisher-authenticity certification.",
+        "Reference-paper entry is conditional on the current UTC close, unique symbol, daily history and minimum 2R before and after scenario cost at the observed hourly reference. Pending reviews are checked again before delivery. No change to canonical thresholds or previous trades."
       ],
       "open": [
         "Independent canonical JEV and remaining market indicator/reference reconciliation; Iran, US and metals without verified imported OHLC remain outside current numeric audit",
@@ -146,12 +150,12 @@
     }
   ],
   "evidence": {
-    "production_base": "82e68641530d6cd8324e6833784a138fb2d38378",
+    "production_base": "f0a6126b5a3a601556c7ecfdef606a40947dfd66",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
     "previous_live_acceptance": 49611871604,
     "news_change_pr": 48,
-    "python_tests_current": 265,
+    "python_tests_current": 287,
     "baseline_path": "ops/v7-baseline.json",
     "preview_drill_path": "ops/v7-preview-drill.json",
     "resource_audit_path": "ops/v7-resource-audit.json",
@@ -165,7 +169,12 @@
     "main_research_guard_commit": "a2c920a58cb4d171ff6792d6e3603fe6a460fbc4",
     "main_research_guard_tests": 9,
     "recovery_live_evidence": "ops/evidence/recovery-live-20261220.json",
-    "canonical_outcomes_path": "ops/evidence/jev-outcomes-20261221.json"
+    "canonical_outcomes_path": "ops/evidence/jev-outcomes-20261221.json",
+    "recovery_pinned_main": "0e683b7f585ce74c7186b253bb1ac1bb311d187d",
+    "pinned_recovery_run": 52098271110,
+    "dependent_collector_run": 52098349676,
+    "dependent_snapshot": "ca028cdfb5f7ee3703b7bd568efc526238763b2f",
+    "radar_recheck": "ops/evidence/v7-radar-recheck-20261227.json"
   },
   "note": "This is an acceptance ledger, not a completion certificate. OPEN/DATA_BLOCKED/ACCESS_UNVERIFIED items must not be marketed as operational or statistically validated."
 }

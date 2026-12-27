@@ -62,10 +62,12 @@ def acquire(branch, file, schema, ttl, now, read, previous=None, sleep=time.slee
                 at=value.get('generated_at') or value.get('ts_utc')
                 prior_at=stamp(state.get('last_payload_at'))
                 if prior_at and stamp(at)<prior_at:raise ValueError('ROLLBACK')
+                if prior_at and stamp(at)==prior_at and state.get('last_payload_sha256') not in (None,envelope['sha256']):
+                    raise ValueError('CONFLICT')
                 circuit.update(failures=0,open_until=0)
                 attempts.append({'provider':provider,'status':'VERIFIED','duration_ms':round((timer()-started)*1000,1),'retry':retry})
                 previous_failure=state.get('unavailable_since')
-                state.update(last_success_at=now.isoformat(),last_payload_at=at,last_source=url,
+                state.update(last_success_at=now.isoformat(),last_payload_at=at,last_payload_sha256=envelope['sha256'],last_source=url,
                              successful_cycles=state['successful_cycles']+1,attempts=attempts,
                              recovery_seconds=max(0,now.timestamp()-previous_failure) if previous_failure else None,
                              unavailable_since=None)
@@ -75,7 +77,7 @@ def acquire(branch, file, schema, ttl, now, read, previous=None, sleep=time.slee
             except Exception as error:
                 # Never store response bodies, credential-bearing errors or URLs
                 # supplied by a provider. Diagnostic codes remain bounded.
-                code=str(error) if isinstance(error,ValueError) and str(error) in ('HASH','SCHEMA','STALE','ENVELOPE','ROLLBACK') else type(error).__name__
+                code=str(error) if isinstance(error,ValueError) and str(error) in ('HASH','SCHEMA','STALE','ENVELOPE','ROLLBACK','CONFLICT') else type(error).__name__
                 attempts.append({'provider':provider,'status':'REJECTED','code':code,'duration_ms':round((timer()-started)*1000,1),'retry':retry})
                 circuit['failures']+=1
                 if circuit['failures']>=3:circuit['open_until']=now.timestamp()+120

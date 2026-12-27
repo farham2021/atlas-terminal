@@ -2,6 +2,7 @@
 import copy,datetime as dt,hashlib
 from atlas.v61.analytics import *
 from atlas.market_sessions import label
+from atlas.v61.reference_gate import check as reference_check
 
 def new_journal(now):
     return {'schema':'ATLAS_V61_FORWARD_V1','started_at':now.isoformat(),'retention_days':183,'initial_capital_usd':1000.,'kind':'FORWARD_PAPER','records':[],'missed':[],'parameter_versions':[{'version':POLICY['version'],'at':now.isoformat(),'parameters':POLICY,'production_approved':False}],'execution_authorized':False}
@@ -9,9 +10,16 @@ def new_journal(now):
 def advance(previous,snapshot,diagnostics,now):
     state=copy.deepcopy(previous) if previous else new_journal(now)
     if state.get('schema')!='ATLAS_V61_FORWARD_V1' or state.get('kind')!='FORWARD_PAPER' or state.get('execution_authorized') is not False:raise ValueError('FORWARD_PLANE')
+    if previous and state.get('generated_at') is not None and (stamp(state['generated_at']) is None or stamp(state['generated_at'])>now):raise ValueError('JOURNAL_ROLLBACK')
     if stamp(state['started_at'])>now:raise ValueError('JOURNAL_FUTURE')
     if len(state.get('records',[]))>50000:raise ValueError('ARCHIVE_REQUIRED_BEFORE_NEW_ENTRIES')
-    assets={(r.get('symbol'),r.get('source')):r for r in snapshot.get('assets',[])};cost_bps=POLICY['roundtrip_bps']/20000
+    from collections import Counter
+    rows=snapshot.get('assets',[])
+    counts=Counter(r.get('symbol') for r in rows)
+    current=(snapshot.get('schema')=='ATLAS_JEV_V3' and snapshot.get('status') in ('OK','PARTIAL') and
+             recent(snapshot.get('ts_utc'),now,4500) and stamp(snapshot['ts_utc'])>=boundary(now,'1H'))
+    assets={(r.get('symbol'),r.get('source')):r for r in rows if current and counts[r.get('symbol')]==1}
+    cost_bps=POLICY['roundtrip_bps']/20000
     for r in state['records']:
         if r['status']!='OPEN':continue
         r['unrealized_pnl']=None
@@ -42,6 +50,8 @@ def advance(previous,snapshot,diagnostics,now):
         if d['state']!='REVIEW':continue
         a=assets.get((d['symbol'],d['source']),{});signal=a.get('signal_id')
         if not isinstance(signal,str) or len(signal)!=32 or signal in seen:continue
+        d=reference_check(a,snapshot,now)
+        if d['state']!='REVIEW':continue
         why=None
         if d['symbol'] in opened:why='SYMBOL_ALREADY_OPEN'
         elif len(opened)>=3:why='MAX_CONCURRENT_POSITIONS'
@@ -54,7 +64,7 @@ def advance(previous,snapshot,diagnostics,now):
             key=hashlib.sha256((signal+why).encode()).hexdigest()
             if not any(x['id']==key for x in state['missed']):state['missed'].append({'id':key,'signal_id':signal,'symbol':d['symbol'],'observed_at':now.isoformat(),'reason':why,'entry_reference':entry,'outcome':'PENDING_PROSPECTIVE_OBSERVATION'})
             continue
-        record={'id':hashlib.sha256(('V61|'+signal).encode()).hexdigest()[:32],'signal_id':signal,'kind':'FORWARD_PAPER','symbol':d['symbol'],'venue':d['source'],'strategy':a.get('model_version','JEV_CANONICAL'),'parameter_version':POLICY['version'],'timeframe':'4H','session':label(now),'side':a['side'],'entered_at':now.isoformat(),'entry_reference_at':h['closed_at'],'entry':entry,'sl':sl,'initial_sl':sl,'tp1':a['tp1'],'tp2':a['tp2'],'qty':qty,'remaining_qty':qty,'leverage':leverage,'status':'OPEN','realized_pnl':0.,'unrealized_pnl':None,'costs':0.,'cost_model':{'roundtrip_bps':18,'components':'fee + spread + slippage scenario','funding':'NOT_OBSERVED_NOT_ZERO','not_actual_fills':True},'tp1_taken':False,'mfe_pct':0.,'mae_pct':0.,'excursion_basis':'post-entry observed hourly closes; intrabar excursion unknown','fills':[],'entry_checks':d['checks'],'snapshot_at':snapshot['ts_utc']}
+        record={'id':hashlib.sha256(('V61|'+signal).encode()).hexdigest()[:32],'signal_id':signal,'kind':'FORWARD_PAPER','symbol':d['symbol'],'venue':d['source'],'strategy':a.get('model_version','JEV_CANONICAL'),'parameter_version':POLICY['version'],'timeframe':'4H','session':label(now),'side':a['side'],'entered_at':now.isoformat(),'entry_reference_at':h['closed_at'],'entry':entry,'sl':sl,'initial_sl':sl,'tp1':a['tp1'],'tp2':a['tp2'],'qty':qty,'remaining_qty':qty,'leverage':leverage,'status':'OPEN','realized_pnl':0.,'unrealized_pnl':None,'costs':0.,'cost_model':{'roundtrip_bps':18,'components':'fee + spread + slippage scenario','funding':'NOT_OBSERVED_NOT_ZERO','not_actual_fills':True},'tp1_taken':False,'mfe_pct':0.,'mae_pct':0.,'excursion_basis':'post-entry observed hourly closes; intrabar excursion unknown','fills':[],'entry_checks':d['checks'],'reference_rr_net':d['reference_rr_net'],'snapshot_at':snapshot['ts_utc']}
         record['entry_evidence']={'symbol':record['symbol'],'venue':record['venue'],'instrument':a.get('instrument'),'signal_id':signal,'snapshot_at':snapshot['ts_utc'],'source_payload_canonical_sha256':hashlib.sha256(canonical(snapshot).encode()).hexdigest(),'entry_reference':entry,'initial_sl':sl,'tp1':a['tp1'],'tp2':a['tp2'],'side':a['side']}
         state['records'].append(record);seen.add(signal);opened.add(d['symbol']);risk=portfolio_risk(state['records'],equity)
     # Mature missed directional reference outcomes without inventing whether a fill was attainable.

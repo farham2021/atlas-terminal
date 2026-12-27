@@ -1,0 +1,267 @@
+{
+  "schema": "ATLAS_V7_RADAR_DIAGNOSTIC_V1",
+  "first": "2026-12-25T21:44:25.754303+00:00",
+  "last": "2026-12-26T20:27:49.843436+00:00",
+  "sample_commits": [
+    "26f8aa0ec98f9846fc0c5a011bf046424f20908e",
+    "e3a227134c70d41594a73845bc18dc0b56490463",
+    "ee476e9a60558a373c43a915ec801cbfa635bf5a",
+    "a06f5d8163872c628301c07e27ebe9b3a22ab4ca",
+    "c2e1b6f2f51ccf9a01b24470e50dc847cf368be5",
+    "157116126ba802cf99fdc0b587270e82ea27ee44",
+    "5b59218646c103a509f552ed1c73f641710b32f8",
+    "3ccce3c0f438a4badf4c322a7bd21a8db2c66614",
+    "74cc3d970696a7ab3899a353a9a71b92fec8ac60",
+    "84cf0232678417ee445c8d7fb2d9278b3bf9096d",
+    "e8a946093380ba1149482da70c7af05d5c4eef1a",
+    "b00ee3a815b83d011e0342c049ffc96c826a655f",
+    "4825cdd46f34af5fa9af0b41bef275391954efba",
+    "38b535cf1ad2039e8e201eddc320beb053758438",
+    "6afe443245a535026db1f21bbc79a3fdb980ee7f",
+    "730a53edd3fdeadc983e5ee506f90b38d9ed48f1",
+    "88c75740e196a7ca32f809fff392f5d192830f27",
+    "32583b7e02c1ca4337759adb6bbd94e20f49cf00",
+    "1d9aebe5d08be15e2629661f0d40730df015ba58",
+    "7e86f92f8bcc7bff74aa72613c1eba43aad02f61",
+    "374e7d19d02806bb207eee4cdd44db4387b4c94d",
+    "0416b542cc826e002fd6042d7280e600ca766526",
+    "19fd48400a8fe3ef0b66962046dfbc289d934898",
+    "e328224c9edfffb21a45d465cfd5d3ca25a63d6b",
+    "67b916571e7f14cedb0168d70916af76e36fc84f",
+    "937abe00aae801b961e48088c160bf26a6fee159",
+    "e57562bda613727664c77b958dd1959aeb763881",
+    "4bf9b5a8a76d7fbb7af71eb73de841e8149cb8f1",
+    "483226a044378fa343c719719150ce30abec6d2e",
+    "9fb93982c12102bedb9062653d6548f5f7f7d42f",
+    "5c0a1d3224cd959200d3e0dfc7b61b5584f04cab",
+    "07b70556faac0a84f9ff522d232ea92d5687005d",
+    "708c103844e83c3df2f636b64ffc7cd48449aea8",
+    "e3a66815432f27fcafb6e14502c904622c15a32a",
+    "79661235bece920a488e9a06863ecb33cf5d8b55",
+    "67f19f3ae1ceacfa4e7cc7ecff704a9933650033",
+    "9ba8c391b4c05ccc744c3dbd3de0daea5f35eaeb",
+    "3977ab1dab39feb372acd012fafbd404e24a2381",
+    "624f37ad64771c1fdd1e4216d4052d43e0aa77df",
+    "0cc111e164038cc07eb7d51e755937b886eed84c",
+    "959ae5984a707af0139dda590d4f0637c26579fb",
+    "6bfa3d7668a0098b5c69d7bde6712d843eab6c5a",
+    "2b4f0b89183e17947be17c641e8d727f0531fceb",
+    "978b6ce7e7a67cdd1c7e5a4fa404eb89f2b2dcfb",
+    "1673711909b9fdab92e828e04b722942ac50a6ef",
+    "1628ed45eb97085d01ab2e61dde906f523242d36",
+    "0fe9c6157eac47326422feabcd9c68cd588904fd",
+    "303215f2af90f0bb4e298b94c10e133ae36ebd0c",
+    "2658fc84fc26dfbf42e2e2a2ee4606aefe6194cd",
+    "13c9e47487e808d0fe9883613c5933120d5dae8f"
+  ],
+  "parent_links_verified": 49,
+  "results": {
+    "observed_fresh": 39,
+    "observed_unavailable": 11,
+    "replay_STALE": 4,
+    "replay_VERIFIED": 7,
+    "replay_with_current_15m": 7,
+    "verified_watermark_replay": 7
+  },
+  "unavailable_cases": [
+    {
+      "observation_sha": "74cc3d970696a7ab3899a353a9a71b92fec8ac60",
+      "observed_at": "2026-12-26T19:04:22.120263+00:00",
+      "radar_commit": "a0bea66f2fdb86f299019b6758a55f70fb580d1c",
+      "radar_commit_time": "2026-12-26T18:42:50Z",
+      "generated_at": "2026-12-26T18:42:42.239847+00:00",
+      "payload_sha256": "3392757d03217019ed336f72ffa2b3a343b3567180e64ee037f93e15d381bdba",
+      "published_before_collector": true,
+      "prior_attempt_codes": [
+        "STALE",
+        "STALE",
+        "STALE",
+        "STALE"
+      ],
+      "prior_watermark_checked": true,
+      "transport": "STALE",
+      "current_bar_rows": 0
+    },
+    {
+      "observation_sha": "0416b542cc826e002fd6042d7280e600ca766526",
+      "observed_at": "2026-12-26T10:50:13.075395+00:00",
+      "radar_commit": "c3ee2f579c92f0f57bc8d5ff38cc603bf59ac790",
+      "radar_commit_time": "2026-12-26T10:48:41Z",
+      "generated_at": "2026-12-26T10:48:32.884979+00:00",
+      "payload_sha256": "9b30e41c11cea6728051ab3284ca24afb20c49aa219394e7be91e89c2651f040",
+      "published_before_collector": true,
+      "prior_attempt_codes": [
+        "STALE",
+        "STALE",
+        "STALE",
+        "STALE"
+      ],
+      "prior_watermark_checked": true,
+      "transport": "VERIFIED",
+      "current_bar_rows": 10
+    },
+    {
+      "observation_sha": "19fd48400a8fe3ef0b66962046dfbc289d934898",
+      "observed_at": "2026-12-26T09:50:18.880448+00:00",
+      "radar_commit": "1b5eed6af39172908655b4586e81942c672eb748",
+      "radar_commit_time": "2026-12-26T08:35:49Z",
+      "generated_at": "2026-12-26T08:35:40.078001+00:00",
+      "payload_sha256": "2b48cf6e6f603c6ecd61171ac920269011e70f236630c3623c04ef2fe4f0b82b",
+      "published_before_collector": true,
+      "prior_attempt_codes": [
+        "STALE",
+        "STALE",
+        "STALE",
+        "STALE"
+      ],
+      "prior_watermark_checked": true,
+      "transport": "STALE",
+      "current_bar_rows": 0
+    },
+    {
+      "observation_sha": "4bf9b5a8a76d7fbb7af71eb73de841e8149cb8f1",
+      "observed_at": "2026-12-26T07:18:26.543716+00:00",
+      "radar_commit": "a9e4280f48a2e3891c3dd3f12e4dd18904e4b9ab",
+      "radar_commit_time": "2026-12-26T07:17:05Z",
+      "generated_at": "2026-12-26T07:16:57.109731+00:00",
+      "payload_sha256": "3bb4b4459408b706e5cb92c4377ba54c7ccc3c171dd9daca2d2d56eff9ba395e",
+      "published_before_collector": true,
+      "prior_attempt_codes": [
+        "STALE",
+        "STALE",
+        "STALE",
+        "STALE"
+      ],
+      "prior_watermark_checked": true,
+      "transport": "VERIFIED",
+      "current_bar_rows": 10
+    },
+    {
+      "observation_sha": "9fb93982c12102bedb9062653d6548f5f7f7d42f",
+      "observed_at": "2026-12-26T06:47:58.907417+00:00",
+      "radar_commit": "ad878753a0ac578495c4f9772c65cdc9ba774504",
+      "radar_commit_time": "2026-12-26T06:47:50Z",
+      "generated_at": "2026-12-26T06:47:43.932999+00:00",
+      "payload_sha256": "5454585166c8b43bcaad12964aa2a9295b1432a308df00fafb7e3d19f1b5cf02",
+      "published_before_collector": false,
+      "prior_attempt_codes": [
+        null,
+        null
+      ],
+      "prior_watermark_checked": true,
+      "transport": "VERIFIED",
+      "current_bar_rows": 10
+    },
+    {
+      "observation_sha": "5c0a1d3224cd959200d3e0dfc7b61b5584f04cab",
+      "observed_at": "2026-12-26T06:46:19.455079+00:00",
+      "radar_commit": "aa5cd7706983680f6a76af0ce46c7ce2f6e2b798",
+      "radar_commit_time": "2026-12-26T06:45:11Z",
+      "generated_at": "2026-12-26T06:45:02.732749+00:00",
+      "payload_sha256": "4199e49fb93746544dad6812bf2be4828ecbdec3b652af0790e7e3252182a7f8",
+      "published_before_collector": true,
+      "prior_attempt_codes": [
+        "STALE",
+        "STALE",
+        "STALE",
+        "STALE"
+      ],
+      "prior_watermark_checked": true,
+      "transport": "VERIFIED",
+      "current_bar_rows": 10
+    },
+    {
+      "observation_sha": "07b70556faac0a84f9ff522d232ea92d5687005d",
+      "observed_at": "2026-12-26T06:37:32.052312+00:00",
+      "radar_commit": "a7aa2401cfe8fa347ef404f528ac3a70fbe741e9",
+      "radar_commit_time": "2026-12-26T04:51:29Z",
+      "generated_at": "2026-12-26T04:51:20.953875+00:00",
+      "payload_sha256": "06d4b49ce908040eb6bbc85a1fe695cd3d7615098238d9182e2b684bc4293b3e",
+      "published_before_collector": true,
+      "prior_attempt_codes": [
+        "STALE",
+        "STALE",
+        "STALE",
+        "STALE"
+      ],
+      "prior_watermark_checked": true,
+      "transport": "STALE",
+      "current_bar_rows": 0
+    },
+    {
+      "observation_sha": "708c103844e83c3df2f636b64ffc7cd48449aea8",
+      "observed_at": "2026-12-26T04:54:05.773099+00:00",
+      "radar_commit": "a7aa2401cfe8fa347ef404f528ac3a70fbe741e9",
+      "radar_commit_time": "2026-12-26T04:51:29Z",
+      "generated_at": "2026-12-26T04:51:20.953875+00:00",
+      "payload_sha256": "06d4b49ce908040eb6bbc85a1fe695cd3d7615098238d9182e2b684bc4293b3e",
+      "published_before_collector": true,
+      "prior_attempt_codes": [
+        "STALE",
+        "STALE",
+        "STALE",
+        "STALE"
+      ],
+      "prior_watermark_checked": true,
+      "transport": "VERIFIED",
+      "current_bar_rows": 10
+    },
+    {
+      "observation_sha": "e3a66815432f27fcafb6e14502c904622c15a32a",
+      "observed_at": "2026-12-26T04:51:44.176266+00:00",
+      "radar_commit": "a7aa2401cfe8fa347ef404f528ac3a70fbe741e9",
+      "radar_commit_time": "2026-12-26T04:51:29Z",
+      "generated_at": "2026-12-26T04:51:20.953875+00:00",
+      "payload_sha256": "06d4b49ce908040eb6bbc85a1fe695cd3d7615098238d9182e2b684bc4293b3e",
+      "published_before_collector": false,
+      "prior_attempt_codes": [
+        "STALE",
+        "STALE",
+        "STALE",
+        "STALE"
+      ],
+      "prior_watermark_checked": true,
+      "transport": "VERIFIED",
+      "current_bar_rows": 10
+    },
+    {
+      "observation_sha": "3977ab1dab39feb372acd012fafbd404e24a2381",
+      "observed_at": "2026-12-26T01:36:07.584293+00:00",
+      "radar_commit": "e673b23049b967fcd80e791b9bc8897f992a7525",
+      "radar_commit_time": "2026-12-26T01:11:29Z",
+      "generated_at": "2026-12-26T01:11:23.752603+00:00",
+      "payload_sha256": "dfa06b0d24c13241e06392b5b59359bac699e876d0c1251e0b0b6d32c912beae",
+      "published_before_collector": true,
+      "prior_attempt_codes": [
+        "STALE",
+        "STALE",
+        "STALE",
+        "STALE"
+      ],
+      "prior_watermark_checked": true,
+      "transport": "STALE",
+      "current_bar_rows": 0
+    },
+    {
+      "observation_sha": "2658fc84fc26dfbf42e2e2a2ee4606aefe6194cd",
+      "observed_at": "2026-12-25T22:52:01.799749+00:00",
+      "radar_commit": "64b9b25659afa3ba190966f144466d387bc0bcb1",
+      "radar_commit_time": "2026-12-25T22:51:59Z",
+      "generated_at": "2026-12-25T22:51:52.073398+00:00",
+      "payload_sha256": "1acf8bfeb95c8ef4f1199de238a2b69249923a3def7cef8a08785e5cc4c5a8d2",
+      "published_before_collector": false,
+      "prior_attempt_codes": [
+        "STALE",
+        "STALE",
+        "STALE",
+        "STALE"
+      ],
+      "prior_watermark_checked": true,
+      "transport": "VERIFIED",
+      "current_bar_rows": 10
+    }
+  ],
+  "scope": "Contiguous historical observations pinned to Git commits. Recheck the most recent radar commit timestamped at or before original collection completion. Commit timestamps do not prove network visibility. This is a counterfactual upper bound. No historical observations rewritten. Current closed 15m evidence evaluated separately.",
+  "execution_authorized": false,
+  "full_mission_approved": false
+}

@@ -1,0 +1,59 @@
+import copy,datetime as dt,unittest
+from test_v61 import N,asset,snapshot
+from atlas.v61.analytics import gate
+from atlas.v61.reference_gate import check
+from atlas.v61.forward import advance
+
+class ReferenceRisk(unittest.TestCase):
+    def test_long_and_short_exact_reference_are_safe(self):
+        for direction in ('LONG','SHORT'):
+            a=asset()
+            if direction=='SHORT':a.update(side=direction,sl=110.,tp1=80.,tp2=65.)
+            s=snapshot(a);d=check(a,s,N)
+            self.assertEqual(d['state'],'REVIEW')
+            r=advance(None,s,[d],N)['records'][0]
+            self.assertEqual(r['reference_rr_net'],d['rr_net_scenario'])
+            self.assertGreaterEqual(r['reference_rr_net'],2)
+            self.assertFalse(d['execution_authorized'])
+    def test_planned_rr_passes_but_both_references_fail_after_cost(self):
+        for direction in ('LONG','SHORT'):
+            a=asset();a.update(tp1=115.,tp2=121.)
+            if direction=='SHORT':a.update(side=direction,sl=110.,tp1=85.,tp2=79.)
+            a['timeframes']['1h']['price']=100.24 if direction=='LONG' else 99.76
+            s=snapshot(a);old=gate(a,s,N)
+            self.assertEqual(old['state'],'REVIEW')
+            self.assertGreaterEqual(old['rr_net_scenario'],2)
+            d=check(a,s,N)
+            self.assertLess(d['reference_rr_net'],2)
+            self.assertGreaterEqual(d['reference_rr_gross'],2)
+            self.assertIn('reference_rr',d['reasons'])
+            self.assertEqual(advance(None,s,[old],N)['records'],[])
+    def test_status_label_does_not_replace_actual_checks(self):
+        a=asset();s=snapshot(a);good=gate(a,s,N)
+        a['timeframes']['1d']['bars']=219
+        self.assertFalse(advance(None,s,[good],N)['records'])
+    def test_out_of_alignment_partial_day_and_bad_daily_counts(self):
+        for patch in ({'closed_at':(N-dt.timedelta(hours=4)).isoformat()},{'bars':220.5},{'bars':'250'},{'bars':None}):
+            a=asset();a['timeframes']['1d'].update(patch);s=snapshot(a);prior=copy.deepcopy(s)
+            self.assertIn('daily_220',check(a,s,N)['reasons'])
+            self.assertEqual(s,prior)
+    def test_time_of_analysis_cannot_precede_closed_bar(self):
+        a=asset();s=snapshot(a);s['ts_utc']=(N-dt.timedelta(seconds=1)).isoformat()
+        self.assertIn('reference_clock',check(a,s,N)['reasons'])
+    def test_conflicting_rows_cannot_open_or_close(self):
+        a=asset();s=snapshot(a);d=gate(a,s,N)
+        state=advance(None,s,[d],N);s['assets'].append(copy.deepcopy(a))
+        self.assertIn('unique_asset',check(a,s,N)['reasons'])
+        self.assertFalse(advance(None,s,[d],N)['records'])
+        later=N+dt.timedelta(hours=1);s['ts_utc']=later.isoformat()
+        s['assets'][-1]['timeframes']['1h'].update(price=89.,closed_at=later.isoformat())
+        r=advance(state,s,[],later)['records'][0]
+        self.assertFalse(r['fills']);self.assertIsNone(r['unrealized_pnl'])
+    def test_journal_does_not_move_back_in_time(self):
+        a=asset();s=snapshot(a);j=advance(None,s,[],N+dt.timedelta(seconds=3))
+        with self.assertRaisesRegex(ValueError,'JOURNAL_ROLLBACK'):advance(j,s,[],N)
+    def test_bad_schema_cannot_close_open_trade(self):
+        a=asset();s=snapshot(a);j=advance(None,s,[gate(a,s,N)],N)
+        later=N+dt.timedelta(hours=1);s.update(schema='WRONG',ts_utc=later.isoformat())
+        a['timeframes']['1h'].update(price=89.,closed_at=later.isoformat())
+        self.assertFalse(advance(j,s,[],later)['records'][0]['fills'])
