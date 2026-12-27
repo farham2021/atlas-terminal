@@ -54,7 +54,9 @@
         "Durable sampled service-observation recorder added to the existing single-writer collector: independent source-clock checks, idempotent observations, anti-rollback/conflict rejection, SHA-linked states, 183-day bounded daily aggregates and explicit unobserved gaps. No continuous-uptime or sustained-SLA acceptance claim; collection starts with the first real deployed cycle. A separately persisted same-branch sidecar survives older collector output; verified restore preserves start time and counters, rejects conflicting/future/corrupt states and never fabricates missing observations.",
         "Guarded recovery on main checked immutable Git snapshots. The Dec 27 run read the current broad feed, recovered radar and requested the dependent observatory. The published sidecar advanced from 248 to 249 observations. The next hour boundary still required a new JEV candle.",
         "Rechecked 50 historical radar observations and 49 parent links. Of 11 unavailable samples, 7 had a timestamp-eligible candidate and 4 still failed. Retrospective upper bound only. The collector rechecks the radar at the end of collection and retains source clocks and rollback protection.",
-        "Separate published membership and price counts, source-clock expiry in the viewer, delayed derivatives and core candle diagnostics. Mirror fallback enforces the primary integrity and time policy."
+        "Separate published membership and price counts, source-clock expiry in the viewer, delayed derivatives and core candle diagnostics. Mirror fallback enforces the primary integrity and time policy.",
+        "The first V7 release on Dec 27 served 50 global ranks and 49 fresh quotes, 7 direct and 3 calculated rates, 10/10 current radar rows at 18:45 UTC. Service observations 262, 263 and 264 retained their parent hashes and the same six closed forward records.",
+        "The radar wait accommodates the cold upstream publication in 52149290555 on replay. A delayed HTTP market copy gets a bounded immutable object check. A retrospective Dec 27 recheck at 18:46:43 UTC isolated 21 old derivative pairs from 21 more recent ones without mutating prior data. Current rate and open interest clocks are checked independently at publication and on screen."
       ],
       "open": [
         "Sustained freshness SLA acceptance across multiple sessions",
@@ -141,7 +143,8 @@
         "Unit, integration and full mobile/desktop regression used before each promoted increment",
         "Production live acceptance runs recorded",
         "Secrets and real-order routes not introduced",
-        "Executable evidence assessment rejects stale clocks, aggregate-only FX counts, open phase criteria and absent holdout; it does not authorize trading or automatic release"
+        "Executable evidence assessment rejects stale clocks, aggregate-only FX counts, open phase criteria and absent holdout; it does not authorize trading or automatic release",
+        "The Dec 27 18:45 deployment passed live acceptance and byte verification on retry. Release tests now wait for consistent version, HTML and both scripts before browser measurements."
       ],
       "open": [
         "Final all-feature security and quota review",
@@ -150,12 +153,12 @@
     }
   ],
   "evidence": {
-    "production_base": "f0a6126b5a3a601556c7ecfdef606a40947dfd66",
+    "production_base": "05241f3f04990aa8e6f165baafe6b71790743826",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
-    "previous_live_acceptance": 49611871604,
+    "previous_live_acceptance": 52154528173,
     "news_change_pr": 48,
-    "python_tests_current": 287,
+    "python_tests_current": 298,
     "baseline_path": "ops/v7-baseline.json",
     "preview_drill_path": "ops/v7-preview-drill.json",
     "resource_audit_path": "ops/v7-resource-audit.json",
@@ -174,7 +177,10 @@
     "pinned_recovery_run": 52098271110,
     "dependent_collector_run": 52098349676,
     "dependent_snapshot": "ca028cdfb5f7ee3703b7bd568efc526238763b2f",
-    "radar_recheck": "ops/evidence/v7-radar-recheck-20261227.json"
+    "radar_recheck": "ops/evidence/v7-radar-recheck-20261227.json",
+    "previous_production_base": "f0a6126b5a3a601556c7ecfdef606a40947dfd66",
+    "previous_production_deployment": "a573d970-c96f-4d25-a649-1af0b1d53940",
+    "dependent_candle_recovery": "e71a202bececf0d0ec61c4c7e0174844e790cde4"
   },
   "note": "This is an acceptance ledger, not a completion certificate. OPEN/DATA_BLOCKED/ACCESS_UNVERIFIED items must not be marketed as operational or statistically validated."
 }

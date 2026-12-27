@@ -82,3 +82,30 @@ test('new hour or insufficient observed RR immediately withdraws REVIEW',()=>{
  x.diagnostics[0].reference_rr_net=2;x.generated_at=ago(-3500);
  assert.equal(P.currentView(x,now+3600000).diagnostics[0].state,'WAIT');
 });
+
+function sampleMarket(){
+ const x=p();
+ x.mtf=[{symbol:'BTC',market:'PERPETUAL',derivatives:{source:'OKX_SWAP',instrument:'BTC-USDT-SWAP',
+  funding_rate_pct:0,funding_observed_at:ago(899),funding_status:'FRESH',oi_at:ago(130),open_interest_usd:71,open_interest_status:'FRESH'}}];
+ return x;
+}
+test('funding expires independently even at a recent snapshot and a zero funding rate is valid',()=>{
+ const x=sampleMarket();
+ assert.equal(P.nextUpdate(x,now),now+1001);
+ const at=P.currentView(x,now+1000).mtf[0].derivatives,after=P.currentView(x,now+1001).mtf[0].derivatives;
+ assert.equal(at.funding_rate_pct,0);assert.equal(after.funding_rate_pct,null);
+ assert.equal(after.open_interest_usd,71);assert.equal(after.status,'PARTIAL');
+ assert.equal(x.mtf[0].derivatives.funding_rate_pct,0);
+});
+test('cached, future, unidentified and legacy derivative quotes never count as fresh',()=>{
+ const x=sampleMarket();
+ assert.equal(P.currentView(x,now,true).mtf[0].derivatives.status,'UNAVAILABLE');
+ for(const change of [{source:''},{oi_at:ago(-1)},{open_interest_usd:-2},{open_interest_status:undefined},{oi_at:null}]){
+  const y=sampleMarket();Object.assign(y.mtf[0].derivatives,change);
+  assert.equal(P.currentView(y,now+8000).mtf[0].derivatives.open_interest_usd,null);
+ }
+});
+test('spot does not display perpetual observations',()=>{
+ const y=sampleMarket();y.mtf[0].market='SPOT';
+ assert.deepEqual(P.currentView(y,now).mtf[0].derivatives,{status:'NOT_APPLICABLE_TO_SPOT'});
+});

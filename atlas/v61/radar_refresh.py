@@ -14,22 +14,31 @@ TTL = 1200
 SOURCE = 'https://github.com/farham2021/atlas-terminal/blob/'
 
 
-def checkout_radar():
+def checkout_public(kind):
     """Only the configured Actions checkout. No ref, path or command comes from a feed."""
     if os.getenv('GITHUB_ACTIONS') != 'true' or os.getenv('GITHUB_REPOSITORY') != 'farham2021/atlas-terminal':
         raise ValueError('NOT_COLLECTOR')
+    config = {'radar': ('atlas-market-radar', 'latest.json', 1_000_000),
+              'market': ('atlas-jev-feed', 'atlas_state.jev.json', 2_000_000)}
+    if kind not in config:
+        raise ValueError('UNKNOWN_PUBLIC_FEED')
+    ref, filename, limit = config[kind]
     def git(*args, timeout=3):
         return subprocess.check_output(['git', *args], timeout=timeout,
                                        stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
     git('fetch', '--no-tags', '--no-recurse-submodules', '--depth=1',
-        'origin', 'refs/heads/atlas-market-radar', timeout=10)
+        'origin', 'refs/heads/'+ref, timeout=10)
     sha = git('rev-parse', '--verify', 'FETCH_HEAD^{commit}').decode('ascii').strip()
     if not re.fullmatch('[0-9a-f]{40}', sha):
         raise ValueError('RADAR_REF')
-    path = sha + ':latest.json'
-    if not 0 < int(git('cat-file', '-s', path)) <= 1_000_000:
+    path = sha + ':' + filename
+    if not 0 < int(git('cat-file', '-s', path)) <= limit:
         raise ValueError('RADAR_SIZE')
     return sha, json.loads(git('show', path))
+
+
+def checkout_radar():
+    return checkout_public('radar')
 
 
 def valid_observations(p, now):

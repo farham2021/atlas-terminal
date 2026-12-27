@@ -6,6 +6,9 @@ async function main(){
  const close15=new Date(Math.floor(Date.parse(now)/900000)*900000).toISOString();
  state.fast_radar={status:'CURRENT',mode:'SHADOW_OBSERVATION_ONLY',execution_authorized:false,generated_at:now,targeted:1,rows:[{symbol:'TEST',contract:'TEST-USDT',venue:'CI_ONLY',closed_at:close15,close:123.45,rvol:1.2}]};
  state.universe.global_top50.push({symbol:'OLDTEST',global_rank:9,price_usd:111.259,price_at:new Date(Date.now()-3700000).toISOString(),price_status:'OBSERVED'});
+ state.mtf=[{symbol:'BTC',market:'PERPETUAL',timeframes:{},derivatives:{instrument:'BTC-USDT-SWAP',source:'OKX_SWAP',status:'AVAILABLE',
+  funding_observed_at:new Date(Date.parse(now)-901000).toISOString(),funding_rate_pct:1.2345,funding_status:'FRESH',
+  oi_at:now,open_interest_usd:7141,open_interest_status:'FRESH'}}];
  const payload=JSON.stringify(state),wrapped={schema:state.schema,payload,sha256:crypto.createHash('sha256').update(payload).digest('hex')};
  const server=http.createServer((req,res)=>{const u=new URL(req.url,'http://127.0.0.1'),file=path.join(process.cwd(),'_professional',u.pathname.endsWith('/')?u.pathname+'index.html':u.pathname);if(!file.startsWith(path.join(process.cwd(),'_professional'))){res.writeHead(403).end();return}try{const ext=path.extname(file);res.setHeader('content-type',ext==='.html'?'text/html':ext==='.css'?'text/css':'application/javascript');res.end(fs.readFileSync(file))}catch{res.writeHead(404).end()}});await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
  const browser=await chromium.launch({headless:true});try{for(const width of [1440,390]){const context=await browser.newContext({viewport:{width,height:900}}),page=await context.newPage();
@@ -14,6 +17,13 @@ async function main(){
  await page.route('**/*',route=>{const url=route.request().url();if(url.includes('/atlas-v61-feed/latest.json')&&width===390)return route.abort();
  if(url.includes('/atlas-v61-feed/latest.json')||url.includes('@atlas-v61-feed/latest.json'))return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(wrapped),headers:{'Access-Control-Allow-Origin':'*'}});if(!url.startsWith(base))return route.abort();return route.continue()});await page.goto(base+'/desk/');await page.locator('#v61-header-status').click();await page.locator('#v61-status').filter({hasText:'SHA-256'}).waitFor();assert.match(await page.locator('#atlas-v7-release').innerText(),/ATLAS PRO V7/);
  assert.match(await page.locator('#v61-status').innerText(),width===390?/jsDelivr/:/GitHub/);
+ await page.locator('#v61-nav [data-pane="mtf"]').click();
+ const derivatives=page.locator('#v7-observed-derivatives');
+ await derivatives.waitFor({state:'visible'});
+ assert.match(await derivatives.innerText(),/منقضی/);
+ assert.match(await derivatives.innerText(),/7,141/);
+ assert.doesNotMatch(await derivatives.textContent(),/1\.2345/);
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
  await page.locator('#v61-nav [data-pane="meme"]').click();
  assert.match(await page.locator('#v7-fast-radar').innerText(),/TEST-USDT/);
  assert.match(await page.locator('#v7-fast-radar').innerText(),/123.45/);

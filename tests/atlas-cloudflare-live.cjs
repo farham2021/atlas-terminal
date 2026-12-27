@@ -8,9 +8,31 @@ const expected=process.env.EXPECTED_COMMIT;
 async function get(url,opts={}){return fetch(url,{cache:'no-store',signal:AbortSignal.timeout(15000),...opts})}
 async function main(){
  // Bounded deployment gate: never silently test an older deployment.
+ // Verify both static assets as seen by the page. release.txt can advance first.
+ const assets=['atlas-v61.js','atlas-professional.js'];
+ const local=await Promise.all(assets.map(async filename=>sha(await fs.readFile('docs/'+filename))));
  let deployed=false;
- for(let i=0;i<60;i++){try{const r=await get(base+'/release.txt?check='+Date.now());if(r.ok&&(await r.text()).trim()===expected){deployed=true;break}}catch{}await new Promise(r=>setTimeout(r,5000))}
- assert(deployed,'Expected Cloudflare release not visible');
+ for(let i=0;i<60;i++){
+  try{
+   const marker=await get(base+'/release.txt?check='+Date.now());
+   if(marker.ok&&(await marker.text()).trim()===expected){
+    const page=await get(base+'/desk/'),html=await page.text();
+    if(page.ok&&html.includes(expected)){
+     const scripts=Array.from(html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g),m=>new URL(m[1],base+'/desk/'));
+     const verified=await Promise.all(assets.map(async(filename,index)=>{
+      const urls=scripts.filter(u=>u.origin===base&&u.pathname==='/desk/'+filename);
+      if(urls.length!==1)return false;
+      const file=await get(urls[0],{redirect:'error'});
+      return file.ok&&sha(Buffer.from(await file.arrayBuffer()))===local[index];
+     }));
+     if(verified.every(Boolean)){deployed=true;break}
+    }
+   }
+  }catch{}
+  await new Promise(r=>setTimeout(r,5000));
+ }
+ assert(deployed,'Expected release and both dashboard assets not yet consistent');
+ console.log('LIVE_RELEASE_ASSETS_VERIFIED',expected,local.join(' '));
  const root=await get(base+'/',{redirect:'manual'});assert([301,302,307,308].includes(root.status),'root redirect');assert(new URL(root.headers.get('location'),base).pathname==='/desk/');
  const secured=await get(base+'/desk/');assert(secured.ok);assert.match(secured.headers.get('strict-transport-security')||'',/max-age=31536000/);assert.match(secured.headers.get('content-security-policy')||'',/object-src 'none'/);assert.match(secured.headers.get('content-security-policy')||'',/frame-ancestors 'self'/);assert.match(secured.headers.get('permissions-policy')||'',/camera=\(\)/);assert.equal(secured.headers.get('x-content-type-options'),'nosniff');console.log('LIVE_SECURITY_HEADERS_PASS');
  const manifest=await get(base+'/desk/manifest.webmanifest');assert(manifest.ok);assert.equal((await manifest.json()).scope,'./');

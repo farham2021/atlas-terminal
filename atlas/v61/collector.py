@@ -3,6 +3,7 @@ import argparse,concurrent.futures,datetime as dt,hashlib,json,pathlib,re,urllib
 from atlas.v61.analytics import *
 from atlas.v61.forward import advance
 from atlas.v61 import radar_refresh
+from atlas.v61.market_refresh import confirm_market, observed_derivatives
 from atlas.v61.reference_gate import check as reference_check
 from atlas.v61.acceptance import assess
 from atlas.v61.service_observations import safe_advance as record_service_observation, restore as restore_service_observations
@@ -128,9 +129,6 @@ def run(now,prior=None,selection=None):
     selected=list(dict.fromkeys(s for s in selected if re.fullmatch(r'[A-Z0-9]{2,20}',s)))[:12]
     # Bounded collection; all requested TF are reported, even when unavailable.
     with concurrent.futures.ThreadPoolExecutor(4) as pool:mtf=list(pool.map(lambda item:mtf_one(*item,now),[(s,m) for s in selected for m in ('SPOT','PERPETUAL')]))
-    for result in mtf:
-        a=next((a for a in market.get('assets',[]) if a.get('symbol')==result['symbol']),{})
-        result['derivatives']={'funding_rate_pct':a.get('fr_pct'),'open_interest_usd':a.get('oi_usd'),'source':a.get('source'),'basis':'JEV separate venue; not merged into technical candle venue','status':'AVAILABLE' if a.get('fr_pct') is not None or a.get('oi_usd') is not None else 'UNAVAILABLE'} if result['market']=='PERPETUAL' else {'status':'NOT_APPLICABLE_TO_SPOT'}
     corr=correlations({r['symbol']:r['timeframes']['1H'] for r in mtf if r['market']=='PERPETUAL'})
     try:replay_provenance=json.loads((pathlib.Path(__file__).resolve().parents[2]/'ops/v7-replay-provenance.json').read_text())
     except (OSError,ValueError):replay_provenance={}
@@ -142,6 +140,8 @@ def run(now,prior=None,selection=None):
         market,transport['market']=acquire(*FEEDS['market'],decision_now,get,transport.get('market'))
         market=market or {}
     except Exception:market={}
+    market,transport['market']=confirm_market(market,transport.get('market') or previous_transport.get('market'),dt.datetime.now(UTC))
+    decision_now=dt.datetime.now(UTC)
     feeds['market']=market
     diagnostics=[reference_check(a,market,decision_now) for a in market.get('assets',[])]
     journal=advance(prior.get('forward'),market,diagnostics,decision_now)
@@ -174,6 +174,8 @@ def run(now,prior=None,selection=None):
         health['news']=source_health(feeds.get('news'),{'last_success_at':feeds.get('news',{}).get('generated_at'),'last_source':'EXISTING_PUBLIC_NEWS_AGENTS'},completed,FEEDS['news'][3])
     result={'component_health':components(market,completed,translated),'reliability_version':'v7-transport-1','transport':transport,'schema':SCHEMA,'generated_at':completed.isoformat(),'collection_started_at':now.isoformat(),'version':'6.1','mode':'RESEARCH_AND_FORWARD_PAPER_ONLY','execution_authorized':False,'policy':POLICY,'health':health,'universe':u,'fx':fx,'diagnostics':diagnostics,'near_entry':sorted([d for d in diagnostics if d['state']=='WAIT'],key=lambda x:-x['readiness_score'])[:20],'mtf':mtf,'correlation':corr,'regime':feeds['broad'].get('regime') or {'label':'UNAVAILABLE'},'meme_alt_radar':meme_radar(feeds['broad'],dex),'iran_scores':scores,'opportunity_ranking':ranked[:50],'news':translated,'news_source_health':feeds['news'].get('health') or {},'x':'DEFERRED','translation_cache':translation_cache,'forward':journal,'evidence_planes':{'forward':{'mode':'FORWARD_PAPER','started_at':journal['started_at'],'records':len(journal['records'])},'backtest':market.get('oos_baseline') or {'status':'UNAVAILABLE'},'shadow':{'branch':'atlas-market-shadow','mode':'READ_ONLY','evaluation':feeds['broad'].get('evaluation'),'generated_at':feeds['broad'].get('generated_at')},'independent_labs':{'mode':'READ_ONLY','imported':[],'reason':'No unverified provenance imported; independent repositories are never mutated.'}},'learning':learning,'competition_lab':{'environment':'ISOLATED_RESEARCH','production_parameters_changed':False,'strategies':[{'name':'EMA trend + RSI pullback','status':'CANONICAL_OBSERVED','evidence':'JEV'},{'name':'Breakout + flow + depth','status':'SHADOW_ONLY','evidence':'atlas-market-radar'},{'name':'Adaptive risk weights','status':learning['status'],'evidence':learning['parameter_version']}],'ranking_basis':'No cross-plane performance aggregation; insufficient OOS remains unranked'},'economic_calendar':economic_events(market,now),'wait_root_causes':{'confirmed_signal_contract':'Legacy signal list requires CONFIRMED lifecycle and calibrated confidence; JEV emits RESEARCH_ONLY and confidence=null. This intentionally cannot produce confirmed production signals.','venue_safety':'Gate-only fallback may be OBSERVATION_ONLY until venue-specific setup and OOS evidence are established.','daily_history':'220 contiguous daily bars required unchanged.','closed_bar_clock':'Snapshot recency does not guarantee current 1H/4H closed bars.'},'delivery':prior.get('delivery') or {'channels':{}},'source_selector_version':'v61-sources-1'}
 
+    for frame in mtf:
+        frame['derivatives']=observed_derivatives(market,frame['symbol'],frame['market'],completed)
     result['fast_radar']=radar_refresh.report(feeds['radar'],transport['radar'],completed)
     result['category_evidence']=category_evidence
     result['replay_audit']=replay_audit
