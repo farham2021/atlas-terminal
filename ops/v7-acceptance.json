@@ -1,6 +1,6 @@
 {
   "schema": "ATLAS_V7_ACCEPTANCE_V1",
-  "audit_date_tehran": "2026-12-27",
+  "audit_date_tehran": "2026-12-28",
   "full_mission_approved": false,
   "policy": {
     "real_orders": false,
@@ -56,7 +56,8 @@
         "Rechecked 50 historical radar observations and 49 parent links. Of 11 unavailable samples, 7 had a timestamp-eligible candidate and 4 still failed. Retrospective upper bound only. The collector rechecks the radar at the end of collection and retains source clocks and rollback protection.",
         "Separate published membership and price counts, source-clock expiry in the viewer, delayed derivatives and core candle diagnostics. Mirror fallback enforces the primary integrity and time policy.",
         "The first V7 release on Dec 27 served 50 global ranks and 49 fresh quotes, 7 direct and 3 calculated rates, 10/10 current radar rows at 18:45 UTC. Service observations 262, 263 and 264 retained their parent hashes and the same six closed forward records.",
-        "The radar wait accommodates the cold upstream publication in 52149290555 on replay. A delayed HTTP market copy gets a bounded immutable object check. A retrospective Dec 27 recheck at 18:46:43 UTC isolated 21 old derivative pairs from 21 more recent ones without mutating prior data. Current rate and open interest clocks are checked independently at publication and on screen."
+        "The radar wait accommodates the cold upstream publication in 52149290555 on replay. A delayed HTTP market copy gets a bounded immutable object check. A retrospective Dec 27 recheck at 18:46:43 UTC isolated 21 old derivative pairs from 21 more recent ones without mutating prior data. Current rate and open interest clocks are checked independently at publication and on screen.",
+        "Dec 27 at 20:00 UTC, guarded run 52161462336 attempt 2 rejected a missing hourly close despite a recent transport clock. The refreshed JEV feed a69361cd38e33343f35223b01803498d14118399 had the current BTC, ETH and SOL 1H and 4H bars. The connected dashboard collector 52163872868 published snapshot 8deb9712cd1697fbf8dde48a5bdbd35d9844f24f. Telegram and ntfy acknowledged one batch each. This proves API acceptance only."
       ],
       "open": [
         "Sustained freshness SLA acceptance across multiple sessions",
