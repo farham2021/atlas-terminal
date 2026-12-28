@@ -47,6 +47,11 @@ def check(asset, snapshot, now):
             'source_at':snapshot.get('ts_utc'),'execution_authorized':False}
 
 
+REQUIRED_CHECKS = ('daily_220','current_4h','current_1h','rr_after_cost','rr_gross',
+                'snapshot_fresh','canonical_research','side','entry_distance',
+                'alignment','geometry','reference_rr','reference_clock','unique_asset')
+
+
 def review_current(diagnostic, snapshot, now):
     """Revalidate pending notifications against the current candle at delivery time."""
     from atlas.v61.analytics import recent
@@ -54,14 +59,11 @@ def review_current(diagnostic, snapshot, now):
     health = (snapshot.get('health') or {}).get('market') or {}
     policy = snapshot.get('policy') or {}
     checks = diagnostic.get('checks') or {}
-    required = ('daily_220','current_4h','current_1h','rr_after_cost','rr_gross',
-                'snapshot_fresh','canonical_research','side','entry_distance',
-                'alignment','geometry','reference_rr','reference_clock','unique_asset')
     return (diagnostic.get('state') == 'REVIEW' and diagnostic.get('execution_authorized') is False
             and snapshot.get('execution_authorized') is False
             and policy.get('daily_min_bars') == 220 and positive_real(policy.get('rr_min'))
             and policy['rr_min'] >= 2 and policy.get('production_parameter_changes') is False
-            and diagnostic.get('reasons') == [] and all(checks.get(k) is True for k in required)
+            and diagnostic.get('reasons') == [] and all(checks.get(k) is True for k in REQUIRED_CHECKS)
             and all(v is True for v in checks.values())
             and all(positive_real(diagnostic.get(k)) and diagnostic[k]>=policy['rr_min']
                     for k in ('rr_net_scenario','reference_rr_net'))
@@ -69,3 +71,40 @@ def review_current(diagnostic, snapshot, now):
             and recent(source,now,4500) and stamp(source)==stamp(health.get('at'))
             and boundary(now,'1H') <= stamp(source) <= stamp(snapshot['generated_at'])
             and stamp(diagnostic.get('reference_at'))==boundary(now,'1H'))
+
+
+def near_entries(snapshot, now):
+    """Show a WAIT only when the measured entry distance is its sole blocker.
+
+    Keep the entire diagnostic table. Do not rank an absent setup by the
+    number of checks that happen to be true. Never synthesize a review.
+    """
+    from collections import Counter
+    from atlas.v61.analytics import recent
+    health=(snapshot.get('health') or {}).get('market') or {}
+    policy=snapshot.get('policy') or {}
+    source=health.get('at')
+    generated=snapshot.get('generated_at')
+    if not (snapshot.get('execution_authorized') is False
+            and policy.get('daily_min_bars')==220 and positive_real(policy.get('rr_min'))
+            and policy['rr_min']>=2 and policy.get('production_parameter_changes') is False
+            and health.get('status')=='VERIFIED' and recent(generated,now,1800)
+            and recent(source,now,4500) and boundary(now,'1H')<=stamp(source)<=stamp(generated)):
+        return []
+    rows=snapshot.get('diagnostics') or []
+    names=Counter(r['symbol'] for r in rows if isinstance(r,dict) and isinstance(r.get('symbol'),str))
+    def only_distance(r):
+        checks=r.get('checks') or {}
+        distance=r.get('entry_distance_pct')
+        return (isinstance(r.get('symbol'),str) and r['symbol'] and names[r['symbol']]==1
+                and r.get('state')=='WAIT' and r.get('execution_authorized') is False
+                and stamp(r.get('source_at'))==stamp(source)
+                and stamp(r.get('reference_at'))==boundary(now,'1H')
+                and positive_real(r.get('reference_price')) and positive_real(distance) and distance>.25
+                and r.get('reasons')==r.get('remaining')==['entry_distance']
+                and isinstance(checks,dict) and all(k in checks for k in REQUIRED_CHECKS)
+                and all(v is (k!='entry_distance') for k,v in checks.items())
+                and all(positive_real(r.get(k)) and r[k]>=policy['rr_min']
+                        for k in ('rr_net_scenario','reference_rr_net')))
+    return sorted([r for r in rows if isinstance(r,dict) and only_distance(r)],
+                  key=lambda r:(r['entry_distance_pct'],r['symbol']))[:20]

@@ -109,3 +109,29 @@ test('spot does not display perpetual observations',()=>{
  const y=sampleMarket();y.mtf[0].market='SPOT';
  assert.deepEqual(P.currentView(y,now).mtf[0].derivatives,{status:'NOT_APPLICABLE_TO_SPOT'});
 });
+test('near entries require distance as the only blocker and expire with the original reference',()=>{
+ const x=display(),d=x.diagnostics[0];
+ Object.assign(d,{state:'WAIT',entry_distance_pct:.4,reference_price:100,remaining:['entry_distance'],reasons:['entry_distance']});
+ d.checks.entry_distance=false;
+ x.near_entry=[{symbol:'OLD'}];
+ x.diagnostics.push({...d,symbol:'SECOND',entry_distance_pct:.27},{...d,symbol:'EMPTY',entry_distance_pct:null});
+ const original=JSON.stringify(x);
+ assert.deepEqual(P.currentView(x,now).near_entry.map(r=>r.symbol),['SECOND','TEST']);
+ assert.equal(JSON.stringify(x),original);
+ assert.deepEqual(P.currentView(x,now,true).near_entry,[]);
+ assert.deepEqual(P.currentView(x,now+1800001).near_entry,[]);
+ x.diagnostics=[d];
+ for(const patch of [{entry_distance_pct:.25},{entry_distance_pct:NaN},{remaining:[]},{rr_net_scenario:1.99},
+   {reference_at:ago(3600)},{checks:{...d.checks,daily_220:false}},{checks:{...d.checks,jev_numeric_agreement:false}}]){
+  assert.deepEqual(P.currentView({...x,diagnostics:[{...d,...patch}]},now).near_entry,[]);
+ }
+ assert.deepEqual(P.currentView({...x,diagnostics:[d,d]},now).near_entry,[]);
+});
+test('fully closed net and partial exits reconcile before displaying a breakdown',()=>{
+ const f={kind:'FORWARD_PAPER',metrics:{reconciliation:'PASS',closed:1,open:1,realized_pnl:6},
+  records:[{id:'closed',kind:'FORWARD_PAPER',status:'CLOSED',realized_pnl:-4},{id:'open',kind:'FORWARD_PAPER',status:'OPEN',realized_pnl:10}]};
+ assert.deepEqual(P.realizedBreakdown(f),{closed:-4,partial:10});
+ for(const patch of [{id:'open'},{kind:'DEMO'},{realized_pnl:0},{realized_pnl:null},{status:'UNKNOWN'}])
+  assert.equal(P.realizedBreakdown({...f,records:[{...f.records[0],...patch},f.records[1]]}),null);
+ assert.equal(P.realizedBreakdown({...f,metrics:{...f.metrics,reconciliation:'FAIL'}}),null);
+});

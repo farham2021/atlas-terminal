@@ -57,3 +57,51 @@ class ReferenceRisk(unittest.TestCase):
         later=N+dt.timedelta(hours=1);s.update(schema='WRONG',ts_utc=later.isoformat())
         a['timeframes']['1h'].update(price=89.,closed_at=later.isoformat())
         self.assertFalse(advance(j,s,[],later)['records'][0]['fills'])
+
+
+class NearEntry(unittest.TestCase):
+    def sample(self):
+        from atlas.v61.analytics import POLICY
+        a=asset()
+        a['timeframes']['1h']['price']=100.4
+        market=snapshot(a)
+        d=check(a,market,N)
+        self.assertEqual(d['reasons'],['entry_distance'])
+        return dict(execution_authorized=False,policy=dict(POLICY),diagnostics=[d],
+                    generated_at=N.isoformat(),health={'market':{'at':market['ts_utc'],'status':'VERIFIED'}})
+
+    def test_sole_blocker_order_and_nonpromotion(self):
+        from atlas.v61.reference_gate import near_entries,review_current
+        s=self.sample()
+        d=s['diagnostics'][0]
+        s['diagnostics'] += [dict(d,symbol='B',entry_distance_pct=.32),dict(d,symbol='X',entry_distance_pct=None)]
+        original=copy.deepcopy(s)
+        rows=near_entries(s,N)
+        self.assertEqual([x['symbol'] for x in rows],['B','ETH'])
+        self.assertTrue(all(x['state']=='WAIT' and not review_current(x,s,N) for x in rows))
+        self.assertEqual(s,original)
+        s['diagnostics'].append(d)
+        self.assertEqual([x['symbol'] for x in near_entries(s,N)],['B'])
+
+    def test_distance_must_be_real_outside_band_and_only_blocker(self):
+        from atlas.v61.reference_gate import near_entries
+        s=self.sample()
+        for field,values in [('entry_distance_pct',[None,True,.25,-.31,float('nan'),float('inf')]),
+                             ('reference_price',[None,-4,False]),('reference_rr_net',[None,1.99]),
+                             ('state',['REVIEW']),('execution_authorized',[True]),
+                             ('remaining',[[],['entry_distance','daily_220']])]:
+            for value in values:
+                row=dict(s['diagnostics'][0]);row[field]=value
+                self.assertEqual(near_entries(dict(s,diagnostics=[row]),N),[])
+        for name in [*s['diagnostics'][0]['checks'],'jev_numeric_agreement']:
+            copy_s=copy.deepcopy(s)
+            copy_s['diagnostics'][0]['checks'][name]=name=='entry_distance'
+            self.assertEqual(near_entries(copy_s,N),[])
+
+    def test_cached_stale_or_previous_hour_is_not_an_approach(self):
+        from atlas.v61.reference_gate import near_entries
+        s=self.sample()
+        self.assertFalse(near_entries(s,N+dt.timedelta(seconds=1801)))
+        self.assertFalse(near_entries(s,N-dt.timedelta(seconds=1)))
+        s['diagnostics'][0]['reference_at']=(N-dt.timedelta(hours=1)).isoformat()
+        self.assertFalse(near_entries(s,N))
