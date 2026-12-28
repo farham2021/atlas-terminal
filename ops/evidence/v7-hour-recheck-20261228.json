@@ -1,0 +1,53 @@
+{
+  "after": {
+    "at": "2026-12-28T03:02:48.364273+00:00",
+    "current_hours": 21,
+    "decisions": {
+      "REVIEW": 1,
+      "WAIT": 20
+    },
+    "derivative_states": {
+      "AVAILABLE": 21
+    },
+    "recheck": {
+      "commit": "66daa1e52148933ddd233ba658d0379e8684cea0",
+      "previous_hour_reads": [
+        {
+          "at": "2026-12-28T03:01:53.364273+00:00",
+          "commit": "8cf1fd8fe14c1090190e4d29395130a8b7c4158b",
+          "wait_seconds": 20
+        },
+        {
+          "at": "2026-12-28T03:02:13.364273+00:00",
+          "commit": "8cf1fd8fe14c1090190e4d29395130a8b7c4158b",
+          "wait_seconds": 35
+        }
+      ],
+      "status": "VERIFIED"
+    },
+    "source_at": "2026-12-28T03:01:07.784663+00:00"
+  },
+  "before": {
+    "at": "2026-12-28T03:01:53.364273+00:00",
+    "current_hours": 0,
+    "decisions": {
+      "WAIT": 21
+    },
+    "derivative_states": {
+      "UNAVAILABLE": 21
+    },
+    "recheck": {
+      "commit": "8cf1fd8fe14c1090190e4d29395130a8b7c4158b",
+      "status": "UNCHANGED"
+    },
+    "source_at": "2026-12-28T02:23:08.052105+00:00"
+  },
+  "desk_commit": "a0cb61e1234342e74de51bb11b91a61fe3ed8941",
+  "execution_authorized": false,
+  "initial_sha256": "24deae7fbd33234ae5ce1ac532ea23365daa4a86ee622c7aabc74e5867e55625",
+  "mode": "RETROSPECTIVE_CLOCK_REPLAY",
+  "next_published_at": "2026-12-28T03:02:33+00:00",
+  "next_sha256": "94b8811e4dfba253777936f16ffe5e1570d0efc1f319c8a4fdd6dd7a125bf8b0",
+  "schema": "ATLAS_V7_PUBLISHER_RACE_REPLAY_V1",
+  "scope": "Pinned public snapshots and the recorded next Git commit time with simulated zero read latency. No uptime, live delivery or performance claim."
+}

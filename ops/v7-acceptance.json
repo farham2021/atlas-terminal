@@ -57,7 +57,8 @@
         "Separate published membership and price counts, source-clock expiry in the viewer, delayed derivatives and core candle diagnostics. Mirror fallback enforces the primary integrity and time policy.",
         "The first V7 release on Dec 27 served 50 global ranks and 49 fresh quotes, 7 direct and 3 calculated rates, 10/10 current radar rows at 18:45 UTC. Service observations 262, 263 and 264 retained their parent hashes and the same six closed forward records.",
         "The radar wait accommodates the cold upstream publication in 52149290555 on replay. A delayed HTTP market copy gets a bounded immutable object check. A retrospective Dec 27 recheck at 18:46:43 UTC isolated 21 old derivative pairs from 21 more recent ones without mutating prior data. Current rate and open interest clocks are checked independently at publication and on screen.",
-        "Dec 27 at 20:00 UTC, guarded run 52161462336 attempt 2 rejected a missing hourly close despite a recent transport clock. The refreshed JEV feed a69361cd38e33343f35223b01803498d14118399 had the current BTC, ETH and SOL 1H and 4H bars. The connected dashboard collector 52163872868 published snapshot 8deb9712cd1697fbf8dde48a5bdbd35d9844f24f. Telegram and ntfy acknowledged one batch each. This proves API acceptance only."
+        "Dec 27 at 20:00 UTC, guarded run 52161462336 attempt 2 rejected a missing hourly close despite a recent transport clock. The refreshed JEV feed a69361cd38e33343f35223b01803498d14118399 had the current BTC, ETH and SOL 1H and 4H bars. The connected dashboard collector 52163872868 published snapshot 8deb9712cd1697fbf8dde48a5bdbd35d9844f24f. Telegram and ntfy acknowledged one batch each. This proves API acceptance only.",
+        "At the UTC hour boundary, recheck a hash-verified unchanged previous-hour publication twice at most within the initial 210s. The Dec 28 incident replay switches from 0 to 21 current 1H rows using real pinned data and a simulated clock. The extra waits are 20s then 35s. No duplicate dispatch or TTL change. See ops/evidence/v7-hour-recheck-20261228.json."
       ],
       "open": [
         "Sustained freshness SLA acceptance across multiple sessions",
@@ -79,10 +80,11 @@
         "Iran NAV comparison requires the same Tehran date, explicit currency units and verified fresh price time; valid LAST_SESSION timestamps retain their independent freshness checks",
         "Available V6.1 crypto spot/perpetual MTF numeric fields reconciled by separate 70-digit geometric-weight reference arithmetic; mismatches are quarantined. Three bounded BTC perpetual raw inputs (1H/4H/1D) retained for deterministic reproduction. No claim of canonical JEV/vendor equivalence, source authenticity, structural hypothesis or profitability validation.",
         "Frozen canonical decision replay reuses byte-matched Production/JEV-producer core functions. Selected independent 70-digit arithmetic checks matched 27/27 symbol/timeframe/cutoff cases across BTC/ETH/SOL, 1H/4H/UTC daily and first/middle/last retrospective dates. Future-bar mutation cannot alter an earlier reconstructed decision. This is not whole-market numeric or publisher-authenticity certification.",
-        "Reference-paper entry is conditional on the current UTC close, unique symbol, daily history and minimum 2R before and after scenario cost at the observed hourly reference. Pending reviews are checked again before delivery. No change to canonical thresholds or previous trades."
+        "Reference-paper entry is conditional on the current UTC close, unique symbol, daily history and minimum 2R before and after scenario cost at the observed hourly reference. Pending reviews are checked again before delivery. No change to canonical thresholds or previous trades.",
+        "Recompute price, EMA200 and RSI14 on exactly the last 250 closed OKX swap bars, plus 4H ATR and Bollinger percent B. A measured contradiction vetoes the local research review. Missing and different inputs remain unverified. Two pinned BTC comparisons across 1H, 4H and 1D matched retrospectively. See ops/evidence/v7-jev-pair-20261228.json."
       ],
       "open": [
-        "Independent canonical JEV and remaining market indicator/reference reconciliation; Iran, US and metals without verified imported OHLC remain outside current numeric audit",
+        "Extend like-for-like numeric checks beyond selected matching OKX swaps to other eligible instruments and independently sourced OHLC for Iran, US and metals. Same-venue agreement cannot certify provider accuracy.",
         "Prospective early-warning outcome calibration"
       ]
     },

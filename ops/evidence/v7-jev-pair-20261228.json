@@ -1,0 +1,112 @@
+{
+  "mode": "RETROSPECTIVE_PAIRED_INPUTS",
+  "pairs": [
+    {
+      "comparison": {
+        "checked_at": "2026-12-28T02:28:31.591953+00:00",
+        "execution_authorized": false,
+        "expected": 3,
+        "matched": 3,
+        "mismatches": 0,
+        "rows": [
+          {
+            "bars": 250,
+            "closed_at": "2026-12-28T02:00:00+00:00",
+            "compared_fields": 3,
+            "failed_fields": [],
+            "input_sha256": "14793a6cc5c904859e5adbce5832cd42a3a29a4c72e3f596756713ad1087ed93",
+            "instrument": "BTC-USDT-SWAP",
+            "status": "MATCH",
+            "symbol": "BTC",
+            "timeframe": "1H"
+          },
+          {
+            "bars": 250,
+            "closed_at": "2026-12-28T00:00:00+00:00",
+            "compared_fields": 8,
+            "failed_fields": [],
+            "input_sha256": "742a82c2d80adbd069de7cf6c0c415ee37d20ac1984dd24c744c70944411767c",
+            "instrument": "BTC-USDT-SWAP",
+            "status": "MATCH",
+            "symbol": "BTC",
+            "timeframe": "4H"
+          },
+          {
+            "bars": 250,
+            "closed_at": "2026-12-28T00:00:00+00:00",
+            "compared_fields": 3,
+            "failed_fields": [],
+            "input_sha256": "df96845c74e2fa4f806b419a1f08c77686d4511e1f847b6cbec09a7b435b7bb8",
+            "instrument": "BTC-USDT-SWAP",
+            "status": "MATCH",
+            "symbol": "BTC",
+            "timeframe": "1D"
+          }
+        ],
+        "schema": "ATLAS_JEV_NUMERIC_AUDIT_V1",
+        "scope": "OKX USDT swaps, price/EMA200/RSI14 and 4H ATR14/percent B. Same venue, separate OHLC read, 250-bar seed. Excludes volume, other contracts, model quality and trading approval.",
+        "source_at": "2026-12-28T02:23:08.052105+00:00",
+        "status": "MATCH_FOR_SELECTED_FRAMES",
+        "unavailable": 0
+      },
+      "journal_commit": "21f1da90de35dec71f9b2ed8969aae432b6d3cb1",
+      "journal_payload_sha256": "6f2c7b5b5103658642b4c61f11953afb561f5d0cd48b706fe478489b25aeeefc",
+      "market_commit": "8cf1fd8fe14c1090190e4d29395130a8b7c4158b",
+      "market_payload_sha256": "24deae7fbd33234ae5ce1ac532ea23365daa4a86ee622c7aabc74e5867e55625"
+    },
+    {
+      "comparison": {
+        "checked_at": "2026-12-28T03:01:54.202478+00:00",
+        "execution_authorized": false,
+        "expected": 3,
+        "matched": 3,
+        "mismatches": 0,
+        "rows": [
+          {
+            "bars": 250,
+            "closed_at": "2026-12-28T03:00:00+00:00",
+            "compared_fields": 3,
+            "failed_fields": [],
+            "input_sha256": "ff5b573cd4992f5775dd3f637c760cf5dd481815550ded9ee4db602119c25450",
+            "instrument": "BTC-USDT-SWAP",
+            "status": "MATCH",
+            "symbol": "BTC",
+            "timeframe": "1H"
+          },
+          {
+            "bars": 250,
+            "closed_at": "2026-12-28T00:00:00+00:00",
+            "compared_fields": 8,
+            "failed_fields": [],
+            "input_sha256": "742a82c2d80adbd069de7cf6c0c415ee37d20ac1984dd24c744c70944411767c",
+            "instrument": "BTC-USDT-SWAP",
+            "status": "MATCH",
+            "symbol": "BTC",
+            "timeframe": "4H"
+          },
+          {
+            "bars": 250,
+            "closed_at": "2026-12-28T00:00:00+00:00",
+            "compared_fields": 3,
+            "failed_fields": [],
+            "input_sha256": "df96845c74e2fa4f806b419a1f08c77686d4511e1f847b6cbec09a7b435b7bb8",
+            "instrument": "BTC-USDT-SWAP",
+            "status": "MATCH",
+            "symbol": "BTC",
+            "timeframe": "1D"
+          }
+        ],
+        "schema": "ATLAS_JEV_NUMERIC_AUDIT_V1",
+        "scope": "OKX USDT swaps, price/EMA200/RSI14 and 4H ATR14/percent B. Same venue, separate OHLC read, 250-bar seed. Excludes volume, other contracts, model quality and trading approval.",
+        "source_at": "2026-12-28T03:01:07.784663+00:00",
+        "status": "MATCH_FOR_SELECTED_FRAMES",
+        "unavailable": 0
+      },
+      "journal_commit": "a0cb61e1234342e74de51bb11b91a61fe3ed8941",
+      "journal_payload_sha256": "a92a3e2d7a386f726ffd63af7751f5b9724d61f6980ee78f6c49a9038a971fad",
+      "market_commit": "66daa1e52148933ddd233ba658d0379e8684cea0",
+      "market_payload_sha256": "94b8811e4dfba253777936f16ffe5e1570d0efc1f319c8a4fdd6dd7a125bf8b0"
+    }
+  ],
+  "scope": "Paired ex post by identical close times. Market snapshots retrieved later are never treated as available to an earlier live decision."
+}

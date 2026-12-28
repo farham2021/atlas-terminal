@@ -41,6 +41,21 @@ def assess(snapshot,manifest,now):
                     except (ValueError,TypeError,KeyError,AttributeError,OverflowError):valid=False
                 if not valid:blockers.append({'code':'INDICATOR_AUDIT_NOT_VERIFIED','phase':2,'symbol':market_row.get('symbol'),'market':market_row.get('market'),'timeframe':tf})
     if not numeric or frozen_count==0:blockers.append({'code':'REPRODUCIBLE_INDICATOR_INPUT_MISSING','phase':2})
+    if snapshot.get('schema') == 'ATLAS_V61_V1':
+        source=(snapshot.get('health',{}).get('market') or {}).get('at')
+        if not stamp(source) or stamp(source) < boundary(now,'1H'):
+            blockers.append({'code':'JEV_PREVIOUS_HOUR','phase':1})
+        audit=snapshot.get('jev_reconciliation') or {}
+        expected={(b.get('symbol'),tf) for b in snapshot.get('mtf',[])
+                  if b.get('market')=='PERPETUAL' for tf in ('1H','4H','1D')}
+        verified={(r.get('symbol'),r.get('timeframe')) for r in audit.get('rows',[])
+                  if r.get('timeframe') in ('1H','4H','1D') and r.get('status')=='MATCH'
+                  and stamp(r.get('closed_at'))==boundary(now,r['timeframe'])
+                  and r.get('bars')==250 and r.get('failed_fields')==[]}
+        if (not expected or expected!=verified or len(audit.get('rows',[]))!=len(expected)
+                or audit.get('status')!='MATCH_FOR_SELECTED_FRAMES'
+                or not source or source!=audit.get('source_at') or audit.get('execution_authorized') is not False):
+            blockers.append({'code':'JEV_SELECTED_FRAMES_NOT_RECONCILED','phase':2})
     learning=snapshot.get('learning') or {}
     if learning.get('status')!='RESEARCH_CANDIDATE' or len(learning.get('folds',[]))<3 or not learning.get('input_sha256'):
         blockers.append({'code':'OOS_EVIDENCE_INSUFFICIENT','phase':3})

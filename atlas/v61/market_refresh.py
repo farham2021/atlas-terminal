@@ -5,6 +5,7 @@ import json
 import math
 import re
 import subprocess
+import time
 
 from atlas_core import validate_snapshot
 from atlas.v61.analytics import UTC, boundary, recent, stamp, unpack, VENUES
@@ -66,6 +67,38 @@ def confirm_market(original, telemetry, now, read=checkout_public,
         if not isinstance(error, (OSError,subprocess.SubprocessError)) and code not in ('STALE','PREVIOUS_HOUR'):
             return {}, state
         return (original if recent(original.get('ts_utc'), max(clock(),now), 4500) else {}), state
+
+
+def confirm_hour_rollover(original, telemetry, now, read=checkout_public,
+                          clock=lambda: dt.datetime.now(UTC), sleep=time.sleep):
+    """Recheck only a proven unchanged previous hour during publisher overlap.
+
+    The collector and JEV can start together. A validated pin can precede the
+    actual publication by seconds. Do not dispatch another job, reset the SLA,
+    retry integrity failures, extend a candle or reuse any expired derivative.
+    """
+    hour = boundary(now, '1H')
+    cutoff = hour + dt.timedelta(seconds=210)
+    data, state = confirm_market(original, telemetry, now, read, clock)
+    attempts = []
+    for delay in (20, 35):
+        check = state.get('market_recheck') or {}
+        source = stamp(data.get('ts_utc'))
+        before = clock()
+        if (check.get('status') != 'UNCHANGED' or not source or source >= hour
+                or before < now or before + dt.timedelta(seconds=delay) > cutoff
+                or not recent(data['ts_utc'], before, 4500)):
+            break
+        attempts.append({'commit':check['commit'], 'at':before.isoformat(), 'wait_seconds':delay})
+        sleep(delay)
+        current = clock()
+        if current < before:
+            return {}, {**state, 'market_recheck':{'status':'REJECTED', 'code':'REF_OR_CLOCK'}}
+        now = current
+        data, state = confirm_market(data, state, current, read, clock)
+    if attempts:
+        state['market_recheck']['previous_hour_reads'] = attempts
+    return data, state
 
 
 def observed_derivatives(market, symbol, kind, now):
