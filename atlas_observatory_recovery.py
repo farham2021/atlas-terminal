@@ -2,6 +2,7 @@
 import datetime as dt
 import hashlib
 import json
+import math
 import re
 import subprocess
 import time
@@ -66,10 +67,19 @@ def desk_current(envelope,now):
         market=p['health']['market']
         source=dt.datetime.fromisoformat(market['at'].replace('Z','+00:00'))
         hour=now.astimezone(UTC).replace(minute=0,second=0,microsecond=0)
+        # A transport state is true only at the time it was computed. Check the
+        # original input clocks again when deciding whether to request a refresh.
+        for name,ttl in (('broad',7200),('radar',1200)):
+            item=p['health'][name]
+            produced=dt.datetime.fromisoformat(item['at'].replace('Z','+00:00'))
+            if (item['status']!='VERIFIED' or produced>at
+                    or not 0<=(now-produced).total_seconds()<=ttl):
+                return False
+        rr=p['policy']['rr_min']
         return (market['status']=='VERIFIED' and hour<=source<=at<=now
-                and all(p['health'][b]['status']=='VERIFIED' for b in ('broad','radar'))
+                and type(rr) in (int,float) and math.isfinite(rr) and rr>=2
                 and p['schema']==envelope['schema'] and p['execution_authorized'] is False
-                and p['policy']['daily_min_bars']==220 and p['policy']['rr_min']>=2
+                and p['policy']['daily_min_bars']==220
                 and p['policy']['production_parameter_changes'] is False
                 and p['forward']['kind']=='FORWARD_PAPER' and 0<=(now-at).total_seconds()<=1800)
     except (AttributeError,KeyError,TypeError,ValueError,OverflowError):
@@ -99,6 +109,25 @@ def request(branch):
         action='RECOVERY_REQUESTED_NOT_YET_VERIFIED'
     print(workflow,action,flush=True)
     return action
+
+
+def prepare_radar_input(read=pinned_read,dispatch=request,clock=lambda:dt.datetime.now(UTC)):
+    """Only scheduled radar requests can start this read-only preflight.
+
+    The consumer cannot cure a missing producer by sleeping. Ask the existing
+    guarded broad workflow only if its verified clock is past the preventive
+    lead time. Keep the single-writer guard, 900s cooldown and consumer checks.
+    """
+    try:
+        value=read(BROAD)
+    except (OSError,ValueError,TypeError,subprocess.SubprocessError):
+        print('RADAR_PREFLIGHT_READ_FAILED',flush=True)
+        return 'READ_FAILED'
+    verdict=assess(value,BROAD,1800,clock())
+    print('RADAR_PREFLIGHT',verdict['reason'],verdict['age_seconds'],flush=True)
+    if verdict['reason']=='STALE_FEED':
+        return dispatch(BROAD)
+    return verdict['reason']
 
 
 def recover(jev_seconds,trigger='',read=pinned_read,dispatch=request,

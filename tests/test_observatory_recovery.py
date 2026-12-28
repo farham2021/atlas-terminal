@@ -10,7 +10,7 @@ def payload(b,age=0):
     if b==r.MARKET:
         return envelope({**snapshot(),'ts_utc':t})
     if b==r.DESK:
-        return envelope({'schema':'ATLAS_V61_V1','generated_at':t,'health':{'market':{'status':'VERIFIED','at':t},'broad':{'status':'VERIFIED'},'radar':{'status':'VERIFIED'}},'policy':{'daily_min_bars':220,'rr_min':2,'production_parameter_changes':False},'forward':{'kind':'FORWARD_PAPER'},'execution_authorized':False})
+        return envelope({'schema':'ATLAS_V61_V1','generated_at':t,'health':{'market':{'status':'VERIFIED','at':t},'broad':{'status':'VERIFIED','at':t},'radar':{'status':'VERIFIED','at':t}},'policy':{'daily_min_bars':220,'rr_min':2,'production_parameter_changes':False},'forward':{'kind':'FORWARD_PAPER'},'execution_authorized':False})
     return envelope({'schema':SCHEMAS[b],'generated_at':t})
 
 class Pipeline(unittest.TestCase):
@@ -24,6 +24,38 @@ class Pipeline(unittest.TestCase):
             self.called.append((b,self.tick));return result
         with contextlib.redirect_stdout(io.StringIO()):
             return r.recover(1500,trigger,read,request,lambda:N,wait,(1,1,1))
+    def test_radar_preflight_only_requests_a_due_verified_broad_publisher(self):
+        for age,expected in ((0,'FRESH'),(1800,'FRESH'),(1801,'COOLDOWN'),(5400,'COOLDOWN'),(-1,'FUTURE_FEED')):
+            requests=[]
+            def dispatch(branch):
+                requests.append(branch)
+                return 'COOLDOWN'
+            self.assertEqual(r.prepare_radar_input(lambda b:payload(b,age),dispatch,lambda:N),expected)
+            self.assertEqual(requests,[r.BROAD] if age>1800 else [])
+
+    def test_radar_preflight_no_blind_dispatch_or_unsafe_fallback(self):
+        def missing(branch):
+            raise OSError()
+        for read,expected in ((missing,'READ_FAILED'),(lambda b:dict(payload(b,5400),sha256='0'*64),'INVALID_FEED'),
+                              (lambda b:payload(r.NEWS,5400),'INVALID_FEED')):
+            self.assertEqual(r.prepare_radar_input(read,lambda b:self.fail(),lambda:N),expected)
+
+    def test_desk_verifies_dependency_clocks_at_read_time(self):
+        for key,ttl in [('radar',1200),('broad',7200)]:
+            for age,accepted in [(ttl,True),(ttl+1,False),(-1,False),(1,False)]:
+                p=json.loads(payload(r.DESK,30)['payload'])
+                p['health'][key]['at']=(N-dt.timedelta(seconds=age)).isoformat()
+                self.assertEqual(r.desk_current(envelope(p),N),accepted)
+            p=json.loads(payload(r.DESK)['payload'])
+            p['health'][key].pop('at')
+            self.assertFalse(r.desk_current(envelope(p),N))
+
+    def test_nonfinite_risk_floor_cannot_count_as_current(self):
+        for value in (float('inf'),float('nan'),True,'2'):
+            p=json.loads(payload(r.DESK)['payload'])
+            p['policy']['rr_min']=value
+            self.assertFalse(r.desk_current(envelope(p),N))
+
     def test_current_no_action(self):
         self.assertTrue(all(self.run_case({})[0].values()))
         self.assertEqual(self.called,[]);self.assertEqual(self.tick,0)
@@ -49,7 +81,9 @@ class Pipeline(unittest.TestCase):
         status,_=self.run_case({},mutate=lambda b,e:dict(e,sha256='0'*64) if b==r.RADAR else e)
         self.assertFalse(status[r.RADAR]);self.assertEqual(self.called,[(r.RADAR,0)])
     def test_desk_schema_hash_clock_cost_floor_and_mode(self):
-        self.assertTrue(r.desk_current(payload(r.DESK,1800),N))
+        self.assertTrue(r.desk_current(payload(r.DESK,1200),N))
+        self.assertTrue(r.desk_current(payload(r.DESK,1800),N-dt.timedelta(seconds=600)))
+        self.assertFalse(r.desk_current(payload(r.DESK,1201),N))
         for e in (payload(r.DESK,1801),payload(r.DESK,-1),payload(r.NEWS),{},dict(payload(r.DESK),sha256='0'*64)):
             self.assertFalse(r.desk_current(e,N))
         p=json.loads(payload(r.DESK)['payload']);p['policy']['rr_min']=1.9
