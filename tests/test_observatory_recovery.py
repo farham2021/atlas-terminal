@@ -196,6 +196,54 @@ class Pipeline(unittest.TestCase):
         self.run_case({r.RADAR:99,r.DESK:99},result='COOLDOWN')
         self.assertEqual(self.called,[(r.RADAR,0),(r.DESK,0)])
 
+    def test_recent_previous_quarter_can_release_only_an_independent_market_refresh(self):
+        # A real 17:13 radar was under 200 seconds old at 17:17, but belonged to 17:00.
+        def previous(b,e):return payload(b,481) if b==r.RADAR else e
+        status,actions=self.run_case({r.DESK:99,r.MARKET:1},mutate=previous)
+        self.assertEqual(self.called,[(r.MARKET,0),(r.RADAR,0),(r.DESK,3)])
+        self.assertTrue(status[r.MARKET])
+        self.assertFalse(status[r.RADAR])
+        self.assertEqual(actions[r.DESK],'RECOVERY_REQUESTED_NOT_YET_VERIFIED')
+        for result in ['COOLDOWN','ALREADY_RUNNING']:
+            status,actions=self.run_case({r.DESK:99},result=result,mutate=previous)
+            self.assertEqual(actions[r.DESK],result)
+            self.assertFalse(status[r.RADAR])
+        self.run_case({},mutate=previous)
+        self.assertNotIn(r.DESK,dict(self.called))
+        self.run_case({r.DESK:99},trigger='ATLAS V6.1 Adaptive Quant Observatory',mutate=previous)
+        self.assertNotIn(r.DESK,dict(self.called))
+
+    def test_same_hour_expired_desk_is_not_protected_by_an_old_quarter(self):
+        for age,expected in [(1800,False),(1801,True)]:
+            def stale(b,e):
+                return payload(b,age) if b==r.DESK else payload(b,481) if b==r.RADAR else e
+            self.run_case({},mutate=stale)
+            self.assertEqual(r.DESK in dict(self.called),expected)
+
+    def test_broken_recent_radar_is_not_evidence_of_a_boundary_rollover(self):
+        for seconds in [0,481,601]:
+            for bad in ('clock','future','price','digest'):
+                def mutate(b,e):
+                    if b!=r.RADAR:return e
+                    e=payload(b,seconds);p=json.loads(e['payload'])
+                    if bad=='digest':return dict(e,sha256='0'*64)
+                    if bad=='clock':p['rows'][0]['technical']['closed_at']=(N-dt.timedelta(minutes=40)).isoformat()
+                    if bad=='price':p['rows'][0]['technical']['price']=False
+                    if bad=='future':p['completed_at']=(N+dt.timedelta(seconds=1)).isoformat()
+                    return envelope(p)
+                self.run_case({r.DESK:99},mutate=mutate)
+                self.assertNotIn(r.DESK,dict(self.called),(seconds,bad))
+
+    def test_market_expiring_during_catchup_read_fails_closed(self):
+        clock=[N];requested=[]
+        def read(b):
+            if b==r.DESK:clock[0]=N+dt.timedelta(minutes=7)
+            return payload(b,{r.DESK:7200,r.RADAR:481}.get(b,0))
+        with contextlib.redirect_stdout(io.StringIO()):
+            r.recover(1500,read=read,dispatch=lambda b:requested.append(b) or 'COOLDOWN',
+                      clock=lambda:clock[0],waits=())
+        self.assertEqual(requested,[r.RADAR])
+
     def test_no_market_catchup_on_current_desk_recursion_bad_hash_or_read_error(self):
         def missing(b,e):
             if b==r.DESK:raise OSError()

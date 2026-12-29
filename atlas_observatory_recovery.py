@@ -108,6 +108,26 @@ def input_status(envelope,branch,limit,now):
     return verdict
 
 
+def delayed_radar(envelope,now):
+    """Distinguish a previously valid observation from a broken or future one.
+
+    This can permit a guarded refresh of the independent market view only.
+    It never accepts an old candle as current or changes the radar verdict.
+    """
+    verdict=assess(envelope,RADAR,600,now)
+    if verdict['reason'] not in ('FRESH','STALE_FEED'):
+        return False
+    try:
+        p=json.loads(envelope['payload'])
+        completed=dt.datetime.fromisoformat(p['completed_at'].replace('Z','+00:00'))
+        if completed>now or not radar_clock(p,completed):
+            return False
+        # A round may finish after :00/:15/:30/:45 even when age is below the TTL.
+        return verdict['reason']=='STALE_FEED' or not radar_clock(p,now)
+    except (AttributeError,KeyError,TypeError,ValueError,OverflowError,OSError):
+        return False
+
+
 def desk_snapshot(envelope,now):
     raw=envelope['payload']
     if (not isinstance(raw,str) or len(raw)>15_000_000 or envelope['schema']!='ATLAS_V61_V1'
@@ -126,7 +146,7 @@ def desk_snapshot(envelope,now):
 
 
 def market_behind(envelope,now):
-    """A verified desk demonstrably missing a new hour, independently of radar."""
+    """A verified desk missing a new hour or beyond its own 30-minute lifetime."""
     try:
         p,at=desk_snapshot(envelope,now)
         market=p['health']['market']
@@ -134,7 +154,8 @@ def market_behind(envelope,now):
         if market['status']=='UNAVAILABLE':
             return True
         source=dt.datetime.fromisoformat(market['at'].replace('Z','+00:00'))
-        return market['status']=='VERIFIED' and source<=at and source<hour
+        return (market['status']=='VERIFIED' and source<=at
+                and (source<hour or (now-at).total_seconds()>1800))
     except (AttributeError,KeyError,TypeError,ValueError,OverflowError):
         return False
 
@@ -277,7 +298,7 @@ def recover(jev_seconds,trigger='',read=pinned_read,dispatch=request,
     if (trigger!='ATLAS V6.1 Adaptive Quant Observatory' and DESK not in attempted
             and attempted.get(RADAR) in ('ALREADY_RUNNING','RECOVERY_REQUESTED_NOT_YET_VERIFIED','COOLDOWN')
             and status[MARKET] and not status[RADAR] and broad_ready
-            and assess(previous[RADAR],RADAR,600,clock())['reason']=='STALE_FEED'):
+            and delayed_radar(previous[RADAR],clock())):
         try:
             envelope=read(DESK)
         except (OSError,ValueError,TypeError,subprocess.SubprocessError):
@@ -285,6 +306,7 @@ def recover(jev_seconds,trigger='',read=pinned_read,dispatch=request,
         else:
             decision_at=clock()
             if (market_behind(envelope,decision_at)
+                    and delayed_radar(previous[RADAR],decision_at)
                     and assess(previous[MARKET],MARKET,jev_seconds,decision_at)['current']
                     and assess(previous[BROAD],BROAD,3600,decision_at)['current']):
                 print('JEV_HOUR_RECOVERED_RADAR_STILL_STALE',flush=True)
