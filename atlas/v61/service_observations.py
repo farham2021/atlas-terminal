@@ -1,6 +1,6 @@
 """Durable sampled service observations; never continuous uptime or trade approval."""
 import copy,datetime as dt,hashlib,math
-from atlas.v61.analytics import canonical,stamp
+from atlas.v61.analytics import boundary,canonical,recent,stamp
 SCHEMA='ATLAS_SERVICE_OBSERVATIONS_V1'
 RETENTION_DAYS=183
 CHANNEL_SLA={'market':4500,'radar':1200,'broad':7200,'news':7200}
@@ -9,6 +9,48 @@ SCOPE='Sampled verified-payload observations at collector completion only. Gaps 
 
 def digest(value):return hashlib.sha256(canonical(value).encode()).hexdigest()
 def seal(value):return {**value,'sha256':digest(value)}
+
+def analytical_clocks(snapshot,now):
+    """Sample bar evidence separately from delivery age. No setup is required."""
+    published=stamp(snapshot.get('generated_at'))
+    result={'market':False,'radar':False}
+    if not published or not recent(snapshot.get('generated_at'),now,1800):return result
+    def source(name,tf):
+        h=(snapshot.get('health') or {}).get(name) or {}
+        at=stamp(h.get('at'))
+        if (h.get('status')=='VERIFIED' and recent(h.get('at'),now,CHANNEL_SLA[name])
+                and boundary(now,tf)<=at<=published):return at
+    def price(x):return type(x) in (int,float) and x>0 and math.isfinite(x)
+    market=source('market','1H')
+    rows=snapshot.get('diagnostics')
+    if market and isinstance(rows,list):
+        anchors=('BTC','ETH','SOL')
+        required=('unique_asset','reference_clock','daily_220','current_1h','current_4h')
+        selected=[r for r in rows if isinstance(r,dict) and r.get('symbol') in anchors]
+        result['market']=(len(selected)==len(anchors) and {r['symbol'] for r in selected}==set(anchors)
+            and all(stamp(r.get('source_at'))==market and stamp(r.get('reference_at'))==boundary(now,'1H')
+                    and price(r.get('reference_price')) and isinstance(r.get('checks'),dict)
+                    and all(r['checks'].get(k) is True for k in required) for r in selected))
+    radar=source('radar','15M')
+    report=snapshot.get('fast_radar')
+    if not radar or not isinstance(report,dict):return result
+    rows=report.get('rows')
+    observed,targeted=report.get('observed'),report.get('targeted')
+    close=boundary(now,'15M')
+    if not (report.get('execution_authorized') is False and report.get('mode')=='SHADOW_OBSERVATION_ONLY'
+            and stamp(report.get('generated_at'))==radar and stamp(report.get('checked_at'))==published
+            and stamp(report.get('expected_close'))==close and isinstance(rows,list)
+            and type(observed) is int and type(targeted) is int and 0<len(rows)<=observed<=targeted<=10
+            and report.get('status')==('CURRENT' if len(rows)==targeted else 'PARTIAL')):return result
+    seen=set()
+    for row in rows:
+        if not isinstance(row,dict) or stamp(row.get('closed_at'))!=close or not price(row.get('close')):return result
+        key=tuple(row.get(k) for k in ('symbol','venue','contract'))
+        if not all(isinstance(v,str) and 0<len(v.strip())<=60 for v in key) or key in seen:return result
+        seen.add(key)
+    result['radar']=True  # At least one identified, current observation, not full coverage.
+    return result
+
 def verify(value):
     if not isinstance(value,dict) or value.get('schema')!=SCHEMA or value.get('status')!='RECORDING':raise ValueError('SERVICE_HISTORY_SCHEMA')
     body={k:v for k,v in value.items() if k!='sha256'}
@@ -25,6 +67,12 @@ def verify(value):
         dates.append(date)
         if type(day.get('cycles')) is not int or day['cycles']<=0 or day['cycles']>86400:raise ValueError('SERVICE_DAY_COUNT')
         if set(day.get('channels',{}))!=set(CHANNEL_SLA):raise ValueError('SERVICE_CHANNELS')
+        if 'analytical_clocks' in day:
+            counts=day['analytical_clocks']
+            if not (isinstance(counts,dict) and set(counts)=={'samples','market','radar'}
+                    and all(type(v) is int for v in counts.values()) and 0<counts['samples']<=day['cycles']
+                    and all(0<=counts[k]<=min(counts['samples'],day['channels'][k]['FRESH']) for k in ('market','radar'))):
+                raise ValueError('SERVICE_CLOCK_COUNTS')
         for stats in day['channels'].values():
             if set(stats)!=set(STATES) or any(type(v) is not int or v<0 for v in stats.values()) or sum(stats.values())!=day['cycles']:raise ValueError('SERVICE_STATE_COUNTS')
         if type(day.get('gap_events')) is not int or not 0<=day['gap_events']<=day['cycles'] or not isinstance(day.get('max_gap_seconds'),(int,float)) or isinstance(day['max_gap_seconds'],bool) or not math.isfinite(day['max_gap_seconds']) or day['max_gap_seconds']<0:raise ValueError('SERVICE_GAP_COUNT')
@@ -32,6 +80,12 @@ def verify(value):
     if dates[-1]!=last.date() or dates[0]<last.date()-dt.timedelta(days=RETENTION_DAYS-1):raise ValueError('SERVICE_RETENTION')
     latest=value.get('latest') or {}
     if stamp(latest.get('observed_at'))!=last or digest({k:v for k,v in latest.items() if k!='observation_sha256'})!=latest.get('observation_sha256'):raise ValueError('SERVICE_LATEST_HASH')
+    if 'analytical_clocks' in latest:
+        flags=latest['analytical_clocks']
+        counts=days[-1].get('analytical_clocks')
+        if not (counts and isinstance(flags,dict) and set(flags)=={'market','radar'}
+                and all(type(v) is bool and 0<=counts[k]-int(v)<counts['samples'] for k,v in flags.items())):
+            raise ValueError('SERVICE_CLOCK_LATEST')
     if value.get('summary')!=_summary(days):raise ValueError('SERVICE_SUMMARY_MISMATCH')
     return body
 
@@ -48,6 +102,8 @@ def observe(snapshot,now):
         observations[name]={'status':status,'source_at':at.isoformat() if at else None,'age_seconds':age,'sla_seconds':ttl}
     # Only bounded diagnostic facts, never raw private records or provider bodies.
     point={'observed_at':now.isoformat(),'channels':observations,'collector_duration_seconds':max(0,(now-stamp(snapshot['collection_started_at'])).total_seconds()) if stamp(snapshot.get('collection_started_at')) and stamp(snapshot['collection_started_at'])<=now else None}
+    if snapshot.get('schema')=='ATLAS_V61_V1':
+        point['analytical_clocks']=analytical_clocks(snapshot,now)
     point['observation_sha256']=digest(point)
     return point
 
@@ -68,6 +124,11 @@ def advance(previous,snapshot,now):
         body=verify(previous);last=stamp(body['last_observed_at'])
         if at<last:raise ValueError('SERVICE_HISTORY_ROLLBACK')
         if at==last:
+            # Replaying a pre-upgrade cycle must not create a new sample.
+            if 'analytical_clocks' not in body['latest'] and 'analytical_clocks' in point:
+                point.pop('analytical_clocks')
+                point.pop('observation_sha256')
+                point['observation_sha256']=digest(point)
             if body['latest']['observation_sha256']!=point['observation_sha256']:raise ValueError('SERVICE_SAME_CLOCK_CONFLICT')
             return previous
         gap=(at-last).total_seconds();started=body['started_at'];days=body['days'];parent=previous['sha256']
@@ -76,6 +137,11 @@ def advance(previous,snapshot,now):
     date=at.date().isoformat()
     if not days or days[-1]['day_utc']!=date:days.append({'day_utc':date,'cycles':0,'channels':{n:{s:0 for s in STATES} for n in CHANNEL_SLA},'gap_events':0,'max_gap_seconds':0.})
     day=days[-1];day['cycles']+=1
+    # Leave the V1 summary byte-compatible with the rollback collector.
+    if 'analytical_clocks' in point:
+        counts=day.setdefault('analytical_clocks',{'samples':0,'market':0,'radar':0})
+        counts['samples']+=1
+        for k,v in point['analytical_clocks'].items():counts[k]+=int(v)
     for name,row in point['channels'].items():day['channels'][name][row['status']]+=1
     # Two nominal 15m periods is an observation gap, never an inferred outage.
     day['gap_events']+=int(gap>1800);day['max_gap_seconds']=max(day['max_gap_seconds'],gap)

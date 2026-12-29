@@ -3,6 +3,40 @@ from atlas.v61.acceptance import assess
 from atlas.v61.analytics import FX_REQUIRED,POLICY
 N=dt.datetime(2026,12,18,tzinfo=dt.timezone.utc)
 class MissionAcceptance(unittest.TestCase):
+    def test_forward_acceptance_replays_metrics_costs_folds_and_bound_rates(self):
+        from atlas.v61.acceptance import forward_blockers
+        from atlas.v61.analytics import performance,walk_forward
+        from atlas.v61.forward import new_journal
+        from test_v61_funding_history import run,record,N as as_of
+        from copy import deepcopy
+        journal=new_journal(as_of-dt.timedelta(days=1))
+        r=record()
+        r.update(realized_pnl=0.,qty=1.,costs=0.,fills=[])
+        journal.update(records=[r],generated_at=as_of.isoformat(),metrics=performance([r],1000.))
+        s=dict(generated_at=as_of.isoformat(),forward=journal,funding_history=run(r=r),
+               learning=walk_forward([],as_of=as_of))
+        self.assertEqual(forward_blockers(s),['FUNDING_CASH_UNVERIFIED'])
+        for key,value in [('status','RESEARCH_CANDIDATE'),('input_sha256','a'*64),('folds',[{}, {}, {}])]:
+            altered=deepcopy(s);altered['learning'][key]=value
+            self.assertIn('WALK_FORWARD_REPLAY_MISMATCH',forward_blockers(altered))
+        for key in ['funding_cost_usd','observed_events','input_sha256']:
+            altered=deepcopy(s)
+            altered['funding_history']['results'][r['id']][key]=0
+            self.assertIn('FUNDING_RATE_EVIDENCE_INCOMPLETE',forward_blockers(altered))
+            self.assertIn('FUNDING_CASH_UNVERIFIED',forward_blockers(altered))
+        mutated=deepcopy(s);mutated['forward']['records'][0]['entry']+=1
+        self.assertIn('FUNDING_RATE_EVIDENCE_INCOMPLETE',forward_blockers(mutated))
+        altered=deepcopy(s);altered['forward']['metrics']['realized_pnl']=.01
+        self.assertIn('FORWARD_EVIDENCE_INVALID',forward_blockers(altered))
+        for key,value in [('kind','DEMO'),('status','CLOSED')]:
+            altered=deepcopy(s);altered['forward']['records'][0][key]=value
+            self.assertIn('FORWARD_EVIDENCE_INVALID',forward_blockers(altered))
+
+    def test_holdout_claim_does_not_override_explicit_missing_holdout(self):
+        s,m=self.complete_evidence()
+        s['learning']['guardrails']={'independent_holdout_still_required':True}
+        self.assertIn('INDEPENDENT_HOLDOUT_NOT_PASSED',{b['code'] for b in assess(s,m,N)['blockers']})
+
     def complete_evidence(self):
         from atlas.v61.analytics import technical
         from atlas.v61.indicator_audit import reconcile

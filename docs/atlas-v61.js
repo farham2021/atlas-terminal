@@ -41,6 +41,11 @@ function derivativeView(row,now,live,published){
 }
 // Compute an expiring display copy. Never mutate the verified envelope or its watermark.
 const REQUIRED_CHECKS=['daily_220','current_4h','current_1h','rr_after_cost','rr_gross','snapshot_fresh','canonical_research','side','entry_distance','alignment','geometry','reference_rr','reference_clock','unique_asset'];
+function rrEvidence(r,floor){
+ return Number.isFinite(floor)&&floor>=2&&
+  [[r.rr_gross,r.rr_net_scenario],[r.reference_rr_gross,r.reference_rr_net]]
+   .every(([gross,net])=>pos(gross)&&pos(net)&&gross>=net&&net>=floor);
+}
 function distanceOnly(p,diagnostics,now,sourceCurrent){
  const floor=p.policy?.rr_min;
  if(!sourceCurrent||p.execution_authorized!==false||p.policy?.daily_min_bars!==220||
@@ -54,7 +59,7 @@ function distanceOnly(p,diagnostics,now,sourceCurrent){
    r.state==='WAIT'&&r.execution_authorized===false&&single(r.reasons)&&single(r.remaining)&&
    Number.isFinite(r.reference_price)&&r.reference_price>0&&Number.isFinite(r.entry_distance_pct)&&r.entry_distance_pct>.25&&
    Date.parse(r.source_at)===Date.parse(p.health.market.at)&&Date.parse(r.reference_at)===boundary(now,'1H')&&
-   [r.rr_net_scenario,r.reference_rr_net].every(n=>Number.isFinite(n)&&n>=floor)&&
+   rrEvidence(r,floor)&&
    REQUIRED_CHECKS.every(k=>Object.hasOwn(checks,k))&&Object.entries(checks).every(([k,v])=>v===(k!=='entry_distance'));
  }).sort((a,b)=>a.entry_distance_pct-b.entry_distance_pct||(a.symbol<b.symbol?-1:1)).slice(0,20);
 }
@@ -73,6 +78,30 @@ function realizedBreakdown(f){
  if(nClosed!==m.closed||nOpen!==m.open||!Number.isFinite(closed+partial)||Math.abs(closed+partial-m.realized_pnl)>1e-7)return null;
  return {closed,partial};
 }
+function marketClocks(rows,at,now){
+ const selected=rows.filter(r=>['BTC','ETH','SOL'].includes(r.symbol));
+ return selected.length===3&&new Set(selected.map(r=>r.symbol)).size===3&&selected.every(r=>
+  Date.parse(r.source_at)===Date.parse(at)&&Date.parse(r.reference_at)===boundary(now,'1H')&&
+  pos(r.reference_price)&&['unique_asset','reference_clock','daily_220','current_1h','current_4h'].every(k=>r.checks?.[k]===true));
+}
+function observedRadar(p,now){
+ const h=p.health?.radar,r=p.fast_radar,close=boundary(now,'15M');
+ if(h?.status!=='VERIFIED'||!within(h.at,now,1200)||r?.execution_authorized!==false||
+    r.mode!=='SHADOW_OBSERVATION_ONLY'||Date.parse(r.generated_at)!==Date.parse(h.at)||
+    Date.parse(r.checked_at)!==Date.parse(p.generated_at)||Date.parse(h.at)>Date.parse(p.generated_at)||
+    Date.parse(r.expected_close)!==close||Date.parse(h.at)<close||!Array.isArray(r.rows)||
+    !Number.isInteger(r.observed)||!Number.isInteger(r.targeted)||!r.rows.length||
+    r.rows.length>r.observed||r.observed>r.targeted||r.targeted>10||
+    r.status!==(r.rows.length===r.targeted?'CURRENT':'PARTIAL'))return [];
+ const ids=new Set();
+ for(const row of r.rows){
+  if(!pos(row?.close)||Date.parse(row.closed_at)!==close)return [];
+  const key=[row.symbol,row.venue,row.contract],id=JSON.stringify(key);
+  if(!key.every(v=>typeof v==='string'&&v.trim()&&v.trim().length<=60)||ids.has(id))return [];
+  ids.add(id);
+ }
+ return r.rows;
+}
 function currentView(p,now=Date.now(),cached=false){
  const live=!cached&&fresh(p,now),u={...p.universe},fx={...p.fx};
  const accepted=new Set(),direct=new Set();
@@ -88,14 +117,18 @@ function currentView(p,now=Date.now(),cached=false){
  fx.missing=[...FX_KEYS].filter(k=>!accepted.has(k));
  const market=p.health?.market;
  const sourceCurrent=live&&market?.status==='VERIFIED'&&within(market.at,now,4500)&&Date.parse(market.at)>=boundary(now,'1H')&&Date.parse(market.at)<=Date.parse(p.generated_at);
- const diagnostics=(p.diagnostics||[]).map(r=>{
+ const rows=p.diagnostics||[],counts=new Map();
+ for(const row of rows)counts.set(row.symbol,(counts.get(row.symbol)||0)+1);
+ const diagnostics=rows.map(r=>{
   if(r.state!=='REVIEW')return r;
   const checks=r.checks||{};
   const valid=sourceCurrent&&within(r.source_at,now,4500)&&Date.parse(r.source_at)===Date.parse(market.at)&&
    Date.parse(r.reference_at)===boundary(now,'1H')&&r.execution_authorized===false&&
-   REQUIRED_CHECKS.every(k=>checks[k]===true)&&
-   Object.values(checks).every(x=>x===true)&&r.reasons?.length===0&&
-   [r.rr_net_scenario,r.reference_rr_net].every(v=>Number.isFinite(v)&&v>=Math.max(2,p.policy.rr_min));
+   p.execution_authorized===false&&p.policy?.daily_min_bars===220&&p.policy.production_parameter_changes===false&&
+   typeof r.symbol==='string'&&r.symbol.trim()&&counts.get(r.symbol)===1&&pos(r.reference_price)&&
+   Number.isFinite(r.entry_distance_pct)&&r.entry_distance_pct>=0&&r.entry_distance_pct<=.25&&
+   REQUIRED_CHECKS.every(k=>checks[k]===true)&&Object.values(checks).every(x=>x===true)&&
+   [r.reasons,r.remaining].every(a=>Array.isArray(a)&&!a.length)&&rrEvidence(r,p.policy.rr_min);
   return valid?r:{...r,state:'WAIT',reasons:[...(r.reasons||[]),'reference_expired']};
  });
  const reviews=new Set(diagnostics.filter(r=>r.state==='REVIEW').map(r=>r.symbol));
@@ -107,13 +140,13 @@ function currentView(p,now=Date.now(),cached=false){
  u.opportunity_top50=u.opportunity_top50.filter(r=>r.price_status==='OBSERVED'&&reviews.has(r.symbol));
  const news=(p.news||[]).map(r=>live&&r.news_freshness==='FRESH'&&within(r.published_at,now,7200)?r:{...r,news_freshness:'STALE_OR_UNKNOWN'});
  const radar=p.fast_radar;
- const radarRows=live&&radar?.execution_authorized===false&&radar.mode==='SHADOW_OBSERVATION_ONLY'&&
-  ['CURRENT','PARTIAL'].includes(radar.status)&&within(radar.generated_at,now,1200)?
-  (radar.rows||[]).filter(r=>pos(r.close)&&Date.parse(r.closed_at)===boundary(now,'15M')&&Date.parse(r.closed_at)<=Date.parse(radar.generated_at)):[];
+ const radarRows=live?observedRadar(p,now):[];
+ const clocks={market:sourceCurrent&&marketClocks(rows,market.at,now),radar:radarRows.length>0};
+ const status=clocks.radar?radar.status:['CURRENT','PARTIAL'].includes(radar?.status)?'CURRENT_CLOSED_BAR_MISSING':radar?.status;
  const ranking=(p.opportunity_ranking||[]).map(r=>r.state==='REVIEW'&&!reviews.has(r.symbol)?
   {...r,state:'WAIT',reasons:[...(r.reasons||[]),'reference_expired']}:r);
  const mtf=(p.mtf||[]).map(r=>({...r,derivatives:derivativeView(r,now,live,p.generated_at)}));
- return {...p,fx,universe:u,mtf,diagnostics,near_entry:distanceOnly(p,diagnostics,now,sourceCurrent),news,opportunity_ranking:ranking,fast_radar:{...radar,rows:radarRows}};
+ return {...p,fx,universe:u,mtf,diagnostics,analytical_clocks:clocks,near_entry:distanceOnly(p,diagnostics,now,sourceCurrent),news,opportunity_ranking:ranking,fast_radar:{...radar,status,rows:radarRows}};
 }
 async function readVerified(fetcher,crypto,previous,clock=Date.now){
  const failures=[];
@@ -212,7 +245,19 @@ function replayPanel(){const panel=el('details');panel.append(el('summary','با
 function fundingPanel(){const panel=el('details');panel.append(el('summary','Funding مشاهده‌شده؛ نرخ تسویه، نه مبلغ هزینه'));const f=data.funding_history;if(!f){panel.append(el('p','تاریخچهٔ نرخ تسویه هنوز دریافت نشده است.','v61-note'));return panel}panel.append(el('small','زمان مبنای بررسی: '+time(f.as_of)+' · زمان دریافت و تکمیل: '+time(f.generated_at)),el('p','فقط realizedRate همان قرارداد در بازهٔ نگهداری مرجع؛ نرخ پیش‌بینی‌شده جایگزین نمی‌شود. قیمت Mark تسویه و ترتیب دقیق ارزیابی موجود نیست؛ مبلغ Funding نامعلوم است و به PnL یا یادگیری اضافه نمی‌شود. بازپخش SL/TP ممکن است خروج زودتری نشان دهد.','v61-note'));const host=el('div');host.id='v61-funding-history-table';table(host,['نماد / قرارداد','وضعیت نرخ واقعی','رویداد مشاهده‌شده / مرز نامعلوم','آخرین نرخ تسویه','داده تا','مبلغ Funding'],Object.values(f.results||{}).map(r=>{const e=(r.events||[]).at(-1);return [r.symbol+' / '+(r.provenance?.instrument||'نامشخص'),r.status==='OBSERVED_SETTLEMENT_RATES_ONLY'?'نرخ واقعی دریافت شد':r.status+(r.reason?' · '+r.reason:''),r.observed_events==null?'ناموجود':r.observed_events+' / '+r.boundary_unknown,e?n(e.realized_rate*100)+'٪ · '+time(e.at):'رویدادی گزارش نشده',time(r.observed_through),'نامعلوم؛ قیمت تسویه تأیید نشده']}));panel.append(host,details('شواهد نرخ تسویه و ابهام زمان نگهداری',f));return panel}
 function renderPerformance(){const f=data.forward,m=f.metrics,cash=realizedBreakdown(f);metrics($('v61-performance-metrics'),[['آغاز ثبت واقعی',time(f.started_at)],['باز / بسته',m.open+' / '+m.closed],['جمع تحقق‌یافتهٔ آزمایشی',n(m.realized_pnl)+' USD'],...(cash?[['سهم معاملات کاملاً بسته',n(cash.closed)+' USD'],['سهم خروج جزئی معاملات باز',n(cash.partial)+' USD']]:[]),['PNL باز سناریویی',n(m.unrealized_pnl)+' USD'],['Win Rate · معاملات بسته',pct(m.win_rate)],['Profit Factor',n(m.profit_factor)],['Expectancy',n(m.expectancy)],['Average R',n(m.average_r)],['وضعیت نمونه',m.sample_status||'ثبت نشده'],['Sharpe',n(m.sharpe)],['Sortino',n(m.sortino)],['Maximum Drawdown',pct(m.max_drawdown)],['MFE میانگین',n(m.mfe_mean)+'٪'],['MAE میانگین',n(m.mae_mean)+'٪']]);const type=$('v61-record-status').value;table($('v61-forward-table'),['نماد','راهبرد / منبع','حالت','جهت','ورود / زمان','SL','TP1 / TP2','حجم / اهرم','خروج / زمان','PNL تحقق‌یافته','PNL باز','هزینه سناریویی','علت خروج'],f.records.filter(r=>type==='ALL'||r.status===type).map(r=>[r.symbol,r.strategy+' / '+r.venue,r.status,r.side,n(r.entry)+' · '+time(r.entered_at),n(r.sl),n(r.tp1)+' / '+n(r.tp2),n(r.qty)+' / '+r.leverage+'x',n(r.exit)+' · '+time(r.closed_at),n(r.realized_pnl),n(r.unrealized_pnl),n(r.costs),r.exit_reason||'باز']));curve();$('v61-performance-details').replaceChildren(details('تطبیق دفتر و منحنی سرمایه',{reconciliation:m.reconciliation,basis:m.curve_basis,average_r_coverage:m.average_r_coverage}),replayPanel(),fundingPanel(),details('Signal Replay؛ صرفاً رویدادهای ثبت‌شده',f.records.map(r=>({id:r.id,symbol:r.symbol,entered_at:r.entered_at,entry:r.entry,checks:r.entry_checks,fills:r.fills,last_mark_at:r.last_mark_at,last_mark_price:r.last_mark_price,status:r.status}))),details('عملکرد تفکیکی نماد / راهبرد / بازه / سشن',m.groups),details('ریسک سبد، تمرکز و آزمون تنش',f.portfolio_risk),details('Trade Attribution و فرصت‌های ازدست‌رفته',f.attribution),details('روش محاسبه و صفحه‌های مستقل شواهد',{ratio_basis:m.ratio_basis,evidence_planes:data.evidence_planes,cost_policy:'18 bp رفت‌وبرگشت، سناریویی؛ فاندینگ مشاهده‌نشده هزینهٔ صفر محسوب نمی‌شود. MFE/MAE بر مبنای نمونه‌های بسته‌شدهٔ ساعتی است.'}));}
 function renderNews(){const host=$('v61-news-list');host.replaceChildren();for(const r of data.news||[]){const d=el('article',undefined,'v61-news');d.append(el('strong',({'CONFIRMED':'تأیید انتشار اطلاعیه رسمی','SPECULATIVE':'محتوای احتمالی؛ نه واقعیت قطعی','UNVERIFIED':'تأییدنشده'})[r.verification_status]||'وضعیت تأیید ثبت نشده'),el('small',r.news_freshness==='FRESH'?' · تازه':' · قدیمی یا زمان نامشخص'),el('h3',r.title_fa||'ترجمه هنوز آماده نیست'),el('p',r.summary_fa||'خلاصهٔ ترجمه‌شده در دسترس نیست؛ متن منبع را بررسی کنید.'));const original=el('p',r.title_original||'تیتر اصلی در فید قبلی ذخیره نشده است.');original.lang='en';d.append(original);if(r.summary_original){const p=el('p',r.summary_original);p.lang='en';d.append(p)}d.append(el('small',r.source+' · '+time(r.published_at)+' · '+r.impact_direction+' · '+r.credibility+' · '+r.urgency+' · '+r.translation_status),el('br'),link(r.url,'مشاهدهٔ منبع اصلی'));host.append(d)}host.append(details('دامنه تأیید خبر؛ تأیید انتشار با صحت ادعا یا پیش‌بینی قیمت متفاوت است',{scope:'CONFIRMED فقط اطلاعیه ناشر رسمی با زمان انتشار معتبر؛ SPECULATIVE براساس واژه‌های صریح احتمال و شایعه؛ UNVERIFIED در سایر موارد. این طبقه‌بندی دستی تأیید نشده و سیگنال معامله نیست.'}));if(!(data.news||[]).length)host.append(el('p','خبر تازهٔ دارای متادیتای معتبر دریافت نشده است.'));}
-function serviceObservationPanel(){const panel=el('details');panel.id='v7-service-observations';panel.append(el('summary','سابقه پایدار پایش سرویس · نمونه‌ها، نه تضمین آپ‌تایم'));const s=data.service_observations;if(s?.status!=='RECORDING'||!s.summary){panel.append(el('p',s?.status==='HISTORY_REJECTED'?'سابقه پایش قرنطینه شده است؛ شمارنده‌ها بازنشانی نشده‌اند. کد: '+s.reason:'ثبت پایدار این بخش هنوز دریافت نشده است.'));return panel}const m=s.summary;panel.append(el('p','آغاز ثبت: '+time(s.started_at)+' · آخرین مشاهده: '+time(s.last_observed_at)+' · چرخه ثبت‌شده: '+n(m.retained_cycles)+' · روز دارای نمونه: '+n(m.retained_days_with_samples)));const host=el('div');table(host,['کانال','نمونه تازه / کل','نسبت تازگی نمونه‌ها','قدیمی','ناموجود','زمان نامعتبر'],Object.entries(m.channels||{}).map(([name,r])=>[name,n(r.FRESH)+' / '+n(m.retained_cycles),pct(r.fresh_sample_fraction),n(r.STALE),n(r.UNAVAILABLE),n(r.TIME_UNVERIFIED)]));panel.append(host,el('p','فاصله‌های بیش از ۳۰ دقیقه بدون مشاهده: '+n(m.gap_events)+' · بیشترین فاصله ثبت: '+n(m.max_gap_seconds)+' ثانیه'),el('p','تازگی فایل منبع سنجیده می‌شود؛ زمان هر قیمت و خبر جداگانه بررسی می‌شود. این درصد، تازگی نمونه‌های دریافت‌شده است؛ آپ‌تایم پیوسته یا وضعیت لحظه‌ای بازار را اثبات نمی‌کند. فاصله بدون مشاهده، اختلال اثبات‌شده نیست. نگهداری روزانه تا ۱۸۳ روز؛ تاریخچه گذشته ساخته نمی‌شود.','v61-note'));return panel}
+function clockSampleText(service){
+ const totals={samples:0,market:0,radar:0};
+ for(const d of Array.isArray(service.days)?service.days:[]){
+  const c=d?.analytical_clocks;
+  if(c===undefined)continue;
+  if(!Number.isInteger(c?.samples)||c.samples<=0||!Number.isInteger(d.cycles)||c.samples>d.cycles||
+     !['market','radar'].every(k=>Number.isInteger(c[k])&&c[k]>=0&&c[k]<=c.samples&&c[k]<=d.channels?.[k]?.FRESH))
+   return 'شمارش کندل‌های معتبر قابل تأیید نیست.';
+  for(const k of Object.keys(totals))totals[k]+=c[k];
+ }
+ return totals.samples?'کندل به‌روز در '+n(totals.samples)+' نمونهٔ دارای بررسی زمانی · سه نماد BTC، ETH و SOL در ۱ و ۴ ساعت با سابقهٔ روزانهٔ کافی '+n(totals.market)+' بار · حداقل یک ردیف رادار ۱۵ دقیقه‌ای '+n(totals.radar)+' بار':'ثبت جداگانهٔ زمان کندل هنوز نمونه‌ای ندارد.';
+}
+function serviceObservationPanel(){const panel=el('details');panel.id='v7-service-observations';panel.append(el('summary','سابقه پایدار پایش سرویس · نمونه‌ها، نه تضمین آپ‌تایم'));const s=data.service_observations;if(s?.status!=='RECORDING'||!s.summary){panel.append(el('p',s?.status==='HISTORY_REJECTED'?'سابقه پایش قرنطینه شده است؛ شمارنده‌ها بازنشانی نشده‌اند. کد: '+s.reason:'ثبت پایدار این بخش هنوز دریافت نشده است.'));return panel}const m=s.summary;panel.append(el('p','آغاز ثبت: '+time(s.started_at)+' · آخرین مشاهده: '+time(s.last_observed_at)+' · چرخه ثبت‌شده: '+n(m.retained_cycles)+' · روز دارای نمونه: '+n(m.retained_days_with_samples)));const host=el('div');table(host,['کانال','فایل تازه / کل','نسبت تازگی نمونه‌ها','قدیمی','ناموجود','زمان نامعتبر'],Object.entries(m.channels||{}).map(([name,r])=>[name,n(r.FRESH)+' / '+n(m.retained_cycles),pct(r.fresh_sample_fraction),n(r.STALE),n(r.UNAVAILABLE),n(r.TIME_UNVERIFIED)]));panel.append(host,el('p',clockSampleText(s),'v61-note'),el('p','فاصله‌های بیش از ۳۰ دقیقه بدون مشاهده: '+n(m.gap_events)+' · بیشترین فاصله ثبت: '+n(m.max_gap_seconds)+' ثانیه'),el('p','تازگی فایل منبع سنجیده می‌شود؛ زمان هر قیمت و خبر جداگانه بررسی می‌شود. این درصد، تازگی نمونه‌های دریافت‌شده است؛ آپ‌تایم پیوسته یا وضعیت لحظه‌ای بازار را اثبات نمی‌کند. فاصله بدون مشاهده، اختلال اثبات‌شده نیست. نگهداری روزانه تا ۱۸۳ روز؛ تاریخچه گذشته ساخته نمی‌شود.','v61-note'));return panel}
 function renderSourceHealth(){table($('v61-source-health'),['منبع','حالت اکنون / کد','زمان داده / سن','حد تازگی','آخرین دریافت موفق','موفقیت / بازیابی','مسیر دریافت'],Object.entries(data.health).map(([k,v])=>{const age=v.at?(Date.now()-Date.parse(v.at))/1000:null;const expired=v.sla_seconds!=null&&(!Number.isFinite(age)||age<0||age>v.sla_seconds);return[k,(expired?'STALE · داده قدیمی':v.status)+(v.reason?' · '+v.reason:''),v.at?time(v.at)+' · '+Math.max(0,Math.floor(age/60))+' دقیقه':'ناموجود',v.sla_seconds!=null?v.sla_seconds+' ثانیه':'ثبت نشده',time(v.last_success_at),v.success_rate!=null?(100*v.success_rate).toFixed(1)+'٪ / '+(v.recovery_seconds!=null?v.recovery_seconds+' ثانیه':'بدون بازیابی ثبت‌شده'):'ثبت نشده',v.source||'ثبت نشده']}));}
 function renderFastRadar(){
  let panel=$('v7-fast-radar');
@@ -229,6 +274,9 @@ function renderFastRadar(){
 }
 function render(){if(watermark){const now=Date.now();data=currentView(watermark,now,cached);updateAt=nextUpdate(watermark,now)}for(const b of $('v61-nav').children)b.setAttribute('aria-selected',String(b.dataset.pane===pane));for(const p of doc.querySelectorAll('#v61 [data-v61-pane]'))p.hidden=p.dataset.v61Pane!==pane;
  $('v61-status').textContent=data?(cached||!fresh(data)?'CACHED · STALE؛ صرفاً سابقه، ورود و تحلیل تازه تأیید نمی‌شود.':'دریافت و SHA-256 تأیید شد · '+route+' · '+time(data.generated_at))+(error?' · '+error:''):(error?'هر دو مسیر دریافت ناموفق بود. بررسی خودکار ادامه دارد. '+error:'در حال بررسی داده‌های بازار…');if(!data)return;
+ const clocks=data.analytical_clocks;
+ $('v61-status').textContent+=' · کندل ۱ و ۴ ساعتهٔ BTC، ETH و SOL '+(clocks.market?'به‌روز':'تأیید نشد')+
+  ' · رادار ۱۵ دقیقه '+(clocks.radar?data.fast_radar.rows.length+' از '+data.fast_radar.targeted+' ردیف به‌روز':'تأیید نشد');
  const u=data.universe||{};metrics($('v61-overview-metrics'),[['رژیم مشاهده‌شده',data.regime?.label||'ناموجود'],['Global Top 50',(u.global_top50||[]).length+'/50'],['قیمت تازه جهانی',u.fresh_global_prices+'/50'],['ایران: مستقیم / مؤثر',data.fx.direct+'/10 · '+data.fx.effective+'/10'],['بررسی پژوهشی معتبر',fresh(data)&&!cached?data.diagnostics.filter(r=>r.state==='REVIEW').length:0],['ردیف Forward Paper',data.forward.records.length]]);
  $('v61-overview-note').textContent='فهرست‌های بازار، دادهٔ مشاهده‌شده و تصمیم پژوهشی مستقل‌اند. ثبت ژورنال از '+time(data.forward.started_at)+' آغاز شده؛ سابقهٔ شش‌ماههٔ قبلی ساخته نشده است.';
  renderUniverse();renderGates();renderMtf();renderPerformance();renderNews();

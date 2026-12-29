@@ -5,6 +5,28 @@ from atlas.v61.reference_gate import check
 from atlas.v61.forward import advance
 
 class ReferenceRisk(unittest.TestCase):
+    def test_delivery_and_near_entries_require_numeric_gross_and_net(self):
+        from atlas.v61.analytics import POLICY
+        from atlas.v61.reference_gate import review_current,near_entries
+        a=asset();m=snapshot(a);d=check(a,m,N)
+        s=dict(generated_at=N.isoformat(),policy=dict(POLICY),execution_authorized=False,diagnostics=[d],
+               health={'market':dict(status='VERIFIED',at=m['ts_utc'])})
+        self.assertTrue(review_current(d,s,N))
+        for key in ['rr_gross','reference_rr_gross','rr_net_scenario','reference_rr_net']:
+            for bad in [None,False,'3',1.999,float('inf'),float('nan')]:
+                r={**d,key:bad}
+                s['diagnostics']=[r]
+                self.assertFalse(review_current(r,s,N))
+                r.update(state='WAIT',entry_distance_pct=.4,reasons=['entry_distance'],remaining=['entry_distance'],
+                         checks=dict(d['checks'],entry_distance=False))
+                self.assertEqual(near_entries(s,N),[])
+        for patch in [dict(reference_price=None),dict(entry_distance_pct=-1),dict(entry_distance_pct=.251),
+                      dict(remaining=['alignment']),dict(rr_net_scenario=d['rr_gross']+.01)]:
+            r={**d,**patch};s['diagnostics']=[r]
+            self.assertFalse(review_current(r,s,N))
+        s['diagnostics']=[d,d]
+        self.assertFalse(review_current(d,s,N))
+
     def test_long_and_short_exact_reference_are_safe(self):
         for direction in ('LONG','SHORT'):
             a=asset()

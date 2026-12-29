@@ -1,5 +1,67 @@
 """Mission readiness assessment. Never a trade gate or automatic release approval."""
+import math
 from atlas.v61.analytics import recent,number,positive,FX_REQUIRED,boundary,stamp,TF
+
+def same_metrics(a,b):
+    """Allow floating summation roundoff across Python versions only in reporting."""
+    if isinstance(a,dict):
+        return isinstance(b,dict) and a.keys()==b.keys() and all(same_metrics(v,b[k]) for k,v in a.items())
+    if isinstance(a,list):
+        return isinstance(b,list) and len(a)==len(b) and all(same_metrics(x,y) for x,y in zip(a,b))
+    if type(a) is float:
+        return type(b) is float and math.isfinite(a) and math.isclose(a,b,rel_tol=1e-13,abs_tol=1e-13)
+    return type(a) is type(b) and a==b
+
+def forward_blockers(snapshot):
+    """Replay reported evidence only. No requests, state transitions or model updates."""
+    from atlas.v61.analytics import canonical,performance,walk_forward
+    from atlas.v61.funding_history import REFERENCE_FIELDS,reproduce
+    journal=snapshot.get('forward') or {}
+    records=journal.get('records')
+    codes=[]
+    try:
+        as_of=stamp(journal['generated_at'])
+        if (journal.get('kind')!='FORWARD_PAPER' or journal.get('execution_authorized') is not False
+                or not stamp(journal['started_at'])<=as_of<=stamp(snapshot['generated_at'])
+                or not isinstance(records,list) or len(records)>50000
+                or len({r['id'] for r in records})!=len(records)
+                or any(r.get('kind')!='FORWARD_PAPER' for r in records)):
+            raise ValueError('FORWARD_BOUNDARY')
+        if not same_metrics(performance(records,journal['initial_capital_usd']),journal['metrics']):
+            raise ValueError('FORWARD_METRICS')
+        samples=[]
+        for r in records:
+            if r.get('status')!='CLOSED':continue
+            risk=r['qty']*abs(r['entry']-r['initial_sl'])
+            if not (positive(risk) and r.get('fills') and positive(r.get('costs'))):
+                raise ValueError('FORWARD_RISK_OR_COST')
+            samples.append(dict(id=r['id'],decision_at=r['entered_at'],label_end=r['closed_at'],
+                                net_r=r['realized_pnl']/risk,cost_r=r['costs']/risk,kind=r['kind']))
+        expected=walk_forward(samples,as_of=as_of)
+        actual=snapshot.get('learning') or {}
+        if canonical(expected)!=canonical({k:actual.get(k) for k in expected}):
+            codes.append('WALK_FORWARD_REPLAY_MISMATCH')
+    except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError,IndexError):
+        return ['FORWARD_EVIDENCE_INVALID']
+    # Recent settlement *rates* are reproducible independently of cash accounting.
+    # The historical paper model explicitly lacks assessment exposure and mark prices.
+    if records:
+        bundle=snapshot.get('funding_history') or {}
+        try:
+            if not (bundle['original_journal_mutated'] is False and bundle['execution_authorized'] is False
+                    and stamp(bundle['as_of'])<=stamp(bundle['generated_at'])<=stamp(snapshot['generated_at'])):
+                raise ValueError('FUNDING_BOUNDARY')
+            for r in records[-20:]:
+                item=bundle['results'][r['id']]
+                if item['reference_record']!={k:r.get(k) for k in REFERENCE_FIELDS}:
+                    raise ValueError('FUNDING_RECORD')
+                reproduce(bundle,r['id'])
+        except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError,IndexError):
+            codes.append('FUNDING_RATE_EVIDENCE_INCOMPLETE')
+        if ('FUNDING_RATE_EVIDENCE_INCOMPLETE' in codes or len(records)>20 or any(
+                number(bundle['results'][r['id']].get('funding_cost_usd')) is None for r in records)):
+            codes.append('FUNDING_CASH_UNVERIFIED')
+    return codes
 
 def assess(snapshot,manifest,now):
     blockers=[]
@@ -42,6 +104,20 @@ def assess(snapshot,manifest,now):
                 if not valid:blockers.append({'code':'INDICATOR_AUDIT_NOT_VERIFIED','phase':2,'symbol':market_row.get('symbol'),'market':market_row.get('market'),'timeframe':tf})
     if not numeric or frozen_count==0:blockers.append({'code':'REPRODUCIBLE_INDICATOR_INPUT_MISSING','phase':2})
     if snapshot.get('schema') == 'ATLAS_V61_V1':
+        from atlas.v61.service_observations import analytical_clocks,verify,observe
+        from atlas.v61.reference_gate import review_current
+        blockers.extend({'code':code,'phase':3} for code in forward_blockers(snapshot))
+        try:
+            state=verify(snapshot.get('service_observations'))
+            if state['latest']!=observe(snapshot,stamp(snapshot.get('generated_at'))):
+                raise ValueError('SERVICE_SAMPLE_MISMATCH')
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+            blockers.append({'code':'SERVICE_HISTORY_NOT_VERIFIED','phase':0})
+        for channel,current in analytical_clocks(snapshot,now).items():
+            if not current:blockers.append({'code':'CLOSED_BARS_NOT_CURRENT','phase':1,'source':channel})
+        for diagnostic in snapshot.get('diagnostics') or []:
+            if diagnostic.get('state')=='REVIEW' and not review_current(diagnostic,snapshot,now):
+                blockers.append({'code':'REVIEW_EVIDENCE_INVALID','phase':2,'symbol':diagnostic.get('symbol')})
         source=(snapshot.get('health',{}).get('market') or {}).get('at')
         if not stamp(source) or stamp(source) < boundary(now,'1H'):
             blockers.append({'code':'JEV_PREVIOUS_HOUR','phase':1})
@@ -59,7 +135,9 @@ def assess(snapshot,manifest,now):
     learning=snapshot.get('learning') or {}
     if learning.get('status')!='RESEARCH_CANDIDATE' or len(learning.get('folds',[]))<3 or not learning.get('input_sha256'):
         blockers.append({'code':'OOS_EVIDENCE_INSUFFICIENT','phase':3})
-    if (learning.get('independent_holdout') or {}).get('status')!='PASSED':blockers.append({'code':'INDEPENDENT_HOLDOUT_NOT_PASSED','phase':3})
+    if ((learning.get('independent_holdout') or {}).get('status')!='PASSED'
+            or (learning.get('guardrails') or {}).get('independent_holdout_still_required') is True):
+        blockers.append({'code':'INDEPENDENT_HOLDOUT_NOT_PASSED','phase':3})
     if learning.get('production_parameters_changed') is not False: blockers.append({'code':'PARAMETER_MUTATION','phase':3})
     if (snapshot.get('forward') or {}).get('metrics',{}).get('reconciliation')!='PASS':blockers.append({'code':'JOURNAL_NOT_RECONCILED','phase':3})
     return {'schema':'ATLAS_V7_ACCEPTANCE_REPORT_V1','evaluated_at':now.isoformat(),'status':'NOT_ACCEPTED' if blockers else 'READY_FOR_FINAL_REVIEW','full_mission_approved':False,'blockers':blockers,'blocker_count':len(blockers),'phase_inventory_date':manifest.get('audit_date_tehran') if isinstance(manifest,dict) else None,'scope':'Software readiness and supplied evidence only. No profit guarantee, trade authorization or automatic deployment approval.'}

@@ -47,10 +47,12 @@ function display(){
  const quote={symbol:'TEST',price_at:ago(3599),price_status:'OBSERVED',price_usd:80};
  const row={covers:'USD_IRR',price_toman:123,captured_at:ago(7199),data_class:'OBSERVED'};
  const review={state:'REVIEW',source_at:ago(0),reference_at:ago(0),reference_rr_net:2,rr_net_scenario:2.1,execution_authorized:false,symbol:'TEST',reasons:[],
+   remaining:[],reference_price:100,entry_distance_pct:0,rr_gross:2.4,reference_rr_gross:2.3,
    checks:{daily_220:true,current_4h:true,current_1h:true,rr_after_cost:true,rr_gross:true,snapshot_fresh:true,canonical_research:true,side:true,entry_distance:true,alignment:true,geometry:true,reference_rr:true,reference_clock:true,unique_asset:true}};
- return {...p(),health:{market},fx:{effective:10,rows:[row,{...row,covers:'EUR_IRR',data_class:'COMPUTED',inputs_at:[ago(1),'2026-12-10']}]},
+ return {...p(),health:{market,radar:{...market}},fx:{effective:10,rows:[row,{...row,covers:'EUR_IRR',data_class:'COMPUTED',inputs_at:[ago(1),'2026-12-10']}]},
   universe:{global_top50:[quote],opportunity_top50:[quote]},news:[{news_freshness:'FRESH',published_at:ago(7199)}],
-  diagnostics:[review],opportunity_ranking:[review],fast_radar:{mode:'SHADOW_OBSERVATION_ONLY',status:'CURRENT',execution_authorized:false,generated_at:ago(0),rows:[{closed_at:ago(0),close:80}]}};
+  diagnostics:[review],opportunity_ranking:[review],fast_radar:{mode:'SHADOW_OBSERVATION_ONLY',status:'CURRENT',execution_authorized:false,generated_at:ago(0),
+   checked_at:ago(0),expected_close:ago(0),targeted:1,observed:1,rows:[{symbol:'TEST',venue:'CI_ONLY',contract:'TEST-USDT',closed_at:ago(0),close:80}]}};
 }
 test('row prices, FX and news expire independently, global ranks retained and hash input unchanged',()=>{
  const x=display(),before=JSON.stringify(x);
@@ -64,6 +66,38 @@ test('row prices, FX and news expire independently, global ranks retained and ha
 });
 test('invalid, missing and five-day FX bases are excluded without extending the calendar TTL',()=>{
  for(const t of ['2026-12-09','2026-12-15','2026-11-31','bad',null,ago(-1)]){const x=display();x.fx.rows[1].inputs_at=[t];assert.equal(P.currentView(x,now).fx.effective,1)}
+});
+test('numeric gross and net evidence cannot be replaced by flags for reviews or distance-only rows',()=>{
+ for(const k of ['rr_gross','reference_rr_gross','rr_net_scenario','reference_rr_net']){
+  for(const bad of [undefined,null,'3',1.999,NaN,Infinity,true]){
+   const x=display(),d=x.diagnostics[0];d[k]=bad;
+   const v=P.currentView(x,now);
+   assert.equal(v.diagnostics[0].state,'WAIT');assert.equal(v.universe.opportunity_top50.length,0);
+   assert.equal(v.opportunity_ranking[0].state,'WAIT');
+   Object.assign(d,{state:'WAIT',entry_distance_pct:.4,reasons:['entry_distance'],remaining:['entry_distance']});
+   d.checks.entry_distance=false;assert.equal(P.currentView(x,now).near_entry.length,0);
+  }
+ }
+ for(const patch of [{entry_distance_pct:.251},{entry_distance_pct:null},{reference_price:0},{rr_net_scenario:3},{remaining:['side']}]){
+  const x=display();Object.assign(x.diagnostics[0],patch);assert.equal(P.currentView(x,now).diagnostics[0].state,'WAIT');
+ }
+ const x=display();x.diagnostics.push({...x.diagnostics[0]});assert.ok(P.currentView(x,now).diagnostics.every(r=>r.state==='WAIT'));
+});
+test('current files do not keep analytical clocks current after a boundary or an identity conflict',()=>{
+ const x=display(),row=x.diagnostics[0];
+ x.diagnostics=['BTC','ETH','SOL'].map(symbol=>({...row,symbol,state:'WAIT',checks:{...row.checks}}));
+ assert.deepEqual(P.currentView(x,now).analytical_clocks,{market:true,radar:true});
+ assert.deepEqual(P.currentView(x,now,true).analytical_clocks,{market:false,radar:false});
+ const later=P.currentView(x,now+900000);
+ assert.deepEqual(later.analytical_clocks,{market:true,radar:false});
+ assert.equal(later.fast_radar.status,'CURRENT_CLOSED_BAR_MISSING');
+ assert.equal(x.fast_radar.status,'CURRENT');
+ x.diagnostics[0].checks.current_4h=false;x.fast_radar.rows.push(x.fast_radar.rows[0]);
+ x.fast_radar.targeted=x.fast_radar.observed=2;
+ assert.deepEqual(P.currentView(x,now).analytical_clocks,{market:false,radar:false});
+ x.fast_radar.rows.pop();x.fast_radar.observed=1;x.fast_radar.status='PARTIAL';
+ assert.equal(P.currentView(x,now).analytical_clocks.radar,true);
+ x.health.radar.status='UNAVAILABLE';assert.equal(P.currentView(x,now).fast_radar.rows.length,0);
 });
 test('saved history cannot present current quotes, radar observations, reviews or fresh news',()=>{
  const x=P.currentView(display(),now,true);

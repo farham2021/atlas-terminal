@@ -2,6 +2,74 @@ import copy,datetime as dt,unittest
 from atlas.v61.service_observations import advance,safe_advance,summarize,seal,CHANNEL_SLA,verify,restore
 N=dt.datetime(2026,12,21,2,tzinfo=dt.timezone.utc)
 def snapshot(now=N):return {'generated_at':now.isoformat(),'collection_started_at':(now-dt.timedelta(seconds=90)).isoformat(),'health':{k:{'status':'VERIFIED','at':now.isoformat()} for k in CHANNEL_SLA}}
+class BarObservations(unittest.TestCase):
+ def current(self,now=N):
+  from atlas.v61.analytics import boundary
+  s=snapshot(now)
+  s['schema']='ATLAS_V61_V1'
+  s['diagnostics']=[dict(symbol=name,source_at=now.isoformat(),reference_at=boundary(now,'1H').isoformat(),
+                         state='WAIT',reference_price=15.,checks=dict(unique_asset=True,reference_clock=True,
+                         daily_220=name!='GRAM',current_1h=True,current_4h=True)) for name in ('BTC','ETH','SOL','GRAM')]
+  close=boundary(now,'15M').isoformat()
+  s['fast_radar']=dict(checked_at=now.isoformat(),expected_close=close,generated_at=now.isoformat(),
+      mode='SHADOW_OBSERVATION_ONLY',execution_authorized=False,status='PARTIAL',observed=1,targeted=2,
+      rows=[dict(symbol='A',venue='test',contract='A-USDT',close=12,closed_at=close)])
+  return s
+
+ def test_no_backfill_or_denominator_drift_on_upgrade(self):
+  legacy=advance(None,snapshot(),N)
+  self.assertEqual(advance(legacy,self.current(),N),legacy)
+  t=N+dt.timedelta(minutes=14)
+  x=advance(legacy,self.current(t),t)
+  self.assertEqual(x['days'][0]['analytical_clocks'],dict(samples=1,market=1,radar=1))
+  self.assertEqual(x,advance(x,self.current(t),t))
+  t+=dt.timedelta(minutes=1)
+  s=self.current(t)
+  s['fast_radar']['rows'][0]['closed_at']=N.isoformat()
+  s['diagnostics'][1]['checks']['current_4h']=False
+  y=advance(x,s,t)
+  self.assertEqual(y['days'][0]['analytical_clocks'],dict(samples=2,market=1,radar=1))
+  self.assertEqual(y['parent_state_sha256'],x['sha256'])
+  for name in ['market','radar']:
+   self.assertEqual(y['summary']['channels'][name]['FRESH'],3)
+   self.assertIs(y['latest']['analytical_clocks'][name],False)
+  t+=dt.timedelta(seconds=1)
+  z=advance(y,snapshot(t),t)
+  self.assertEqual(z['summary']['retained_cycles'],4)
+  self.assertEqual(z['days'][0]['analytical_clocks'],y['days'][0]['analytical_clocks'])
+
+ def test_wrong_clocks_duplicates_and_invalid_prices_fail_closed(self):
+  from atlas.v61.service_observations import analytical_clocks
+  s=self.current()
+  self.assertEqual(analytical_clocks(s,N),dict(market=True,radar=True))
+  self.assertEqual(analytical_clocks(s,N+dt.timedelta(minutes=15)),dict(market=True,radar=False))
+  for key,bad in [('reference_price',True),('reference_price',float('nan')),('reference_at',None),('source_at',''),('checks',{})]:
+   t=copy.deepcopy(s);t['diagnostics'][2][key]=bad
+   self.assertFalse(analytical_clocks(t,N)['market'])
+  for key,bad in [('targeted',True),('observed',0),('checked_at',None),('status','CURRENT'),('execution_authorized',True)]:
+   t=copy.deepcopy(s);t['fast_radar'][key]=bad
+   self.assertFalse(analytical_clocks(t,N)['radar'])
+  s['diagnostics'].append(s['diagnostics'][0])
+  s['fast_radar'].update(status='CURRENT',observed=2,rows=s['fast_radar']['rows']*2)
+  self.assertEqual(analytical_clocks(s,N),dict(market=False,radar=False))
+
+ def test_resealed_impossible_counts_rejected(self):
+  for key,bad in [('samples',True),('samples',2),('market',0),('market',-1),('radar',2)]:
+   x=advance(None,self.current(),N);x.pop('sha256')
+   x['days'][0]['analytical_clocks'][key]=bad
+   with self.assertRaisesRegex(ValueError,'SERVICE_CLOCK'):verify(seal(x))
+
+ def test_acceptance_checks_observation_and_actual_closed_bars(self):
+  from atlas.v61.acceptance import assess
+  s=self.current();s['service_observations']=advance(None,s,N)
+  def codes(t):return {r['code'] for r in assess(s,{},t)['blockers']}
+  self.assertNotIn('SERVICE_HISTORY_NOT_VERIFIED',codes(N))
+  self.assertNotIn('CLOSED_BARS_NOT_CURRENT',codes(N))
+  self.assertIn('CLOSED_BARS_NOT_CURRENT',codes(N+dt.timedelta(minutes=15)))
+  s['diagnostics'][0]['state']='REVIEW'
+  s['fast_radar']['rows']=[]
+  self.assertTrue({'SERVICE_HISTORY_NOT_VERIFIED','CLOSED_BARS_NOT_CURRENT','REVIEW_EVIDENCE_INVALID'}<=codes(N))
+
 class ServiceObservations(unittest.TestCase):
  def test_first_real_sample_never_backfills_past_days_or_approves_mission(self):
   x=advance(None,snapshot(),N);m=summarize(x)
