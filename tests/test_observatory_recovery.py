@@ -5,12 +5,27 @@ from atlas_feed_recovery import SCHEMAS
 import atlas_observatory_recovery as r
 
 N=dt.datetime(2026,12,20,12,53,tzinfo=dt.timezone.utc)
+def radar(t,desk=False):
+    at=dt.datetime.fromisoformat(t)
+    close=at.replace(minute=at.minute//15*15,second=0,microsecond=0).isoformat()
+    identity={'symbol':'TEST','venue':'TEST','contract':'TESTUSDT'}
+    coverage={'targeted':1,'observed':1}
+    if desk:
+        return dict(coverage,status='CURRENT',mode='SHADOW_OBSERVATION_ONLY',generated_at=t,
+                    checked_at=t,expected_close=close,execution_authorized=False,
+                    rows=[dict(identity,closed_at=close,close=1)])
+    return dict(schema=SCHEMAS[r.RADAR],mode='SHADOW',status='PARTIAL',generated_at=t,completed_at=t,
+                broad_generated_at=t,coverage=coverage,
+                rows=[dict(identity,status='OBSERVED',technical={'closed_at':close,'price':1})])
+
 def payload(b,age=0):
     t=(N-dt.timedelta(seconds=age)).isoformat()
     if b==r.MARKET:
         return envelope({**snapshot(),'ts_utc':t})
+    if b==r.RADAR:
+        return envelope(radar(t))
     if b==r.DESK:
-        return envelope({'schema':'ATLAS_V61_V1','generated_at':t,'health':{'market':{'status':'VERIFIED','at':t},'broad':{'status':'VERIFIED','at':t},'radar':{'status':'VERIFIED','at':t}},'policy':{'daily_min_bars':220,'rr_min':2,'production_parameter_changes':False},'forward':{'kind':'FORWARD_PAPER'},'execution_authorized':False})
+        return envelope({'schema':'ATLAS_V61_V1','generated_at':t,'fast_radar':radar(t,True),'health':{'market':{'status':'VERIFIED','at':t},'broad':{'status':'VERIFIED','at':t},'radar':{'status':'VERIFIED','at':t}},'policy':{'daily_min_bars':220,'rr_min':2,'production_parameter_changes':False},'forward':{'kind':'FORWARD_PAPER'},'execution_authorized':False})
     return envelope({'schema':SCHEMAS[b],'generated_at':t})
 
 class Pipeline(unittest.TestCase):
@@ -42,7 +57,7 @@ class Pipeline(unittest.TestCase):
 
     def test_desk_verifies_dependency_clocks_at_read_time(self):
         for key,ttl in [('radar',1200),('broad',7200)]:
-            for age,accepted in [(ttl,True),(ttl+1,False),(-1,False),(1,False)]:
+            for age,accepted in [(ttl,key=='broad'),(ttl+1,False),(-1,False),(1,False)]:
                 p=json.loads(payload(r.DESK,30)['payload'])
                 p['health'][key]['at']=(N-dt.timedelta(seconds=age)).isoformat()
                 self.assertEqual(r.desk_current(envelope(p),N),accepted)
@@ -81,8 +96,10 @@ class Pipeline(unittest.TestCase):
         status,_=self.run_case({},mutate=lambda b,e:dict(e,sha256='0'*64) if b==r.RADAR else e)
         self.assertFalse(status[r.RADAR]);self.assertEqual(self.called,[(r.RADAR,0)])
     def test_desk_schema_hash_clock_cost_floor_and_mode(self):
-        self.assertTrue(r.desk_current(payload(r.DESK,1200),N))
-        self.assertTrue(r.desk_current(payload(r.DESK,1800),N-dt.timedelta(seconds=600)))
+        self.assertTrue(r.desk_current(payload(r.DESK,480),N))
+        self.assertFalse(r.desk_current(payload(r.DESK,481),N))
+        self.assertFalse(r.desk_current(payload(r.DESK,1200),N))
+        self.assertFalse(r.desk_current(payload(r.DESK,1800),N-dt.timedelta(seconds=600)))
         self.assertFalse(r.desk_current(payload(r.DESK,1201),N))
         for e in (payload(r.DESK,1801),payload(r.DESK,-1),payload(r.NEWS),{},dict(payload(r.DESK),sha256='0'*64)):
             self.assertFalse(r.desk_current(e,N))
@@ -127,3 +144,69 @@ class Pipeline(unittest.TestCase):
         with patch.object(r.subprocess,'check_output',side_effect=[b'[]',b'[{"status":"in_progress"}]']),patch.object(r.subprocess,'run') as run:
             self.assertEqual(r.request(r.DESK),'ALREADY_RUNNING')
             run.assert_not_called()
+
+    def test_current_quarter_cannot_be_inferred_from_file_age(self):
+        for age,ok in [(0,True),(480,True),(481,False),(600,False)]:
+            e=payload(r.RADAR,age)
+            self.assertEqual(r.input_status(e,r.RADAR,600,N)['current'],ok)
+        self.assertEqual(r.input_status(payload(r.RADAR,601),r.RADAR,600,N)['reason'],'STALE_FEED')
+        old=payload(r.RADAR,481)
+        self.run_case({r.DESK:9},mutate=lambda b,e:old if b==r.RADAR and self.tick==0 else e)
+        self.assertEqual(self.called,[(r.RADAR,0),(r.DESK,1)])
+
+    def test_reject_missing_observations_duplicates_wrong_contract_clocks_and_prices(self):
+        for bad in ('empty','duplicate','bad-close','future','price','source','naive','shape','count','mode'):
+            p=radar(N.isoformat())
+            row=p['rows'][0]
+            if bad=='empty':p['rows']=[]
+            if bad=='duplicate':
+                p['rows']*=2
+                p['coverage']={'targeted':2,'observed':2}
+            if bad=='bad-close':row['technical']['closed_at']=N.isoformat()
+            if bad=='future':p['completed_at']=(N+dt.timedelta(seconds=1)).isoformat()
+            if bad=='price':row['technical']['price']=True
+            if bad=='source':p['broad_generated_at']=(N-dt.timedelta(seconds=3601)).isoformat()
+            if bad=='naive':row['technical']['closed_at']='2026-12-20T12:45:00'
+            if bad=='shape':p['rows']=[None]
+            if bad=='count':p['coverage']['observed']=False
+            if bad=='mode':p['mode']='TRADE'
+            self.assertFalse(r.input_status(envelope(p),r.RADAR,600,N)['current'],bad)
+
+    def test_desk_proof_must_match_source_and_collect_time(self):
+        for key,value in [('generated_at',(N-dt.timedelta(seconds=1)).isoformat()),('checked_at',None),
+                          ('execution_authorized',True),('expected_close',N.isoformat()),('rows',[])]:
+            p=json.loads(payload(r.DESK)['payload'])
+            p['fast_radar'][key]=value
+            self.assertFalse(r.desk_current(envelope(p),N),key)
+
+    def test_delayed_desk_read_cannot_request_against_previous_quarter(self):
+        current=[N]
+        def read(b):
+            if b==r.DESK:current[0]=N+dt.timedelta(minutes=7)
+            return payload(b,99 if b==r.DESK else 0)
+        with contextlib.redirect_stdout(io.StringIO()):
+            status,_=r.recover(1500,read=read,dispatch=lambda b:self.fail(b),clock=lambda:current[0],waits=())
+        self.assertFalse(status[r.RADAR])
+
+    def test_stalled_radar_does_not_starve_an_independently_recovered_hour(self):
+        status,attempted=self.run_case({r.RADAR:99,r.DESK:99,r.MARKET:1},result='ALREADY_RUNNING')
+        self.assertEqual(self.called,[(r.MARKET,0),(r.RADAR,0),(r.DESK,3)])
+        self.assertFalse(status[r.RADAR])
+        self.assertEqual(attempted[r.DESK],'ALREADY_RUNNING')
+        self.run_case({r.RADAR:99,r.DESK:99},result='COOLDOWN')
+        self.assertEqual(self.called,[(r.RADAR,0),(r.DESK,0)])
+
+    def test_no_market_catchup_on_current_desk_recursion_bad_hash_or_read_error(self):
+        def missing(b,e):
+            if b==r.DESK:raise OSError()
+            return e
+        for mutate in (missing,lambda b,e:dict(e,sha256='0'*64) if b==r.DESK else e,
+                       lambda b,e:dict(e,sha256='0'*64) if b==r.RADAR else e):
+            self.run_case({r.RADAR:99,r.DESK:99},mutate=mutate)
+            self.assertEqual(self.called,[(r.RADAR,0)])
+        self.run_case({r.RADAR:99})
+        self.assertEqual(self.called,[(r.RADAR,0)])
+        self.run_case({r.RADAR:99,r.DESK:99},trigger='ATLAS V6.1 Adaptive Quant Observatory')
+        self.assertEqual(self.called,[(r.RADAR,0)])
+        self.run_case({r.RADAR:99,r.DESK:99,r.MARKET:99})
+        self.assertNotIn(r.DESK,dict(self.called))

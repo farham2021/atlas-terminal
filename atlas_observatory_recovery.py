@@ -54,15 +54,94 @@ def pinned_read(branch):
     return json.loads(data)
 
 
+def radar_clock(payload, now, *, desk=False):
+    """Require evidence for this UTC quarter, even for a recently published file."""
+    try:
+        def stamp(value):
+            at=dt.datetime.fromisoformat(value.replace('Z','+00:00'))
+            if at.tzinfo is None:
+                raise ValueError('RADAR_CLOCK')
+            return at
+        boundary=dt.datetime.fromtimestamp(int(now.timestamp())//900*900,UTC)
+        source=stamp(payload['generated_at'])
+        rows=payload['rows']
+        if not (boundary<=source<=now and isinstance(rows,list) and 0<len(rows)<=10):
+            return False
+        coverage=payload if desk else payload['coverage']
+        targeted,observed=coverage['targeted'],coverage['observed']
+        if not (type(targeted) is type(observed) is int and 0<len(rows)<=targeted<=10
+                and 0<observed<=targeted):
+            return False
+        if desk:
+            if (payload['execution_authorized'] is not False or payload['mode']!='SHADOW_OBSERVATION_ONLY'
+                    or payload['status'] not in ('CURRENT','PARTIAL') or len(rows)>observed
+                    or stamp(payload['expected_close'])!=boundary):
+                return False
+        else:
+            if (payload['mode']!='SHADOW' or payload['status'] not in ('OK','PARTIAL')
+                    or len(rows)!=targeted or not source<=stamp(payload['completed_at'])<=now
+                    or not 0<=(source-stamp(payload['broad_generated_at'])).total_seconds()<=3600):
+                return False
+            rows=[r for r in rows if r.get('status')=='OBSERVED']
+            if len(rows)!=observed:
+                return False
+        identities=set()
+        for row in rows:
+            key=tuple(row[k] for k in ('symbol','venue','contract'))
+            if not all(isinstance(s,str) and 0<len(s.strip())<=60 for s in key) or key in identities:
+                return False
+            identities.add(key)
+            values=row if desk else row['technical']
+            price=values['close' if desk else 'price']
+            if (stamp(values['closed_at'])!=boundary or type(price) not in (int,float)
+                    or not math.isfinite(price) or price<=0):
+                return False
+        return True
+    except (AttributeError,KeyError,TypeError,ValueError,OverflowError,OSError):
+        return False
+
+
+def input_status(envelope,branch,limit,now):
+    verdict=assess(envelope,branch,limit,now)
+    if branch==RADAR and verdict['current'] and not radar_clock(json.loads(envelope['payload']),now):
+        return {**verdict,'current':False,'reason':'CURRENT_15M_EVIDENCE_MISSING'}
+    return verdict
+
+
+def desk_snapshot(envelope,now):
+    raw=envelope['payload']
+    if (not isinstance(raw,str) or len(raw)>15_000_000 or envelope['schema']!='ATLAS_V61_V1'
+            or hashlib.sha256(raw.encode()).hexdigest()!=envelope['sha256']):
+        raise ValueError('INVALID_DESK')
+    p=json.loads(raw)
+    at=dt.datetime.fromisoformat(p['generated_at'].replace('Z','+00:00'))
+    rr=p['policy']['rr_min']
+    if not (at<=now and type(rr) in (int,float) and math.isfinite(rr) and rr>=2
+            and p['schema']==envelope['schema'] and p['execution_authorized'] is False
+            and p['policy']['daily_min_bars']==220
+            and p['policy']['production_parameter_changes'] is False
+            and p['forward']['kind']=='FORWARD_PAPER'):
+        raise ValueError('INVALID_DESK_POLICY_OR_TIME')
+    return p,at
+
+
+def market_behind(envelope,now):
+    """A verified desk demonstrably missing a new hour, independently of radar."""
+    try:
+        p,at=desk_snapshot(envelope,now)
+        market=p['health']['market']
+        hour=now.astimezone(UTC).replace(minute=0,second=0,microsecond=0)
+        if market['status']=='UNAVAILABLE':
+            return True
+        source=dt.datetime.fromisoformat(market['at'].replace('Z','+00:00'))
+        return market['status']=='VERIFIED' and source<=at and source<hour
+    except (AttributeError,KeyError,TypeError,ValueError,OverflowError):
+        return False
+
+
 def desk_current(envelope,now):
     try:
-        raw=envelope['payload']
-        if not isinstance(raw,str) or len(raw)>15_000_000 or envelope['schema']!='ATLAS_V61_V1':
-            return False
-        if hashlib.sha256(raw.encode()).hexdigest()!=envelope['sha256']:
-            return False
-        p=json.loads(raw)
-        at=dt.datetime.fromisoformat(p['generated_at'].replace('Z','+00:00'))
+        p,at=desk_snapshot(envelope,now)
         # A recent output can still contain the previous hour or a missing input.
         market=p['health']['market']
         source=dt.datetime.fromisoformat(market['at'].replace('Z','+00:00'))
@@ -75,13 +154,12 @@ def desk_current(envelope,now):
             if (item['status']!='VERIFIED' or produced>at
                     or not 0<=(now-produced).total_seconds()<=ttl):
                 return False
-        rr=p['policy']['rr_min']
+        radar=p['fast_radar']
+        if (not radar_clock(radar,now,desk=True) or radar['generated_at']!=p['health']['radar']['at']
+                or radar['checked_at']!=p['generated_at']):
+            return False
         return (market['status']=='VERIFIED' and hour<=source<=at<=now
-                and type(rr) in (int,float) and math.isfinite(rr) and rr>=2
-                and p['schema']==envelope['schema'] and p['execution_authorized'] is False
-                and p['policy']['daily_min_bars']==220
-                and p['policy']['production_parameter_changes'] is False
-                and p['forward']['kind']=='FORWARD_PAPER' and 0<=(now-at).total_seconds()<=1800)
+                and 0<=(now-at).total_seconds()<=1800)
     except (AttributeError,KeyError,TypeError,ValueError,OverflowError):
         return False
 
@@ -138,7 +216,7 @@ def recover(jev_seconds,trigger='',read=pinned_read,dispatch=request,
     def check(branch,limit):
         try:
             value=read(branch)
-            result=assess(value,branch,limit,clock())
+            result=input_status(value,branch,limit,clock())
             print(branch,'RECOVERY_FEED',result['reason'],result['age_seconds'],flush=True)
             return result['current'],value
         except (OSError,ValueError,TypeError,subprocess.SubprocessError):
@@ -150,7 +228,7 @@ def recover(jev_seconds,trigger='',read=pinned_read,dispatch=request,
         if delay:
             sleep(delay)
         for branch,limit in limits.items():
-            if branch in previous and assess(previous[branch],branch,limit,clock())['current']:
+            if branch in previous and input_status(previous[branch],branch,limit,clock())['current']:
                 body,good=previous[branch],True
             else:
                 good,body=check(branch,limit)
@@ -164,6 +242,11 @@ def recover(jev_seconds,trigger='',read=pinned_read,dispatch=request,
                 print('WAIT_FOR_BROAD',flush=True)
                 continue
             attempted[branch]=dispatch(branch)
+        # Sequential reads can straddle an hour or quarter boundary. Recheck
+        # the same pinned objects together before requesting the dependent job.
+        checked_at=clock()
+        status={b:input_status(previous[b],b,limit,checked_at)['current'] for b,limit in limits.items()}
+        broad_ready=assess(previous[BROAD],BROAD,3600,checked_at)['current']
         if status[MARKET] and status[RADAR] and broad_ready:
             # Never recursively dispatch the collector from its own completion.
             if trigger!='ATLAS V6.1 Adaptive Quant Observatory':
@@ -172,7 +255,13 @@ def recover(jev_seconds,trigger='',read=pinned_read,dispatch=request,
                 except (OSError,ValueError,TypeError,subprocess.SubprocessError):
                     print('DESK_READ_FAILED_NO_BLIND_DISPATCH',flush=True)
                     break
-                if not desk_current(envelope,clock()):
+                decision_at=clock()
+                if not all(input_status(previous[b],b,ttl,decision_at)['current']
+                           for b,ttl in ((MARKET,jev_seconds),(RADAR,600),(BROAD,3600))):
+                    print('INPUT_EXPIRED_DURING_DESK_READ',flush=True)
+                    status={b:input_status(previous[b],b,limit,decision_at)['current'] for b,limit in limits.items()}
+                    continue
+                if not desk_current(envelope,decision_at):
                     attempted[DESK]=dispatch(DESK)
                 else:
                     print('DESK_CURRENT',flush=True)
@@ -181,5 +270,24 @@ def recover(jev_seconds,trigger='',read=pinned_read,dispatch=request,
                     for b,a in attempted.items())
         if not waiting:
             break
+    # A delayed observation-only radar must not indefinitely withhold a new
+    # verified JEV hour. No new workflow or parallel run. The normal request
+    # guard checks both desk branches and the same cooldown. Never mark radar
+    # recovered, provide replacement rows, or issue a request on corrupt input.
+    if (trigger!='ATLAS V6.1 Adaptive Quant Observatory' and DESK not in attempted
+            and attempted.get(RADAR) in ('ALREADY_RUNNING','RECOVERY_REQUESTED_NOT_YET_VERIFIED','COOLDOWN')
+            and status[MARKET] and not status[RADAR] and broad_ready
+            and assess(previous[RADAR],RADAR,600,clock())['reason']=='STALE_FEED'):
+        try:
+            envelope=read(DESK)
+        except (OSError,ValueError,TypeError,subprocess.SubprocessError):
+            print('DESK_READ_FAILED_NO_BLIND_DISPATCH',flush=True)
+        else:
+            decision_at=clock()
+            if (market_behind(envelope,decision_at)
+                    and assess(previous[MARKET],MARKET,jev_seconds,decision_at)['current']
+                    and assess(previous[BROAD],BROAD,3600,decision_at)['current']):
+                print('JEV_HOUR_RECOVERED_RADAR_STILL_STALE',flush=True)
+                attempted[DESK]=dispatch(DESK)
     print('RECOVERY_OBSERVED',json.dumps(status,sort_keys=True),flush=True)
     return status,attempted
