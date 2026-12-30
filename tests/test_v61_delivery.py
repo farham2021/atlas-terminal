@@ -2,6 +2,8 @@ import datetime as dt,unittest
 import contextlib,io,json,pathlib,tempfile,types
 from unittest.mock import patch
 from atlas.v61 import delivery
+from atlas.v61.forward import advance as journal
+from atlas.v61.service_observations import advance as observe
 from atlas.v61.analytics import envelope,POLICY,boundary
 from atlas.v61.reference_gate import check
 from test_v61 import asset
@@ -69,8 +71,17 @@ class Delivery(unittest.TestCase):
         self.assertTrue(delivery.still_valid(dict(e,type='PAPER_CLOSED'),current,moment))
 
     def run_delivery(self,root,current,previous,send):
-        path=root/'current.json';old=root/'previous.json'
+        moment=dt.datetime.fromisoformat(current['generated_at'])
+        before=moment-dt.timedelta(seconds=1)
+        previous={**previous,'generated_at':before.isoformat(),'forward':journal(None,{},[],before)}
+        previous['service_observations']=observe(None,previous,before)
+        current={**current,'forward':journal(previous['forward'],{},[],moment)}
+        current['service_observations']=observe(previous['service_observations'],current,moment)
+        stage=root/'stage';stage.mkdir(exist_ok=True)
+        path=stage/'current.json';old=stage/'previous.json'
         path.write_text(json.dumps(envelope(current)));old.write_text(json.dumps(envelope(previous)))
+        (root/'latest.json').write_bytes(old.read_bytes())
+        (stage/'service-observations.json').write_text(json.dumps(current['service_observations']))
         with patch('sys.argv',['delivery','--current',str(path),'--previous',str(old),'--repo',str(root)]),patch.object(delivery,'configured',lambda c:('test',) if c=='telegram' else None),patch.object(delivery,'send',send),patch.object(delivery.subprocess,'run',return_value=types.SimpleNamespace(returncode=0)),contextlib.redirect_stdout(io.StringIO()):
             delivery.main()
     def test_real_coordinator_defers_then_sends_without_losing_events(self):

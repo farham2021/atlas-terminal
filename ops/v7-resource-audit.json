@@ -20,6 +20,30 @@
     "failure_retry_seconds": 3600,
     "scope": "Bounded by implementation and tests; other API traffic and provider billing remain outside this measurement"
   },
+  "recovery_sample_20261230_utc": {
+    "observed_date_tehran": "2026-12-31",
+    "scope": "Five related runs on main. Sum of job wall times, including overlap. Artifact sizes from the run inventories at observation. No inference about total storage, billable minutes or quota.",
+    "source": "GitHub Actions GET actions/runs/{run_id}/jobs and /artifacts, attempt 1",
+    "branch_head": "11344ae0be507f595d2d191803dc363dc28b7f7c",
+    "job_columns": ["run_id", "job_id", "name", "started_at", "completed_at", "seconds"],
+    "jobs": [
+      [52823545088, 163515098306, "recover", "2026-12-30T19:28:17Z", "2026-12-30T19:31:32Z", 195],
+      [52823576988, 163515211213, "produce", "2026-12-30T19:28:29Z", "2026-12-30T19:30:30Z", 121],
+      [52823586199, 163515241095, "shadow", "2026-12-30T19:28:33Z", "2026-12-30T19:30:19Z", 106],
+      [52823976980, 163516560980, "radar", "2026-12-30T19:30:49Z", "2026-12-30T19:31:06Z", 17],
+      [52824125729, 163517053359, "contracts", "2026-12-30T19:31:37Z", "2026-12-30T19:32:18Z", 41],
+      [52824125729, 163517498426, "collect", "2026-12-30T19:32:25Z", "2026-12-30T19:33:27Z", 62]
+    ],
+    "artifact_columns": ["run_id", "artifact_id", "size_in_bytes"],
+    "artifacts": [
+      [52823586199, 18270982066, 40033],
+      [52823976980, 18269743805, 3093],
+      [52824125729, 18271655631, 354426]
+    ],
+    "job_seconds": 542,
+    "artifact_bytes": 397552,
+    "pages_project_read": "HTTP 403 on the account referenced by the Pages check. Public deployment and CI evidence only."
+  },
   "limitations": [
     "Account/product usage totals and subscription plans were not readable. Do not infer zero consumption or zero invoice from missing permissions."
   ]

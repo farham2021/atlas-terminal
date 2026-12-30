@@ -1,6 +1,6 @@
 {
   "schema": "ATLAS_V7_ACCEPTANCE_V1",
-  "audit_date_tehran": "2026-12-29",
+  "audit_date_tehran": "2026-12-31",
   "full_mission_approved": false,
   "policy": {
     "real_orders": false,
@@ -23,6 +23,8 @@
       "status": "PARTIAL",
       "verified": [
         "Production branch, deployed commits and Actions inspected",
+        "Dec 30 21:27 UTC. Release 91aca29de233abf883c5c9ca4f09a4a817fc9e4f matched the local build, canonical host and rollback deployment a2f0bcd0-45ce-4402-a664-dd6b1f8dea7a for release.txt, desk HTML and both dashboard scripts. Verified response security headers. Live acceptance 52518328534.",
+        "Recovery 52823545088 and four related runs. Six job durations sum to 542 seconds with overlap. Three artifacts totaled 397552 bytes in the sampled inventories. Scope and job IDs in ops/v7-resource-audit.json. Account usage remains unverified.",
         "2026-12-29 prior release 262c6e1a0792158ede078899154d0635a73fc1d3: canonical site and rollback deployment 786d15d3-7336-409b-9fdb-9fa986cd78b4 matched on release.txt, desk HTML and both dashboard scripts. Live acceptance 52458099826.",
         "GitHub Actions artifact inventory 2026-12-29: 1458 distinct nonexpired artifacts observed at 1301019867 bytes during paginated sampling. Inventory changed during traversal. Not a billing total or proof of free-tier capacity.",
         "Feed clocks and forward journal observed",
@@ -42,6 +44,8 @@
       "status": "PARTIAL",
       "verified": [
         "SHA/stale/rollback gate and bounded verified transport failover",
+        "Dec 30 UTC. Verified five full payload hashes. Sample 402 had BTC/ETH/SOL hourly 19:00, four-hour 16:00 and 250 daily bars each. GRAM stayed WAIT at 196. Effective coverage at publication was 7 observed plus 3 computed. At 21:27 UTC both analytical clocks failed freshness and only 1 of 10 required rates met the age limit.",
+        "Reproduced service transitions 399 through 402 and compared the final sidecar. Observed 135 gaps exceeding 30 minutes in 10 sampled UTC dates. Unobserved intervals do not establish availability. Missing parent and concurrent-reader regression cases fail before publishing or claiming alerts.",
         "Recovery 69644a007b9e830624403d11d32f3c7ea0b220f8, run 52459910127: stale radar already running, separate desk recovery requested after cooldown. Dispatch alone is not a successful publication.",
         "Separate sample counts for BTC/ETH/SOL hourly, four-hour and daily clock checks and at least one current identified 15-minute radar row. No backfill. Feed 60ed7ba24370373dacd557d85db0c160fd4ac7cb at 11:45 UTC had a verified radar file with zero current rows.",
         "Effective Iran FX coverage with explicit direct/computed distinction",
@@ -77,6 +81,7 @@
       "status": "PARTIAL",
       "verified": [
         "Canonical gate checks and reasons",
+        "Sample 402 at publication had 72 matching numeric audits including 3 reproducible frozen inputs and 18 matching selected JEV frames. No certification of source authority or later freshness.",
         "Require measured planned and reference gross and net RR at the policy floor for delivery, displayed reviews and distance-only WAIT diagnostics.",
         "Separate descriptive data quality, confluence and readiness scores",
         "Current closed-timeframe checks; no forced signal",
@@ -100,6 +105,8 @@
       "verified": [
         "2026-12-29 feed 60ed7ba24370373dacd557d85db0c160fd4ac7cb: replayed paper scenario metrics, 7 closed samples, 3 open records, 0 folds of 3 required, 114 settlement-rate observations across 10 record windows. Funding cash and independent holdout remain unverified.",
         "Persistent prospective Forward Paper journal without historical backfill",
+        "Sample 402. Independent decimal recomputation of 12 reference exits across 10 paper records matched 4.96577479 USD scenario costs and -3.75865713 USD realized after those costs. Minimum reference gross and net ratios were 2.34990244 and 2.18344091. Only one record stored the newer reference_rr_net field. No backfill.",
+        "8 closed and 2 open. Reproduced 123 rate observations across the record windows with no verified funding cash amounts. Walk-forward replay had 8 of at least 125 samples and 0 of 3 folds. No independent holdout acceptance.",
         "Partial-exit cash ledger, costs, realized equity/drawdown and Average R reconciliation",
         "Repeated mark idempotence and stale mark rejection",
         "Separate evidence planes and timestamp-normalized walk-forward with input hash",
@@ -167,9 +174,23 @@
     "production_base": "05241f3f04990aa8e6f165baafe6b71790743826",
     "radar_recovery_commit": "d358475df776cf9d10629bf6150d52f58302b20e",
     "radar_recovery_run": 49661824958,
-    "previous_live_acceptance": 52154528173,
+    "previous_live_acceptance": 52518328534,
     "news_change_pr": 48,
-    "python_tests_current": 298,
+    "python_tests_current": 328,
+    "continuity_20261230_utc": {
+      "desk_run": 52824125729,
+      "desk_sample": 402,
+      "desk_generated_at": "2026-12-30T19:33:18.327914+00:00",
+      "desk_parents_oldest_first": ["e2bf6cd24c7c8a910aa3310f8fba35751e24915f","2fc9fde58355fae17fcca0d664ea23e08426557f","67de62a7c5e09131b073881509065e11f3896092"],
+      "feed_columns": ["branch", "commit", "sha256_of_utf8_payload"],
+      "feeds": [
+        ["atlas-jev-feed", "089a93b236f0904ab621ecf4f30b469c83cf5af3", "2801ffaaebef835f27d1fe08e87e22b81c13cac6a83686c69adc2e7c44a2a9cc"],
+        ["atlas-market-radar", "e8756b0fc06d1af17202610818c67146459e8672", "eaa97e73930137d849137bcfe7c8073ea924bb65195122c8f2eae8a121e803f8"],
+        ["atlas-market-shadow", "ebac4a22e9a7cb8d993d4b57030def57509ecb46", "7ee10dac00a6ca33d60bdf79ddf59648db2cf63f2a102f99ef6ba1e153bd5a33"],
+        ["atlas-news-feed", "9610979b4767012586122d0e0f6ed5d815e41c79", "8a9bc957264e5b52d1654bbad4f001dfafd94902e165e266f962259a95641b23"],
+        ["atlas-v61-feed", "91e04a9865bd82881457b17da7fe8232aef5b0f7", "12b359e55f6997956b04ded4c9e066506c89fddb913d59bb794a0d0cd802efb9"]
+      ]
+    },
     "baseline_path": "ops/v7-baseline.json",
     "preview_drill_path": "ops/v7-preview-drill.json",
     "resource_audit_path": "ops/v7-resource-audit.json",

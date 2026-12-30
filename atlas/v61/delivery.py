@@ -3,6 +3,7 @@ import argparse,datetime as dt,json,pathlib,subprocess
 from atlas.v61.analytics import canonical,envelope,unpack,recent,stamp
 from atlas_news_delivery import configured,send
 from atlas.v61.reference_gate import review_current
+from atlas.v61.continuity import check_publication
 
 def candidates(current,previous):
     previous=previous or {};old={r['symbol']:r for r in previous.get('diagnostics',[])};out=[]
@@ -50,8 +51,14 @@ def packets(events,limit=3500):
     return batches
 
 def main():
-    a=argparse.ArgumentParser();a.add_argument('--current',required=True);a.add_argument('--previous');a.add_argument('--repo',required=True);args=a.parse_args();path=pathlib.Path(args.current);p=unpack(json.loads(path.read_text()),'ATLAS_V61_V1',dt.datetime.now(dt.timezone.utc),1800);old={}
-    if args.previous and pathlib.Path(args.previous).exists():old=unpack(json.loads(pathlib.Path(args.previous).read_text()),'ATLAS_V61_V1')
+    a=argparse.ArgumentParser();a.add_argument('--current',required=True);a.add_argument('--previous',required=True);a.add_argument('--repo',required=True);args=a.parse_args();path=pathlib.Path(args.current);p=unpack(json.loads(path.read_text()),'ATLAS_V61_V1',dt.datetime.now(dt.timezone.utc),1800)
+    # The publish worktree is fetched again after the long collection step.
+    # Check its actual parent before claiming an event or contacting any channel.
+    old=check_publication(pathlib.Path(args.previous),pathlib.Path(args.repo),p,dt.datetime.now(dt.timezone.utc))
+    if p['service_observations']['status']=='RECORDING':
+        sidecar=path.with_name('service-observations.json')
+        if not sidecar.is_file() or canonical(json.loads(sidecar.read_bytes()))!=canonical(p['service_observations']):
+            raise ValueError('SERVICE_SIDECAR_MISMATCH')
     root=pathlib.Path(args.repo);claims_path=root/'delivery-claims.json';claims=json.loads(claims_path.read_text()) if claims_path.exists() else {'schema':'ATLAS_V61_DELIVERY_CLAIMS_V1','claims':{}};state={'channels':{},'events':[]};events=candidates(p,old)
     claims['outbox'],expired=queued_events(events,claims.get('outbox'),dt.datetime.now(dt.timezone.utc))
     now=dt.datetime.now(dt.timezone.utc)
