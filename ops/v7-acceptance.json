@@ -23,6 +23,8 @@
       "status": "PARTIAL",
       "verified": [
         "Production branch, deployed commits and Actions inspected",
+        "Dec 31 at 16:25 UTC. Verified c68c78a1091aa587340cf3706733e9a517740c44 on the canonical site and deployment c0fd0391-b707-49e8-b030-060230b22392. Compared release.txt, desk HTML, both scripts and response security headers. Live acceptance 52907809428.",
+        "Seventeen V6.1 runs span 34 successful jobs with 1800 summed wall seconds. Seventeen artifacts totaled 6140495 bytes. Per-run evidence in ops/v7-resource-audit.json. Account usage remains unverified.",
         "Dec 30 21:27 UTC. Release 91aca29de233abf883c5c9ca4f09a4a817fc9e4f matched the local build, canonical host and rollback deployment a2f0bcd0-45ce-4402-a664-dd6b1f8dea7a for release.txt, desk HTML and both dashboard scripts. Verified response security headers. Live acceptance 52518328534.",
         "Recovery 52823545088 and four related runs. Six job durations sum to 542 seconds with overlap. Three artifacts totaled 397552 bytes in the sampled inventories. Scope and job IDs in ops/v7-resource-audit.json. Account usage remains unverified.",
         "2026-12-29 prior release 262c6e1a0792158ede078899154d0635a73fc1d3: canonical site and rollback deployment 786d15d3-7336-409b-9fdb-9fa986cd78b4 matched on release.txt, desk HTML and both dashboard scripts. Live acceptance 52458099826.",
@@ -44,6 +46,8 @@
       "status": "PARTIAL",
       "verified": [
         "SHA/stale/rollback gate and bounded verified transport failover",
+        "Dec 31 UTC. Full payload hashes matched for JEV de31b8a9c7d6179cd14342a68f2c9f5f8b939ea4, radar 09bb84821f5344bed3cfdf8f2292abef85ae7dfa, shadow 2bb0c9107f75b3c499924018b08b688a8fc59988, news 8e4c458014b5b004eb265859a0f7d39719db82e4 and desk ddcb97cf4dcee76687f723c5641423df46e8b34f. BTC, ETH and SOL closed at 16:00 UTC on 1H and 4H and had 250 daily bars each. GRAM had 197 of 220 and remained WAIT. Sample 442 had 7 observed and 3 computed effective rates.",
+        "Replayed 17 service and Forward transitions from sample 425 (197a00dd496a6c8293efc5be261082625a1daeb0) to 442 and matched the final sidecar. Six unobserved intervals exceeded 1800 seconds, the longest was 12532.714 seconds. At publication 15 of 17 market clocks and 12 of 17 radar clocks were current. No continuous SLA conclusion.",
         "Dec 30 UTC. Verified five full payload hashes. Sample 402 had BTC/ETH/SOL hourly 19:00, four-hour 16:00 and 250 daily bars each. GRAM stayed WAIT at 196. Effective coverage at publication was 7 observed plus 3 computed. At 21:27 UTC both analytical clocks failed freshness and only 1 of 10 required rates met the age limit.",
         "Reproduced service transitions 399 through 402 and compared the final sidecar. Observed 135 gaps exceeding 30 minutes in 10 sampled UTC dates. Unobserved intervals do not establish availability. Missing parent and concurrent-reader regression cases fail before publishing or claiming alerts.",
         "Recovery 69644a007b9e830624403d11d32f3c7ea0b220f8, run 52459910127: stale radar already running, separate desk recovery requested after cooldown. Dispatch alone is not a successful publication.",
@@ -81,6 +85,7 @@
       "status": "PARTIAL",
       "verified": [
         "Canonical gate checks and reasons",
+        "Sample 442 at publication. Matched 72 numeric audit reports, reproduced 3 frozen inputs and checked 18 selected JEV frames. Other providers remain outside this result.",
         "Sample 402 at publication had 72 matching numeric audits including 3 reproducible frozen inputs and 18 matching selected JEV frames. No certification of source authority or later freshness.",
         "Require measured planned and reference gross and net RR at the policy floor for delivery, displayed reviews and distance-only WAIT diagnostics.",
         "Separate descriptive data quality, confluence and readiness scores",
@@ -105,6 +110,7 @@
       "verified": [
         "2026-12-29 feed 60ed7ba24370373dacd557d85db0c160fd4ac7cb: replayed paper scenario metrics, 7 closed samples, 3 open records, 0 folds of 3 required, 114 settlement-rate observations across 10 record windows. Funding cash and independent holdout remain unverified.",
         "Persistent prospective Forward Paper journal without historical backfill",
+        "Sample 442. Recalculated gross and net scenario RR minima of 2.34990244 and 2.18344091 across 13 entries. Four entries had a stored net reference. Verified 14 hourly reference exits against archived OKX closes and recomputed 6.72784854 USD in scenario costs and -39.00529632 USD realized PnL before funding. Ten closed and three open. Reproduced 131 rate observations across record windows without settlement cash evidence. Walk-forward had 10 of 125 required samples, zero folds and no independent OOS acceptance.",
         "Sample 402. Independent decimal recomputation of 12 reference exits across 10 paper records matched 4.96577479 USD scenario costs and -3.75865713 USD realized after those costs. Minimum reference gross and net ratios were 2.34990244 and 2.18344091. Only one record stored the newer reference_rr_net field. No backfill.",
         "8 closed and 2 open. Reproduced 123 rate observations across the record windows with no verified funding cash amounts. Walk-forward replay had 8 of at least 125 samples and 0 of 3 folds. No independent holdout acceptance.",
         "Partial-exit cash ledger, costs, realized equity/drawdown and Average R reconciliation",

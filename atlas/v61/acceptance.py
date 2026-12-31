@@ -16,17 +16,15 @@ def forward_blockers(snapshot):
     """Replay reported evidence only. No requests, state transitions or model updates."""
     from atlas.v61.analytics import canonical,performance,walk_forward
     from atlas.v61.funding_history import REFERENCE_FIELDS,reproduce
-    journal=snapshot.get('forward') or {}
-    records=journal.get('records')
+    from atlas.v61.continuity import journal as checked_journal
+    from atlas.v61.forward_audit import verify_hourly_closes,verify_reference
     codes=[]
     try:
+        journal=checked_journal(snapshot,stamp(snapshot['generated_at']))
+        records=journal['records']
         as_of=stamp(journal['generated_at'])
-        if (journal.get('kind')!='FORWARD_PAPER' or journal.get('execution_authorized') is not False
-                or not stamp(journal['started_at'])<=as_of<=stamp(snapshot['generated_at'])
-                or not isinstance(records,list) or len(records)>50000
-                or len({r['id'] for r in records})!=len(records)
-                or any(r.get('kind')!='FORWARD_PAPER' for r in records)):
-            raise ValueError('FORWARD_BOUNDARY')
+        for record in records:
+            verify_reference(record,as_of)
         if not same_metrics(performance(records,journal['initial_capital_usd']),journal['metrics']):
             raise ValueError('FORWARD_METRICS')
         samples=[]
@@ -43,6 +41,12 @@ def forward_blockers(snapshot):
             codes.append('WALK_FORWARD_REPLAY_MISMATCH')
     except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError,IndexError):
         return ['FORWARD_EVIDENCE_INVALID']
+    # The range audit precedes advance(). A new exit can lack matching archived
+    # candles until a later cycle. Keep acceptance pending without blocking collection.
+    try:
+        verify_hourly_closes(records,snapshot.get('replay_audit') or {},as_of)
+    except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError,IndexError):
+        codes.append('FORWARD_CLOSE_EVIDENCE_UNVERIFIED')
     # Recent settlement *rates* are reproducible independently of cash accounting.
     # The historical paper model explicitly lacks assessment exposure and mark prices.
     if records:
@@ -63,19 +67,55 @@ def forward_blockers(snapshot):
             codes.append('FUNDING_CASH_UNVERIFIED')
     return codes
 
-def assess(snapshot,manifest,now):
-    blockers=[]
-    phases=manifest.get('phases',[]) if isinstance(manifest,dict) else []
-    if {p.get('phase') for p in phases}!=set(range(6)) or len(phases)!=6:
+def minimums(bars,rr):
+    return (type(bars) is int and bars>=220 and type(rr) in (int,float)
+            and math.isfinite(rr) and rr>=2)
+
+
+def check_manifest(manifest,blockers):
+    policy=manifest.get('policy')
+    if (manifest.get('schema')!='ATLAS_V7_ACCEPTANCE_V1'
+            or manifest.get('full_mission_approved') is not False or not isinstance(policy,dict)
+            or not minimums(policy.get('minimum_daily_bars'),policy.get('minimum_rr'))
+            or policy.get('real_orders') is not False or policy.get('x')!='DEFERRED'
+            or policy.get('automatic_production_parameter_changes') is not False
+            or policy.get('independent_labs')!='DO_NOT_MUTATE'):
+        blockers.append({'code':'ACCEPTANCE_MANIFEST_INVALID','phase':0})
+    phases=manifest.get('phases')
+    if (not isinstance(phases,list) or len(phases)!=6
+            or any(not isinstance(p,dict) or type(p.get('phase')) is not int for p in phases)
+            or {p['phase'] for p in phases}!=set(range(6))):
         blockers.append({'code':'INCOMPLETE_PHASE_INVENTORY','phase':0})
+        return
     for phase in phases:
-        if phase.get('status')!='VERIFIED':blockers.append({'code':'PHASE_NOT_ACCEPTED','phase':phase.get('phase')})
+        index=phase['phase']
+        if phase.get('status')!='VERIFIED':
+            blockers.append({'code':'PHASE_NOT_ACCEPTED','phase':index})
+        elif not isinstance(phase.get('verified'),list) or not phase['verified']:
+            blockers.append({'code':'PHASE_EVIDENCE_MISSING','phase':index})
         for field in ('open','data_blocked','access_unverified'):
-            for item in phase.get(field,[]):blockers.append({'code':field.upper(),'phase':phase.get('phase'),'detail':item})
-    policy=snapshot.get('policy') or {}
-    if number(policy.get('daily_min_bars')) is None or number(policy['daily_min_bars'])<220 or number(policy.get('rr_min')) is None or number(policy['rr_min'])<2 or policy.get('production_parameter_changes') is not False:
+            items=phase.get(field,[])
+            if not isinstance(items,list):
+                blockers.append({'code':'PHASE_INVENTORY_INVALID','phase':index})
+                continue
+            for item in items:
+                blockers.append({'code':field.upper(),'phase':index,'detail':item})
+
+
+def check_snapshot(snapshot,now,blockers):
+    from atlas.v61.analytics import POLICY
+    if snapshot.get('schema')!='ATLAS_V61_V1':
+        blockers.append({'code':'SNAPSHOT_SCHEMA_INVALID','phase':0})
+    if not recent(snapshot.get('generated_at'),now,1800):
+        blockers.append({'code':'SNAPSHOT_NOT_CURRENT','phase':1})
+    policy=snapshot.get('policy')
+    if (not isinstance(policy,dict) or not minimums(policy.get('daily_min_bars'),policy.get('rr_min'))
+            or policy.get('roundtrip_bps')!=POLICY['roundtrip_bps']
+            or policy.get('production_parameter_changes') is not False):
         blockers.append({'code':'POLICY_NOT_VERIFIED','phase':1})
-    if snapshot.get('execution_authorized') is not False or snapshot.get('x')!='DEFERRED':blockers.append({'code':'OPERATING_CONSTRAINTS','phase':0})
+    if (snapshot.get('mode')!='RESEARCH_AND_FORWARD_PAPER_ONLY'
+            or snapshot.get('execution_authorized') is not False or snapshot.get('x')!='DEFERRED'):
+        blockers.append({'code':'OPERATING_CONSTRAINTS','phase':0})
     for key,ttl in {'market':4500,'radar':1200,'broad':7200,'news':7200}.items():
         health=(snapshot.get('health') or {}).get(key) or {}
         if health.get('status')!='VERIFIED' or not recent(health.get('at'),now,ttl):blockers.append({'code':'FEED_NOT_CURRENT','phase':1,'source':key})
@@ -103,41 +143,52 @@ def assess(snapshot,manifest,now):
                     except (ValueError,TypeError,KeyError,AttributeError,OverflowError):valid=False
                 if not valid:blockers.append({'code':'INDICATOR_AUDIT_NOT_VERIFIED','phase':2,'symbol':market_row.get('symbol'),'market':market_row.get('market'),'timeframe':tf})
     if not numeric or frozen_count==0:blockers.append({'code':'REPRODUCIBLE_INDICATOR_INPUT_MISSING','phase':2})
-    if snapshot.get('schema') == 'ATLAS_V61_V1':
-        from atlas.v61.service_observations import analytical_clocks,verify,observe
-        from atlas.v61.reference_gate import review_current
-        blockers.extend({'code':code,'phase':3} for code in forward_blockers(snapshot))
-        try:
-            state=verify(snapshot.get('service_observations'))
-            if state['latest']!=observe(snapshot,stamp(snapshot.get('generated_at'))):
-                raise ValueError('SERVICE_SAMPLE_MISMATCH')
-        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
-            blockers.append({'code':'SERVICE_HISTORY_NOT_VERIFIED','phase':0})
-        for channel,current in analytical_clocks(snapshot,now).items():
-            if not current:blockers.append({'code':'CLOSED_BARS_NOT_CURRENT','phase':1,'source':channel})
-        for diagnostic in snapshot.get('diagnostics') or []:
-            if diagnostic.get('state')=='REVIEW' and not review_current(diagnostic,snapshot,now):
-                blockers.append({'code':'REVIEW_EVIDENCE_INVALID','phase':2,'symbol':diagnostic.get('symbol')})
-        source=(snapshot.get('health',{}).get('market') or {}).get('at')
-        if not stamp(source) or stamp(source) < boundary(now,'1H'):
-            blockers.append({'code':'JEV_PREVIOUS_HOUR','phase':1})
-        audit=snapshot.get('jev_reconciliation') or {}
-        expected={(b.get('symbol'),tf) for b in snapshot.get('mtf',[])
-                  if b.get('market')=='PERPETUAL' for tf in ('1H','4H','1D')}
-        verified={(r.get('symbol'),r.get('timeframe')) for r in audit.get('rows',[])
-                  if r.get('timeframe') in ('1H','4H','1D') and r.get('status')=='MATCH'
-                  and stamp(r.get('closed_at'))==boundary(now,r['timeframe'])
-                  and r.get('bars')==250 and r.get('failed_fields')==[]}
-        if (not expected or expected!=verified or len(audit.get('rows',[]))!=len(expected)
-                or audit.get('status')!='MATCH_FOR_SELECTED_FRAMES'
-                or not source or source!=audit.get('source_at') or audit.get('execution_authorized') is not False):
-            blockers.append({'code':'JEV_SELECTED_FRAMES_NOT_RECONCILED','phase':2})
+    from atlas.v61.service_observations import analytical_clocks,verify,observe
+    from atlas.v61.reference_gate import review_current
+    blockers.extend({'code':code,'phase':3} for code in forward_blockers(snapshot))
+    try:
+        state=verify(snapshot.get('service_observations'))
+        if state['latest']!=observe(snapshot,stamp(snapshot.get('generated_at'))):
+            raise ValueError('SERVICE_SAMPLE_MISMATCH')
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+        blockers.append({'code':'SERVICE_HISTORY_NOT_VERIFIED','phase':0})
+    for channel,current in analytical_clocks(snapshot,now).items():
+        if not current:blockers.append({'code':'CLOSED_BARS_NOT_CURRENT','phase':1,'source':channel})
+    for diagnostic in snapshot.get('diagnostics') or []:
+        if diagnostic.get('state')=='REVIEW' and not review_current(diagnostic,snapshot,now):
+            blockers.append({'code':'REVIEW_EVIDENCE_INVALID','phase':2,'symbol':diagnostic.get('symbol')})
+    source=(snapshot.get('health',{}).get('market') or {}).get('at')
+    if not stamp(source) or stamp(source) < boundary(now,'1H'):
+        blockers.append({'code':'JEV_PREVIOUS_HOUR','phase':1})
+    audit=snapshot.get('jev_reconciliation') or {}
+    expected={(b.get('symbol'),tf) for b in snapshot.get('mtf',[])
+              if b.get('market')=='PERPETUAL' for tf in ('1H','4H','1D')}
+    verified={(r.get('symbol'),r.get('timeframe')) for r in audit.get('rows',[])
+              if r.get('timeframe') in ('1H','4H','1D') and r.get('status')=='MATCH'
+              and stamp(r.get('closed_at'))==boundary(now,r['timeframe'])
+              and r.get('bars')==250 and r.get('failed_fields')==[]}
+    if (not expected or expected!=verified or len(audit.get('rows',[]))!=len(expected)
+            or audit.get('status')!='MATCH_FOR_SELECTED_FRAMES'
+            or not source or source!=audit.get('source_at') or audit.get('execution_authorized') is not False):
+        blockers.append({'code':'JEV_SELECTED_FRAMES_NOT_RECONCILED','phase':2})
     learning=snapshot.get('learning') or {}
     if learning.get('status')!='RESEARCH_CANDIDATE' or len(learning.get('folds',[]))<3 or not learning.get('input_sha256'):
         blockers.append({'code':'OOS_EVIDENCE_INSUFFICIENT','phase':3})
     if ((learning.get('independent_holdout') or {}).get('status')!='PASSED'
-            or (learning.get('guardrails') or {}).get('independent_holdout_still_required') is True):
+            or (learning.get('guardrails') or {}).get('independent_holdout_still_required') is not False):
         blockers.append({'code':'INDEPENDENT_HOLDOUT_NOT_PASSED','phase':3})
     if learning.get('production_parameters_changed') is not False: blockers.append({'code':'PARAMETER_MUTATION','phase':3})
     if (snapshot.get('forward') or {}).get('metrics',{}).get('reconciliation')!='PASS':blockers.append({'code':'JOURNAL_NOT_RECONCILED','phase':3})
+
+
+def assess(snapshot,manifest,now):
+    blockers=[]
+    manifest=manifest if isinstance(manifest,dict) else {}
+    snapshot=snapshot if isinstance(snapshot,dict) else {}
+    for check,args,code in ((check_manifest,(manifest,),'ACCEPTANCE_MANIFEST_INVALID'),
+                            (check_snapshot,(snapshot,now),'SNAPSHOT_EVIDENCE_INVALID')):
+        try:
+            check(*args,blockers)
+        except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError,IndexError):
+            blockers.append({'code':code,'phase':0})
     return {'schema':'ATLAS_V7_ACCEPTANCE_REPORT_V1','evaluated_at':now.isoformat(),'status':'NOT_ACCEPTED' if blockers else 'READY_FOR_FINAL_REVIEW','full_mission_approved':False,'blockers':blockers,'blocker_count':len(blockers),'phase_inventory_date':manifest.get('audit_date_tehran') if isinstance(manifest,dict) else None,'scope':'Software readiness and supplied evidence only. No profit guarantee, trade authorization or automatic deployment approval.'}

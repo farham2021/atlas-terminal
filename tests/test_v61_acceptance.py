@@ -11,9 +11,11 @@ class MissionAcceptance(unittest.TestCase):
         from copy import deepcopy
         journal=new_journal(as_of-dt.timedelta(days=1))
         r=record()
-        r.update(realized_pnl=0.,qty=1.,costs=0.,fills=[])
+        r.update(realized_pnl=0.,qty=1.,remaining_qty=1.,costs=0.,fills=[],sl=r['initial_sl'],
+                 tp1_taken=False,cost_model=dict(roundtrip_bps=18,funding='NOT_OBSERVED_NOT_ZERO',
+                                                 not_actual_fills=True))
         journal.update(records=[r],generated_at=as_of.isoformat(),metrics=performance([r],1000.))
-        s=dict(generated_at=as_of.isoformat(),forward=journal,funding_history=run(r=r),
+        s=dict(execution_authorized=False,generated_at=as_of.isoformat(),forward=journal,funding_history=run(r=r),
                learning=walk_forward([],as_of=as_of))
         self.assertEqual(forward_blockers(s),['FUNDING_CASH_UNVERIFIED'])
         for key,value in [('status','RESEARCH_CANDIDATE'),('input_sha256','a'*64),('folds',[{}, {}, {}])]:
@@ -51,10 +53,54 @@ class MissionAcceptance(unittest.TestCase):
                  'learning':{'status':'RESEARCH_CANDIDATE','folds':[{}, {}, {}],'input_sha256':'test-only','independent_holdout':{'status':'PASSED'},'production_parameters_changed':False},
                  'forward':{'metrics':{'reconciliation':'PASS'}}},
                 {'phases':[{'phase':i,'status':'VERIFIED'} for i in range(6)]})
-    def test_complete_supplied_evidence_is_reviewable_not_auto_approved(self):
-        snapshot,manifest=self.complete_evidence();r=assess(snapshot,manifest,N)
-        self.assertEqual(r['blockers'],[]);self.assertEqual(r['status'],'READY_FOR_FINAL_REVIEW')
-        self.assertFalse(r['full_mission_approved'])
+    def test_missing_or_legacy_schema_cannot_skip_runtime_evidence(self):
+        # The old fixture looked complete only because it omitted the schema.
+        snapshot,manifest=self.complete_evidence()
+        for schema in (None,'LEGACY','ATLAS_V61_V1'):
+            if schema:snapshot['schema']=schema
+            report=assess(snapshot,manifest,N)
+            codes={b['code'] for b in report['blockers']}
+            self.assertEqual(report['status'],'NOT_ACCEPTED')
+            self.assertFalse(report['full_mission_approved'])
+            self.assertEqual('SNAPSHOT_SCHEMA_INVALID' in codes,schema!='ATLAS_V61_V1')
+            self.assertTrue({'SERVICE_HISTORY_NOT_VERIFIED','FORWARD_EVIDENCE_INVALID',
+                             'JEV_SELECTED_FRAMES_NOT_RECONCILED','CLOSED_BARS_NOT_CURRENT',
+                             'INDEPENDENT_HOLDOUT_NOT_PASSED','PHASE_EVIDENCE_MISSING'}<=codes)
+    def test_manifest_policy_and_phase_types_are_explicit(self):
+        import json
+        from pathlib import Path
+        manifest=json.loads((Path(__file__).resolve().parents[1]/'ops/v7-acceptance.json').read_text())
+        def codes(m):return {b['code'] for b in assess({},m,N)['blockers']}
+        self.assertNotIn('ACCEPTANCE_MANIFEST_INVALID',codes(manifest))
+        for change in (dict(minimum_rr=1.99),dict(minimum_rr='2'),dict(minimum_daily_bars=219),
+                       dict(real_orders=0),dict(x='ON'),dict(automatic_production_parameter_changes=True),
+                       dict(independent_labs=None)):
+            self.assertIn('ACCEPTANCE_MANIFEST_INVALID',
+                          codes(dict(manifest,policy={**manifest['policy'],**change})))
+        for change in (dict(schema=''),dict(full_mission_approved=True),dict(policy=[])):
+            self.assertIn('ACCEPTANCE_MANIFEST_INVALID',codes({**manifest,**change}))
+        for bad in (None,{},[{},1],[dict(phase=False)]+manifest['phases'][1:],
+                    [manifest['phases'][1]]+manifest['phases'][1:]):
+            self.assertIn('INCOMPLETE_PHASE_INVENTORY',codes(dict(manifest,phases=bad)))
+        manifest['phases'][0]['open']=None
+        self.assertIn('PHASE_INVENTORY_INVALID',codes(manifest))
+    def test_snapshot_boundaries_and_malformed_nested_data(self):
+        s,m=self.complete_evidence()
+        s.update(schema='ATLAS_V61_V1',generated_at=N.isoformat(),mode='RESEARCH_AND_FORWARD_PAPER_ONLY')
+        def codes(**change):return {b['code'] for b in assess({**s,**change},m,N)['blockers']}
+        self.assertFalse({'POLICY_NOT_VERIFIED','OPERATING_CONSTRAINTS','SNAPSHOT_NOT_CURRENT'} & codes())
+        for change in (dict(rr_min=float('nan')),dict(rr_min='2'),dict(rr_min=1.99),
+                       dict(daily_min_bars=220.),dict(daily_min_bars=219),dict(roundtrip_bps=0)):
+            self.assertIn('POLICY_NOT_VERIFIED',codes(policy={**s['policy'],**change}))
+        for change in (dict(mode='LIVE'),dict(execution_authorized=0),dict(x=None)):
+            self.assertIn('OPERATING_CONSTRAINTS',codes(**change))
+        for delay in (-1,1801):
+            self.assertIn('SNAPSHOT_NOT_CURRENT',codes(generated_at=(N-dt.timedelta(seconds=delay)).isoformat()))
+        for change in (dict(mtf=[None]),dict(health=[1]),dict(fx={'rows':None})):
+            self.assertIn('SNAPSHOT_EVIDENCE_INVALID',codes(**change))
+        for flag in (None,0,'false',True):
+            s['learning']['guardrails']={'independent_holdout_still_required':flag}
+            self.assertIn('INDEPENDENT_HOLDOUT_NOT_PASSED',codes())
     def test_clocks_are_recomputed_and_assessment_does_not_mutate_trade_gate(self):
         import copy
         snapshot,manifest=self.complete_evidence();before=copy.deepcopy(snapshot)

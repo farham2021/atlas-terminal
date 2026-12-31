@@ -2,6 +2,7 @@
 import json
 
 from atlas.v61.analytics import POLICY, boundary, canonical, stamp, unpack
+from atlas.v61.forward_audit import verify_reference
 from atlas.v61.reference_gate import REQUIRED_CHECKS, positive_real
 from atlas.v61.service_observations import restore, safe_advance
 
@@ -88,6 +89,7 @@ def check_forward(previous, current, now):
                 or (row.get('cost_model') or {}).get('roundtrip_bps') != POLICY['roundtrip_bps']
                 or stamp(row.get('entry_reference_at')) != boundary(stamp(row['entered_at']), '1H')):
             raise ValueError('FORWARD_ENTRY_EVIDENCE')
+        verify_reference(row, stamp(new['generated_at']))
     for before, after in zip(old['records'], new['records']):
         if before['id'] != after['id']:
             raise ValueError('FORWARD_RECORD_REPLACED')
@@ -120,6 +122,7 @@ def check_forward(previous, current, now):
                     or (mark == prior and before.get('last_mark_price') != after.get('last_mark_price'))
                     or (mark > prior and mark != boundary(stamp(new['generated_at']), '1H'))):
                 raise ValueError('FORWARD_MARK_ROLLBACK')
+        verify_reference(after, stamp(new['generated_at']))
 
 
 def check_publication(previous_path, root, current, now):
