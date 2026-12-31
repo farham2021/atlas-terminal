@@ -1,5 +1,5 @@
 {
-  "reason": "Recovery only: payload older than 60 minutes; BTC/ETH/SOL 1H and 4H candles stale after 10-minute grace; SHA-256 unverified.",
-  "requested_at": "2026-12-30T13:45:35.000Z",
+  "reason": "Recovery only: payload older than 60 minutes; primary 1H candles stale after grace; SHA-256 unverified.",
+  "requested_at": "2026-12-31T02:45:35.000Z",
   "mode": "existing-read-only-feed"
 }
