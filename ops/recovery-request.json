@@ -1,5 +1,5 @@
 {
-  "reason": "Recovery only: payload older than 60 minutes; primary 1H/4H candles stale after grace; SHA-256 unverified.",
-  "requested_at": "2026-12-31T04:45:35.000Z",
+  "reason": "Recovery only: payload or primary candle stale after grace; SHA-256 unverified.",
+  "requested_at": "2027-01-01T14:46:44.260Z",
   "mode": "existing-read-only-feed"
 }
