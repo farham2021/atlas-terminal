@@ -1,4 +1,6 @@
 """Zero-cost public snapshot coordinator and isolated journal single writer."""
+import sys
+import time
 import argparse,concurrent.futures,datetime as dt,hashlib,json,pathlib,re,urllib.request,urllib.parse,xml.etree.ElementTree as ET
 from atlas.v61.analytics import *
 from atlas.v61.forward import advance
@@ -160,6 +162,8 @@ def run(now,prior=None,selection=None):
             risk=r['qty']*abs(r['entry']-r['initial_sl'])
             if risk>0:samples.append({'id':r['id'],'decision_at':r['entered_at'],'label_end':r['closed_at'],'net_r':r['realized_pnl']/risk,'cost_r':r['costs']/risk,'kind':'FORWARD_PAPER'})
     learning=walk_forward(samples,as_of=decision_now)
+    # Finish the blocking calendar request before rechecking radar and sealing UTC clocks.
+    calendar_events=economic_events(market,now)
     feeds['radar'],transport['radar']=radar_refresh.recheck(feeds.get('radar'),transport.get('radar'),dt.datetime.now(UTC))
     completed=dt.datetime.now(UTC)
     category_evidence['status']='VERIFIED' if valid_groups(category_evidence,completed) else 'UNAVAILABLE'
@@ -178,7 +182,7 @@ def run(now,prior=None,selection=None):
         if key in transport:health[key]=source_health(feeds.get(key),transport[key],completed,FEEDS[key][3])
     if feeds.get('news',{}).get('generated_at')!=transport.get('news',{}).get('last_payload_at'):
         health['news']=source_health(feeds.get('news'),{'last_success_at':feeds.get('news',{}).get('generated_at'),'last_source':'EXISTING_PUBLIC_NEWS_AGENTS'},completed,FEEDS['news'][3])
-    result={'component_health':components(market,completed,translated),'reliability_version':'v7-transport-1','transport':transport,'schema':SCHEMA,'generated_at':completed.isoformat(),'collection_started_at':now.isoformat(),'version':'6.1','mode':'RESEARCH_AND_FORWARD_PAPER_ONLY','execution_authorized':False,'policy':POLICY,'health':health,'universe':u,'fx':fx,'diagnostics':diagnostics,'mtf':mtf,'correlation':corr,'regime':feeds['broad'].get('regime') or {'label':'UNAVAILABLE'},'meme_alt_radar':meme_radar(feeds['broad'],dex),'iran_scores':scores,'opportunity_ranking':ranked[:50],'news':translated,'news_source_health':feeds['news'].get('health') or {},'x':'DEFERRED','translation_cache':translation_cache,'forward':journal,'evidence_planes':{'forward':{'mode':'FORWARD_PAPER','started_at':journal['started_at'],'records':len(journal['records'])},'backtest':market.get('oos_baseline') or {'status':'UNAVAILABLE'},'shadow':{'branch':'atlas-market-shadow','mode':'READ_ONLY','evaluation':feeds['broad'].get('evaluation'),'generated_at':feeds['broad'].get('generated_at')},'independent_labs':{'mode':'READ_ONLY','imported':[],'reason':'No unverified provenance imported; independent repositories are never mutated.'}},'learning':learning,'competition_lab':{'environment':'ISOLATED_RESEARCH','production_parameters_changed':False,'strategies':[{'name':'EMA trend + RSI pullback','status':'CANONICAL_OBSERVED','evidence':'JEV'},{'name':'Breakout + flow + depth','status':'SHADOW_ONLY','evidence':'atlas-market-radar'},{'name':'Adaptive risk weights','status':learning['status'],'evidence':learning['parameter_version']}],'ranking_basis':'No cross-plane performance aggregation; insufficient OOS remains unranked'},'economic_calendar':economic_events(market,now),'wait_root_causes':{'confirmed_signal_contract':'Legacy signal list requires CONFIRMED lifecycle and calibrated confidence; JEV emits RESEARCH_ONLY and confidence=null. This intentionally cannot produce confirmed production signals.','venue_safety':'Gate-only fallback may be OBSERVATION_ONLY until venue-specific setup and OOS evidence are established.','daily_history':'220 contiguous daily bars required unchanged.','closed_bar_clock':'Snapshot recency does not guarantee current 1H/4H closed bars.'},'delivery':prior.get('delivery') or {'channels':{}},'source_selector_version':'v61-sources-1'}
+    result={'component_health':components(market,completed,translated),'reliability_version':'v7-transport-1','transport':transport,'schema':SCHEMA,'generated_at':completed.isoformat(),'collection_started_at':now.isoformat(),'version':'6.1','mode':'RESEARCH_AND_FORWARD_PAPER_ONLY','execution_authorized':False,'policy':POLICY,'health':health,'universe':u,'fx':fx,'diagnostics':diagnostics,'mtf':mtf,'correlation':corr,'regime':feeds['broad'].get('regime') or {'label':'UNAVAILABLE'},'meme_alt_radar':meme_radar(feeds['broad'],dex),'iran_scores':scores,'opportunity_ranking':ranked[:50],'news':translated,'news_source_health':feeds['news'].get('health') or {},'x':'DEFERRED','translation_cache':translation_cache,'forward':journal,'evidence_planes':{'forward':{'mode':'FORWARD_PAPER','started_at':journal['started_at'],'records':len(journal['records'])},'backtest':market.get('oos_baseline') or {'status':'UNAVAILABLE'},'shadow':{'branch':'atlas-market-shadow','mode':'READ_ONLY','evaluation':feeds['broad'].get('evaluation'),'generated_at':feeds['broad'].get('generated_at')},'independent_labs':{'mode':'READ_ONLY','imported':[],'reason':'No unverified provenance imported; independent repositories are never mutated.'}},'learning':learning,'competition_lab':{'environment':'ISOLATED_RESEARCH','production_parameters_changed':False,'strategies':[{'name':'EMA trend + RSI pullback','status':'CANONICAL_OBSERVED','evidence':'JEV'},{'name':'Breakout + flow + depth','status':'SHADOW_ONLY','evidence':'atlas-market-radar'},{'name':'Adaptive risk weights','status':learning['status'],'evidence':learning['parameter_version']}],'ranking_basis':'No cross-plane performance aggregation; insufficient OOS remains unranked'},'economic_calendar':calendar_events,'wait_root_causes':{'confirmed_signal_contract':'Legacy signal list requires CONFIRMED lifecycle and calibrated confidence; JEV emits RESEARCH_ONLY and confidence=null. This intentionally cannot produce confirmed production signals.','venue_safety':'Gate-only fallback may be OBSERVATION_ONLY until venue-specific setup and OOS evidence are established.','daily_history':'220 contiguous daily bars required unchanged.','closed_bar_clock':'Snapshot recency does not guarantee current 1H/4H closed bars.'},'delivery':prior.get('delivery') or {'channels':{}},'source_selector_version':'v61-sources-1'}
 
     result['near_entry']=near_entries(result,completed)
     result['jev_reconciliation']=jev_audit
@@ -200,16 +204,35 @@ def run(now,prior=None,selection=None):
     result['mission_acceptance']=assess(result,manifest,completed)
     return result
 
+def peak_rss_kib():
+    """Peak RSS of this process. Only report where ru_maxrss has known KiB units."""
+    if sys.platform == 'linux':
+        try:
+            import resource
+            return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        except (ImportError, AttributeError, OSError):
+            pass
+    return None
+
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--previous');parser.add_argument('--output',required=True);parser.add_argument('--symbols',default='BTC,ETH,SOL,DOGE,XRP,BNB');args=parser.parse_args();prior={}
+    started=time.perf_counter_ns()
+    cpu_start=time.process_time_ns()
     now=dt.datetime.now(UTC)
     if args.previous is not None:
         # A failed read of a durable journal must never look like a first run.
         previous=pathlib.Path(args.previous)
         prior=read_parent(previous,now)
         prior['service_observations']=service_parent(prior,previous.parent,now)
-    p=run(now,prior,args.symbols.split(','));pathlib.Path(args.output).write_text(canonical(envelope(p)),encoding='utf8')
+    p=run(now,prior,args.symbols.split(','))
+    output=pathlib.Path(args.output)
+    envelope_bytes=output.write_bytes(canonical(envelope(p)).encode('utf8'))
+    service_bytes=0
     if p['service_observations'].get('status')=='RECORDING':
-        pathlib.Path(args.output).with_name('service-observations.json').write_text(canonical(p['service_observations']),encoding='utf8')
-    print(canonical({'status':'COLLECTED','generated_at':p['generated_at'],'health':p['health'],'global_top50':len(p['universe']['global_top50']),'fx_effective':p['fx']['effective'],'forward_records':len(p['forward']['records']),'mtf_ok':sum(x['status']=='OK' for r in p['mtf'] for x in r['timeframes'].values()),'production_parameters_changed':False}))
+        service_bytes=output.with_name('service-observations.json').write_bytes(canonical(p['service_observations']).encode('utf8'))
+    # Local CI measurements only. Delivery, provider quotas and billing are outside this scope.
+    usage={'scope':'BEFORE_DELIVERY','wall_ms':(time.perf_counter_ns()-started)//1_000_000,
+           'cpu_ms':(time.process_time_ns()-cpu_start)//1_000_000,'process_peak_rss_kib':peak_rss_kib(),
+           'envelope_bytes':envelope_bytes,'service_bytes':service_bytes}
+    print(canonical({'status':'COLLECTED','collector_usage':usage,'generated_at':p['generated_at'],'health':p['health'],'global_top50':len(p['universe']['global_top50']),'fx_effective':p['fx']['effective'],'forward_records':len(p['forward']['records']),'mtf_ok':sum(x['status']=='OK' for r in p['mtf'] for x in r['timeframes'].values()),'production_parameters_changed':False}))
 if __name__=='__main__':main()

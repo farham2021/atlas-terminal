@@ -48,7 +48,7 @@ class MissionAcceptance(unittest.TestCase):
         return ({'mtf':[{'symbol':'CI_ONLY','market':'PERPETUAL','timeframes':{'1H':observed}}],'policy':dict(POLICY),'execution_authorized':False,'x':'DEFERRED',
                  'category_evidence':{'groups':{k:{'ids':['fixture-only'],'received_at':N.isoformat()} for k in ('stablecoins','wrapped-tokens')}},
                  'health':{k:{'status':'VERIFIED','at':N.isoformat()} for k in ('market','radar','broad','news')},
-                 'universe':{'global_top50':[{'global_rank':i,'price_status':'OBSERVED','price_at':N.isoformat()} for i in range(1,51)]},
+                 'universe':{'global_top50':[{'id':str(i),'global_rank':i,'price_usd':1.,'price_status':'OBSERVED','price_at':N.isoformat()} for i in range(1,51)]},
                  'fx':{'rows':[{'covers':k,'data_class':'OBSERVED','price_toman':1,'captured_at':N.isoformat()} for k in FX_REQUIRED]},
                  'learning':{'status':'RESEARCH_CANDIDATE','folds':[{}, {}, {}],'input_sha256':'test-only','independent_holdout':{'status':'PASSED'},'production_parameters_changed':False},
                  'forward':{'metrics':{'reconciliation':'PASS'}}},
@@ -120,6 +120,36 @@ class MissionAcceptance(unittest.TestCase):
     def test_aggregate_fx_count_is_not_row_evidence(self):
         r=assess({'fx':{'effective':10,'rows':[]}}, {},N)
         self.assertTrue(any(b['code']=='EFFECTIVE_FX_INCOMPLETE' for b in r['blockers']))
+    def test_price_coverage_requires_unique_members_and_current_numeric_quotes(self):
+        snapshot,manifest=self.complete_evidence()
+        snapshot['generated_at']=N.isoformat()
+        rows=snapshot['universe']['global_top50']
+        original=rows[0]
+        def blocked():
+            return 'GLOBAL_RANK_OR_PRICE_COVERAGE' in {b['code'] for b in assess(snapshot,manifest,N+dt.timedelta(seconds=2))['blockers']}
+        self.assertFalse(blocked())
+        for change in [dict(global_rank=True),dict(global_rank=2),dict(id='2'),dict(id=' '),
+                       dict(price_at=(N+dt.timedelta(seconds=1)).isoformat()),
+                       dict(price_at=(N-dt.timedelta(seconds=3599)).isoformat()),
+                       *(dict(price_usd=v) for v in (None,0,-1,'2',True,float('inf'),float('nan')))]:
+            with self.subTest(change=change):
+                rows[0]={**original,**change}
+                self.assertTrue(blocked())
+    def test_effective_rates_must_be_valid_at_publication_and_review(self):
+        snapshot,manifest=self.complete_evidence()
+        snapshot['generated_at']=N.isoformat()
+        row=snapshot['fx']['rows'][1]
+        row.update(data_class='COMPUTED',inputs_at=[N.isoformat(),'2026-12-14'])
+        def blocked():
+            return 'EFFECTIVE_FX_INCOMPLETE' in {b['code'] for b in assess(snapshot,manifest,N+dt.timedelta(seconds=2))['blockers']}
+        self.assertFalse(blocked())
+        for value in ('2026-12-13','2026-12-19','2026-11-31',None,
+                      (N-dt.timedelta(seconds=7199)).isoformat(),(N+dt.timedelta(seconds=1)).isoformat()):
+            row['inputs_at']=[value]
+            self.assertTrue(blocked())
+        row.pop('inputs_at')
+        row['captured_at']=(N+dt.timedelta(seconds=1)).isoformat()
+        self.assertTrue(blocked())
     def test_candidate_learning_never_substitutes_for_independent_holdout(self):
         s={'learning':{'status':'RESEARCH_CANDIDATE','folds':[{}, {}, {}],'input_sha256':'test','production_parameters_changed':False}}
         r=assess(s,{},N)

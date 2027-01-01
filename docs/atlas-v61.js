@@ -103,12 +103,13 @@ function observedRadar(p,now){
  return r.rows;
 }
 function currentView(p,now=Date.now(),cached=false){
- const live=!cached&&fresh(p,now),u={...p.universe},fx={...p.fx};
+ const live=!cached&&fresh(p,now),published=Date.parse(p.generated_at),u={...p.universe},fx={...p.fx};
  const accepted=new Set(),direct=new Set();
  fx.rows=(fx.rows||[]).map(r=>{
   if(!['OBSERVED','COMPUTED'].includes(r.data_class))return r;
   if(!pos(r.price_toman))return {...r,data_class:'INVALID'};
-  if(!live||!within(r.captured_at,now,7200)||!Array.isArray(r.inputs_at??[])||!(r.inputs_at??[]).every(t=>fxInputOk(t,now)))
+  const inputs=r.inputs_at===undefined?[]:r.inputs_at;
+  if(!live||!Array.isArray(inputs)||![published,now].every(at=>within(r.captured_at,at,7200)&&inputs.every(t=>fxInputOk(t,at))))
     return {...r,data_class:'STALE'};
   if(FX_KEYS.has(r.covers)){accepted.add(r.covers);if(r.data_class==='OBSERVED')direct.add(r.covers)}
   return r;
@@ -133,10 +134,14 @@ function currentView(p,now=Date.now(),cached=false){
  });
  const reviews=new Set(diagnostics.filter(r=>r.state==='REVIEW').map(r=>r.symbol));
  for(const k of ['global_top50','tradable_top50','perpetual_top50','opportunity_top50']){
-  u[k]=(u[k]||[]).map(r=>r.price_status==='OBSERVED'&&live&&pos(r.price_usd)&&within(r.price_at,now,3600)?r:
+  u[k]=(u[k]||[]).map(r=>r.price_status==='OBSERVED'&&live&&pos(r.price_usd)&&within(r.price_at,published,3600)&&within(r.price_at,now,3600)?r:
     {...r,price_usd:null,price_status:r.price_status==='INVALID'?'INVALID':'STALE'});
  }
- u.fresh_global_prices=u.global_top50.filter(r=>r.price_status==='OBSERVED').length;
+ const members=u.global_top50;
+ const distinct=members.every(r=>Number.isInteger(r.global_rank)&&r.global_rank>=1&&r.global_rank<=50&&typeof r.id==='string'&&r.id.trim())&&
+   new Set(members.map(r=>r.global_rank)).size===members.length&&new Set(members.map(r=>r.id.trim())).size===members.length;
+ u.global_member_count=distinct?members.length:null;
+ u.fresh_global_prices=distinct?members.filter(r=>r.price_status==='OBSERVED').length:null;
  u.opportunity_top50=u.opportunity_top50.filter(r=>r.price_status==='OBSERVED'&&reviews.has(r.symbol));
  const news=(p.news||[]).map(r=>live&&r.news_freshness==='FRESH'&&within(r.published_at,now,7200)?r:{...r,news_freshness:'STALE_OR_UNKNOWN'});
  const radar=p.fast_radar;
@@ -277,7 +282,10 @@ function render(){if(watermark){const now=Date.now();data=currentView(watermark,
  const clocks=data.analytical_clocks;
  $('v61-status').textContent+=' · کندل ۱ و ۴ ساعتهٔ BTC، ETH و SOL '+(clocks.market?'به‌روز':'تأیید نشد')+
   ' · رادار ۱۵ دقیقه '+(clocks.radar?data.fast_radar.rows.length+' از '+data.fast_radar.targeted+' ردیف به‌روز':'تأیید نشد');
- const u=data.universe||{};metrics($('v61-overview-metrics'),[['رژیم مشاهده‌شده',data.regime?.label||'ناموجود'],['Global Top 50',(u.global_top50||[]).length+'/50'],['قیمت تازه جهانی',u.fresh_global_prices+'/50'],['ایران: مستقیم / مؤثر',data.fx.direct+'/10 · '+data.fx.effective+'/10'],['بررسی پژوهشی معتبر',fresh(data)&&!cached?data.diagnostics.filter(r=>r.state==='REVIEW').length:0],['ردیف Forward Paper',data.forward.records.length]]);
+ const u=data.universe||{},live=!cached&&fresh(data);
+ const coverage=count=>Number.isInteger(count)?count+'/50':'تأیید نشد';
+ const prices=live?coverage(u.fresh_global_prices):'STALE',ranks=coverage(u.global_member_count);
+ metrics($('v61-overview-metrics'),[['رژیم مشاهده‌شده',data.regime?.label||'ناموجود'],['رتبه‌های جهانی',ranks],['قیمت تازه جهانی',prices],['ایران: مستقیم / مؤثر',live?data.fx.direct+'/10 · '+data.fx.effective+'/10':'STALE'],['بررسی پژوهشی معتبر',live?data.diagnostics.filter(r=>r.state==='REVIEW').length:0],['ردیف Forward Paper',data.forward.records.length]]);
  $('v61-overview-note').textContent='فهرست‌های بازار، دادهٔ مشاهده‌شده و تصمیم پژوهشی مستقل‌اند. ثبت ژورنال از '+time(data.forward.started_at)+' آغاز شده؛ سابقهٔ شش‌ماههٔ قبلی ساخته نشده است.';
  renderUniverse();renderGates();renderMtf();renderPerformance();renderNews();
  renderFastRadar();
@@ -296,7 +304,7 @@ function render(){if(watermark){const now=Date.now();data=currentView(watermark,
  const select=$('v61-symbol');if(!Array.from(select.options).some(o=>o.value===symbol))select.append(el('option',symbol));
  select.value=symbol;$('v61-market').value=parent==='paperChart'?'PERPETUAL':'SPOT';
 }render()};target.append(b)}
- $('v61-header-status').textContent='V7 · جهانی '+(u.global_top50||[]).length+'/50 · ایران مؤثر '+data.fx.effective+'/10'+(cached||!fresh(data)?' · STALE':'');
+ $('v61-header-status').textContent=live?'V7 · قیمت تازه '+prices+' · رتبه '+ranks+' · ایران مؤثر '+data.fx.effective+'/10':'V7 · STALE · قیمت و نرخ جاری تأیید نشد';
 }
 root.AtlasV61Public={snapshot:()=>watermark&&!cached&&fresh(watermark)?currentView(watermark):null};
 async function refresh(){if(busy)return;busy=true;$('v61-refresh').disabled=true;try{const {raw,payload:p,provider,failures}=await readVerified(root.fetch.bind(root),root.crypto,watermark);data=p;watermark=p;cached=false;route=provider;error=failures.length?'مسیر پشتیبان فعال شد · '+failures.join(' · '):'';try{localStorage.setItem('atlas_v61_public_cache',raw)}catch{}const selected=$('v61-symbol').value,choices=[...new Set(p.mtf.map(x=>x.symbol))];if(/^[A-Z0-9]{2,20}$/.test(selected)&&!choices.includes(selected))choices.push(selected);$('v61-symbol').replaceChildren(...choices.map(x=>{const o=el('option',x);o.value=x;return o}));if(choices.includes(selected))$('v61-symbol').value=selected;}catch(e){error=String(e.message);cached=!!data}finally{busy=false;$('v61-refresh').disabled=false;render();doc.dispatchEvent(new Event('atlas-v61-update'))}}

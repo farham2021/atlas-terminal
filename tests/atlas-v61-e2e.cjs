@@ -7,7 +7,9 @@ async function main(){
  state.health={...state.health,radar:{status:'VERIFIED',at:now,sla_seconds:1200}};
  state.fast_radar={status:'CURRENT',mode:'SHADOW_OBSERVATION_ONLY',execution_authorized:false,generated_at:now,targeted:1,rows:[{symbol:'TEST',contract:'TEST-USDT',venue:'CI_ONLY',closed_at:close15,close:123.45,rvol:1.2}]};
  Object.assign(state.fast_radar,{observed:1,expected_close:close15,checked_at:now});
- state.universe.global_top50.push({symbol:'OLDTEST',global_rank:9,price_usd:111.259,price_at:new Date(Date.now()-3700000).toISOString(),price_status:'OBSERVED'});
+ state.universe.global_top50[0].id='fixture-8';
+ state.universe.global_top50.push({id:'fixture-9',symbol:'OLDTEST',global_rank:9,price_usd:111.259,price_at:new Date(Date.now()-3700000).toISOString(),price_status:'OBSERVED'});
+ state.universe.global_top50.push({id:'fixture-10',symbol:'FRESH',global_rank:10,price_usd:12,price_at:now,price_status:'OBSERVED'});
  state.mtf=[{symbol:'BTC',market:'PERPETUAL',timeframes:{'1H':{status:'OK',timeframe:'1H',source:'CI_ONLY',closed_at:new Date(Date.parse(now)-7200000).toISOString(),rsi14:88.164}},derivatives:{instrument:'BTC-USDT-SWAP',source:'OKX_SWAP',status:'AVAILABLE',
   funding_observed_at:new Date(Date.parse(now)-901000).toISOString(),funding_rate_pct:1.2345,funding_status:'FRESH',
   oi_at:now,open_interest_usd:7141,open_interest_status:'FRESH'}}];
@@ -19,6 +21,7 @@ async function main(){
  await page.route('**/*',route=>{const url=route.request().url();if(url.includes('/atlas-v61-feed/latest.json')&&width===390)return route.abort();
  if(url.includes('/atlas-v61-feed/latest.json')||url.includes('@atlas-v61-feed/latest.json'))return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(wrapped),headers:{'Access-Control-Allow-Origin':'*'}});if(!url.startsWith(base))return route.abort();return route.continue()});await page.goto(base+'/desk/');await page.locator('#v61-header-status').click();await page.locator('#v61-status').filter({hasText:'SHA-256'}).waitFor();assert.match(await page.locator('#atlas-v7-release').innerText(),/ATLAS PRO V7/);
  assert.match(await page.locator('#v61-status').innerText(),width===390?/jsDelivr/:/GitHub/);
+ assert.match(await page.locator('#v61-header-status').innerText(),/قیمت تازه 1\/50 · رتبه 3\/50 · ایران مؤثر 0\/10/);
  assert.match(await page.locator('#v61-status').innerText(),/SOL تأیید نشد.*رادار ۱۵ دقیقه 1 از 1 ردیف به‌روز/);
  await page.locator('#v61-nav [data-pane="mtf"]').click();
  const derivatives=page.locator('#v7-observed-derivatives');

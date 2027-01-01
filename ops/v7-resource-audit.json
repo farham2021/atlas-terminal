@@ -73,6 +73,28 @@
     "artifact_bytes": 6140495,
     "pages_project_read": "HTTP 403 for the project in the Pages check. Only the public deployment was verified."
   },
+  "forward_sample_20270101_utc": {
+    "scope": "Twelve successful V6.1 runs on main from 07:03 to 11:57 UTC. Each collect interval contains the corresponding latest.json commit timestamp. Job wall seconds include overlap. Inventory sizes cover these artifacts alone.",
+    "source": "GitHub Actions GET actions/runs/{run_id}/jobs and /artifacts plus the atlas-v61-feed/latest.json commit history.",
+    "columns": ["sample", "run_id", "contracts_job", "contracts_seconds", "collect_job", "collect_seconds", "artifact_id", "artifact_bytes", "feed_commit"],
+    "runs": [
+      [470, 53104332567, 164444018571, 65, 164444408739, 70, 18387277372, 339667, "f5f45f188f8e63d27d76f58aadf14cf7cdd98b8f"],
+      [471, 53104647509, 164445002441, 45, 164445279718, 57, 18386479419, 357603, "701185e972d2fda0712537be669e1821c1e03917"],
+      [472, 53104885240, 164445752079, 42, 164446012042, 55, 18388140548, 357758, "b6d7792e5d31fac59332ed8046ea43d629cdd423"],
+      [473, 53108609331, 164457280973, 44, 164457545435, 57, 18388789756, 364666, "a6332bef299270bc8c25bf1d3c2451593dd1941d"],
+      [474, 53110024974, 164461679403, 51, 164461961792, 109, 18389484056, 362307, "1b78b86a0de2f30105f6efc4a895e88f90d4544f"],
+      [475, 53111381359, 164465889790, 314, 164467646587, 64, 18390347603, 364416, "441848556948692f473c8a3a77b1937845f1770e"],
+      [476, 53111415645, 164468043252, 53, 164468365343, 53, 18390491740, 362192, "37f29f07113e6f180286d25379dfdc4abbd50c7e"],
+      [477, 53120868742, 164495598717, 34, 164495804160, 62, 18393304017, 353127, "37b6d350dc05cd7b754e73ccb2918adc87c5b24d"],
+      [478, 53121172382, 164496549740, 43, 164496829244, 54, 18394481600, 353006, "c5196d01e04134a7a8a32bec7b61427c9ce19e4a"],
+      [479, 53124593270, 164507290141, 54, 164507617214, 61, 18394953341, 363785, "bd8ca533836c69adac35d4422016c83a1f0d297a"],
+      [480, 53132028519, 164530525363, 430, 164532990719, 63, 18398702100, 362711, "6ff41fdbced9056bf34672bc3e5da6eba761d996"],
+      [481, 53134857265, 164539322197, 58, 164539672564, 53, 18399164991, 363330, "1a4263489208d82d7481ba3fb6b693d9c382593f"]
+    ],
+    "job_seconds": 1991,
+    "artifact_bytes": 4304568,
+    "pages_project_read": "HTTP 403 for the project referenced by the production Pages check. No account usage or billing conclusion."
+  },
   "limitations": [
     "Account/product usage totals and subscription plans were not readable. Do not infer zero consumption or zero invoice from missing permissions."
   ]

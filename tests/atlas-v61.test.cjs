@@ -44,7 +44,7 @@ test('both transports reject rollback, stale and invalid data without leaking er
 });
 function display(){
  const market={status:'VERIFIED',at:ago(0)};
- const quote={symbol:'TEST',price_at:ago(3599),price_status:'OBSERVED',price_usd:80};
+ const quote={id:'test',global_rank:1,symbol:'TEST',price_at:ago(3599),price_status:'OBSERVED',price_usd:80};
  const row={covers:'USD_IRR',price_toman:123,captured_at:ago(7199),data_class:'OBSERVED'};
  const review={state:'REVIEW',source_at:ago(0),reference_at:ago(0),reference_rr_net:2,rr_net_scenario:2.1,execution_authorized:false,symbol:'TEST',reasons:[],
    remaining:[],reference_price:100,entry_distance_pct:0,rr_gross:2.4,reference_rr_gross:2.3,
@@ -54,6 +54,24 @@ function display(){
   diagnostics:[review],opportunity_ranking:[review],fast_radar:{mode:'SHADOW_OBSERVATION_ONLY',status:'CURRENT',execution_authorized:false,generated_at:ago(0),
    checked_at:ago(0),expected_close:ago(0),targeted:1,observed:1,rows:[{symbol:'TEST',venue:'CI_ONLY',contract:'TEST-USDT',closed_at:ago(0),close:80}]}};
 }
+test('duplicate identities or ranks cannot inflate either global coverage count',()=>{
+ for(const change of [{id:'test'},{global_rank:1},{id:' '},{global_rank:true},{global_rank:51}]){
+  const x=display(),rows=x.universe.global_top50;
+  rows.push({...rows[0],id:'other',global_rank:2,...change});
+  const u=P.currentView(x,now).universe;
+  assert.equal(u.global_member_count,null);
+  assert.equal(u.fresh_global_prices,null);
+ }
+});
+test('timestamps after publication cannot mature into valid prices or effective rates',()=>{
+ const x=display();
+ x.universe.global_top50[0].price_at=ago(-1);
+ x.fx.rows[0].captured_at=ago(-1);
+ x.fx.rows[1].inputs_at=[ago(-1)];
+ const view=P.currentView(x,now+1000);
+ assert.equal(view.universe.fresh_global_prices,0);
+ assert.equal(view.fx.effective,0);
+});
 test('row prices, FX and news expire independently, global ranks retained and hash input unchanged',()=>{
  const x=display(),before=JSON.stringify(x);
  const good=P.currentView(x,now);assert.equal(good.universe.fresh_global_prices,1);

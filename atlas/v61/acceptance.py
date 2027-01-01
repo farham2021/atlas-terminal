@@ -1,4 +1,5 @@
 """Mission readiness assessment. Never a trade gate or automatic release approval."""
+import datetime as dt
 import math
 from atlas.v61.analytics import recent,number,positive,FX_REQUIRED,boundary,stamp,TF
 
@@ -102,6 +103,49 @@ def check_manifest(manifest,blockers):
                 blockers.append({'code':field.upper(),'phase':index,'detail':item})
 
 
+def global_coverage(rows,published,now):
+    if not published or not isinstance(rows,list) or len(rows)!=50:
+        return False
+    ids=set()
+    ranks=set()
+    for row in rows:
+        if not isinstance(row,dict):
+            return False
+        rank=row.get('global_rank')
+        ident=row.get('id')
+        price=row.get('price_usd')
+        if (type(rank) is not int or not 1<=rank<=50 or rank in ranks
+                or not isinstance(ident,str) or not ident.strip() or ident.strip() in ids
+                or row.get('price_status')!='OBSERVED' or type(price) not in (int,float) or not positive(price)
+                or not all(recent(row.get('price_at'),at,3600) for at in (published,now))):
+            return False
+        ranks.add(rank)
+        ids.add(ident.strip())
+    return True
+
+
+def current_rate(row,published,now):
+    price=row.get('price_toman')
+    inputs=row.get('inputs_at',[])
+    if (not published or row.get('data_class') not in ('OBSERVED','COMPUTED')
+            or type(price) not in (int,float) or not positive(price) or not isinstance(inputs,list)):
+        return False
+    for at in (published,now):
+        if not recent(row.get('captured_at'),at,7200):
+            return False
+        for source in inputs:
+            if isinstance(source,str) and len(source)==10:
+                try:
+                    day=dt.date.fromisoformat(source)
+                except ValueError:
+                    return False
+                if day.isoformat()!=source or not 0<=(at.date()-day).days<=4:
+                    return False
+            elif not recent(source,at,7200):
+                return False
+    return True
+
+
 def check_snapshot(snapshot,now,blockers):
     from atlas.v61.analytics import POLICY
     if snapshot.get('schema')!='ATLAS_V61_V1':
@@ -122,9 +166,10 @@ def check_snapshot(snapshot,now,blockers):
     universe=snapshot.get('universe') or {};rows=universe.get('global_top50') or []
     from atlas.v61.eligibility import valid_groups
     if not valid_groups(snapshot.get('category_evidence'),now):blockers.append({'code':'CATEGORY_EVIDENCE_NOT_CURRENT','phase':1})
-    if len(rows)!=50 or {r.get('global_rank') for r in rows}!=set(range(1,51)) or any(r.get('price_status')!='OBSERVED' or not recent(r.get('price_at'),now,3600) for r in rows):
+    published=stamp(snapshot.get('generated_at'))
+    if not global_coverage(rows,published,now):
         blockers.append({'code':'GLOBAL_RANK_OR_PRICE_COVERAGE','phase':1})
-    fx=snapshot.get('fx') or {};covered={r.get('covers') for r in fx.get('rows',[]) if r.get('data_class') in ('OBSERVED','COMPUTED') and positive(r.get('price_toman')) and recent(r.get('captured_at'),now,7200)}
+    fx=snapshot.get('fx') or {};covered={r.get('covers') for r in fx.get('rows',[]) if current_rate(r,published,now)}
     if not set(FX_REQUIRED)<=covered:blockers.append({'code':'EFFECTIVE_FX_INCOMPLETE','phase':1})
     numeric=[];frozen_count=0
     from atlas.v61.indicator_audit import reproduce as reproduce_indicators,FIELDS
