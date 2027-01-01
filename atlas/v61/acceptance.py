@@ -42,10 +42,9 @@ def forward_blockers(snapshot):
             codes.append('WALK_FORWARD_REPLAY_MISMATCH')
     except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError,IndexError):
         return ['FORWARD_EVIDENCE_INVALID']
-    # The range audit precedes advance(). A new exit can lack matching archived
-    # candles until a later cycle. Keep acceptance pending without blocking collection.
+    # Missing pre-decision candles remain pending, even for an offline recomputation.
     try:
-        verify_hourly_closes(records,snapshot.get('replay_audit') or {},as_of)
+        verify_hourly_closes(records,snapshot.get('replay_audit') or {},as_of,stamp(snapshot['generated_at']))
     except (ValueError,TypeError,KeyError,AttributeError,ArithmeticError,IndexError):
         codes.append('FORWARD_CLOSE_EVIDENCE_UNVERIFIED')
     # Recent settlement *rates* are reproducible independently of cash accounting.
@@ -54,6 +53,7 @@ def forward_blockers(snapshot):
         bundle=snapshot.get('funding_history') or {}
         try:
             if not (bundle['original_journal_mutated'] is False and bundle['execution_authorized'] is False
+                    and stamp(bundle['as_of'])<=as_of
                     and stamp(bundle['as_of'])<=stamp(bundle['generated_at'])<=stamp(snapshot['generated_at'])):
                 raise ValueError('FUNDING_BOUNDARY')
             for r in records[-20:]:

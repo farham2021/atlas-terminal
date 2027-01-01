@@ -51,10 +51,37 @@ def analytical_clocks(snapshot,now):
     result['radar']=True  # At least one identified, current observation, not full coverage.
     return result
 
+def _verify_latest(point,day,at):
+    duration=point.get('collector_duration_seconds')
+    if duration is not None and (type(duration) not in (int,float) or not math.isfinite(duration) or duration<0):
+        raise ValueError('SERVICE_DURATION')
+    channels=point.get('channels')
+    if not isinstance(channels,dict) or set(channels)!=set(CHANNEL_SLA):
+        raise ValueError('SERVICE_LATEST_CHANNELS')
+    for name,ttl in CHANNEL_SLA.items():
+        row=channels[name]
+        if not isinstance(row,dict) or row.get('sla_seconds')!=ttl:
+            raise ValueError('SERVICE_LATEST_SLA')
+        source=stamp(row.get('source_at'))
+        age=(at-source).total_seconds() if source else None
+        if ((row.get('source_at') is not None and not source)
+                or canonical(row.get('age_seconds'))!=canonical(age)):
+            raise ValueError('SERVICE_LATEST_AGE')
+        expected='TIME_UNVERIFIED' if age is None or age<0 else 'FRESH' if age<=ttl else 'STALE'
+        status=row.get('status')
+        # An unavailable channel can retain a previous clock. Never promote it from age alone.
+        if status not in ('UNAVAILABLE',expected) or day['channels'][name][status]<1:
+            raise ValueError('SERVICE_LATEST_STATUS')
+
 def verify(value):
     if not isinstance(value,dict) or value.get('schema')!=SCHEMA or value.get('status')!='RECORDING':raise ValueError('SERVICE_HISTORY_SCHEMA')
     body={k:v for k,v in value.items() if k!='sha256'}
     if digest(body)!=value.get('sha256'):raise ValueError('SERVICE_HISTORY_HASH')
+    parent=value.get('parent_state_sha256')
+    if parent is not None and (not isinstance(parent,str) or len(parent)!=64 or any(c not in '0123456789abcdef' for c in parent)):
+        raise ValueError('SERVICE_PARENT_HASH')
+    if value.get('execution_authorized') is not False or value.get('full_mission_approved') is not False:
+        raise ValueError('SERVICE_SCOPE')
     start=stamp(value.get('started_at'));last=stamp(value.get('last_observed_at'))
     if start is None or last is None or start>last or value.get('retention_days')!=RETENTION_DAYS:raise ValueError('SERVICE_HISTORY_CLOCK')
     days=value.get('days')
@@ -76,15 +103,19 @@ def verify(value):
         for stats in day['channels'].values():
             if set(stats)!=set(STATES) or any(type(v) is not int or v<0 for v in stats.values()) or sum(stats.values())!=day['cycles']:raise ValueError('SERVICE_STATE_COUNTS')
         if type(day.get('gap_events')) is not int or not 0<=day['gap_events']<=day['cycles'] or not isinstance(day.get('max_gap_seconds'),(int,float)) or isinstance(day['max_gap_seconds'],bool) or not math.isfinite(day['max_gap_seconds']) or day['max_gap_seconds']<0:raise ValueError('SERVICE_GAP_COUNT')
+        if (day['gap_events']>0)!=(day['max_gap_seconds']>1800):
+            raise ValueError('SERVICE_GAP_CLOCK')
     if dates!=sorted(set(dates)):raise ValueError('SERVICE_DAY_ORDER')
     if dates[-1]!=last.date() or dates[0]<last.date()-dt.timedelta(days=RETENTION_DAYS-1):raise ValueError('SERVICE_RETENTION')
     latest=value.get('latest') or {}
     if stamp(latest.get('observed_at'))!=last or digest({k:v for k,v in latest.items() if k!='observation_sha256'})!=latest.get('observation_sha256'):raise ValueError('SERVICE_LATEST_HASH')
+    _verify_latest(latest,days[-1],last)
     if 'analytical_clocks' in latest:
         flags=latest['analytical_clocks']
         counts=days[-1].get('analytical_clocks')
         if not (counts and isinstance(flags,dict) and set(flags)=={'market','radar'}
-                and all(type(v) is bool and 0<=counts[k]-int(v)<counts['samples'] for k,v in flags.items())):
+                and all(type(v) is bool and 0<=counts[k]-int(v)<counts['samples']
+                        and (not v or latest['channels'][k]['status']=='FRESH') for k,v in flags.items())):
             raise ValueError('SERVICE_CLOCK_LATEST')
     if value.get('summary')!=_summary(days):raise ValueError('SERVICE_SUMMARY_MISMATCH')
     return body

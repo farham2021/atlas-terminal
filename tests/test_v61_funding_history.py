@@ -14,6 +14,20 @@ def run(r=None,prev=None,now=N,read=None):
  r=r or record();return collect({'records':[r]},prev,legacy(r),now,read or reader(),clock=lambda:now)
 
 class FundingHistory(unittest.TestCase):
+ def test_new_entry_waits_and_same_window_close_reuses_only_actual_rates(self):
+  def denied(*args):self.fail('unnecessary provider call')
+  new=record();new['entered_at']=N.isoformat()
+  waiting=run(r=new,read=denied)['results']['CI_ONLY']
+  self.assertEqual(waiting['status'],'AWAITING_SETTLED_CUTOFF')
+  self.assertNotIn('funding_cost_usd',waiting)
+  previous=run()
+  closed=record();closed.update(status='CLOSED',closed_at=N.replace(minute=0).isoformat())
+  updated=run(r=closed,prev=previous,read=denied)
+  self.assertEqual(updated['requests_used'],0)
+  self.assertEqual(updated['inputs'],previous['inputs'])
+  self.assertEqual(updated['results']['CI_ONLY']['reference_record']['status'],'CLOSED')
+  self.assertIsNone(reproduce(updated,'CI_ONLY')['funding_cost_usd'])
+  self.assertEqual(previous['results']['CI_ONLY']['reference_record']['status'],'OPEN')
  def test_actual_zero_is_observed_not_replaced_by_predicted_rate(self):
   self.assertEqual(actual_rate({'realizedRate':'0','fundingRate':'0.99'}),0)
   for v in ('',None,'nan','inf',True):

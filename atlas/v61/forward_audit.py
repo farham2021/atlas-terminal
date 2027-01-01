@@ -98,7 +98,7 @@ def verify_reference(row, as_of):
         raise ValueError('FORWARD_UNREALIZED_REPLAY')
 
 
-def verify_hourly_closes(records, bundle, as_of):
+def verify_hourly_closes(records, bundle, as_of, published=None):
     """Bind reference prices to the existing frozen candles. No extra provider calls."""
     from atlas.v61.replay_audit import HOUR, URL, VERSION, record_fingerprint, reproduce
 
@@ -107,16 +107,25 @@ def verify_hourly_closes(records, bundle, as_of):
             continue
         if (bundle.get('schema') != VERSION or bundle.get('mode') != 'READ_ONLY_RESEARCH'
                 or bundle.get('execution_authorized') is not False
-                or bundle.get('original_journal_mutated') is not False
-                or not stamp(bundle['as_of']) <= stamp(bundle['generated_at']) <= as_of):
+                or bundle.get('original_journal_mutated') is not False):
+            raise ValueError('FORWARD_OHLC_BOUNDARY')
+        # A report may be recomputed after the decision. Its actual candle receipts
+        # and the collection cutoff must still precede the decision (see reproduce).
+        if 'inputs_collected_at' in bundle:
+            if not (published and stamp(bundle['as_of']) == as_of <= stamp(bundle['generated_at']) <= published):
+                raise ValueError('FORWARD_OHLC_BOUNDARY')
+        elif not stamp(bundle['as_of']) <= stamp(bundle['generated_at']) <= as_of:
             raise ValueError('FORWARD_OHLC_BOUNDARY')
         result = bundle['results'][row['id']]
-        if result['record_sha256'] != record_fingerprint(row):
+        if result.get('record_sha256') != record_fingerprint(row):
             raise ValueError('FORWARD_OHLC_RECORD')
         reproduce(bundle, row['id'])
         evidence = bundle['inputs'][result['input_sha256']]
         if evidence.get('timeframe') != '1H' or evidence.get('provider_url') != URL:
             raise ValueError('FORWARD_OHLC_SOURCE')
+        received = stamp(evidence['received_at'])
+        if not received or not evidence['bars'] or evidence['bars'][-1][0]+HOUR > int(received.timestamp()*1000):
+            raise ValueError('FORWARD_OHLC_RECEIPT')
         closes = {opened+HOUR: close for opened, _, _, _, close in evidence['bars']}
         observations = [(f['at'], f['price']) for f in row['fills']]
         observations.append((row['last_mark_at'], row['last_mark_price']))

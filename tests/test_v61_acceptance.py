@@ -18,6 +18,9 @@ class MissionAcceptance(unittest.TestCase):
         s=dict(execution_authorized=False,generated_at=as_of.isoformat(),forward=journal,funding_history=run(r=r),
                learning=walk_forward([],as_of=as_of))
         self.assertEqual(forward_blockers(s),['FUNDING_CASH_UNVERIFIED'])
+        later=as_of+dt.timedelta(seconds=5)
+        future={**s,'generated_at':later.isoformat(),'funding_history':run(r=r,now=later)}
+        self.assertIn('FUNDING_RATE_EVIDENCE_INCOMPLETE',forward_blockers(future))
         for key,value in [('status','RESEARCH_CANDIDATE'),('input_sha256','a'*64),('folds',[{}, {}, {}])]:
             altered=deepcopy(s);altered['learning'][key]=value
             self.assertIn('WALK_FORWARD_REPLAY_MISMATCH',forward_blockers(altered))

@@ -12,7 +12,7 @@ from atlas.v61.reference_gate import near_entries
 from atlas.v61.acceptance import assess
 from atlas.v61.service_observations import safe_advance as record_service_observation
 from atlas.v61.eligibility import collect as collect_eligibility,valid_groups
-from atlas.v61.replay_audit import collect as collect_replay_audit
+from atlas.v61.replay_audit import collect as collect_replay_audit,bind_journal
 from atlas.v61.fx_recovery import recover as recover_fx,combine as combine_fx
 from atlas.v61.indicator_audit import reconcile as reconcile_indicators
 from atlas.v61.funding_history import collect as collect_funding
@@ -139,7 +139,6 @@ def run(now,prior=None,selection=None):
     try:replay_provenance=json.loads((pathlib.Path(__file__).resolve().parents[2]/'ops/v7-replay-provenance.json').read_text())
     except (OSError,ValueError):replay_provenance={}
     replay_audit=collect_replay_audit(prior.get('forward') or {},prior.get('replay_audit'),replay_provenance,dt.datetime.now(UTC),get)
-    funding_history=collect_funding(prior.get('forward') or {},prior.get('funding_history'),replay_provenance,dt.datetime.now(UTC),get)
     recovered_fx,fx_recovery=recover_fx((market.get('iran') or {}).get('fx',[]),prior.get('fx'),references,dt.datetime.now(UTC),get,prior.get('fx_recovery'))
     decision_now=dt.datetime.now(UTC)
     try:
@@ -152,6 +151,9 @@ def run(now,prior=None,selection=None):
     jev_audit=jev_reconciliation.assess_inputs(market,mtf,decision_now)
     diagnostics=jev_reconciliation.checked_decisions(market,jev_audit,decision_now)
     journal=advance(prior.get('forward'),market,diagnostics,decision_now)
+    replay_audit=bind_journal(replay_audit,journal,replay_provenance,decision_now)
+    # Funding is read-only and uses the frozen decision cutoff, including any exit this cycle.
+    funding_history=collect_funding(journal,prior.get('funding_history'),replay_provenance,decision_now,get)
     from atlas.v61.news import translate_events
     translated,translation_cache=translate_events(feeds['news'].get('events',[]),prior.get('translation_cache'),now)
     iran=market.get('iran') or {};scores=[iran_score(x,now) for x in iran.get('items',[])]

@@ -1,6 +1,6 @@
 {
   "schema": "ATLAS_V7_ACCEPTANCE_V1",
-  "audit_date_tehran": "2027-01-01",
+  "audit_date_tehran": "2027-01-02",
   "full_mission_approved": false,
   "policy": {
     "real_orders": false,
@@ -23,6 +23,7 @@
       "status": "PARTIAL",
       "verified": [
         "Production branch, deployed commits and Actions inspected",
+        "Jan 1, 22:29 UTC. Matched release 1412b81d4912fa8f5196b73d1d33dcc5e19789f1 and four desk assets on the canonical domain and Pages deployment f001dc9b-079e-404a-bbad-8f7661d32ae7. Live acceptance 53136523920 passed. Sampled 25 runs on main in ops/v7-resource-audit.json with 1125682 ms of collector time, 36700 ms of CPU time and peak process RSS 84872 KiB. Account totals remain unverified.",
         "Jan 1 UTC. Canonical release.txt and four desk assets matched 4ef203fa24ceae4f3478c4e7d6875e7c81535ec4, Pages deployment 72f02a9d-bb6c-4161-8aa5-2749c82657cc and successful live check 53000772975. Twelve subsequent main collector runs accounted for 1991 total job seconds and 4304568 artifact bytes in ops/v7-resource-audit.json. Account-level usage remains unverified.",
         "Dec 31 at 16:25 UTC. Verified c68c78a1091aa587340cf3706733e9a517740c44 on the canonical site and deployment c0fd0391-b707-49e8-b030-060230b22392. Compared release.txt, desk HTML, both scripts and response security headers. Live acceptance 52907809428.",
         "Seventeen V6.1 runs span 34 successful jobs with 1800 summed wall seconds. Seventeen artifacts totaled 6140495 bytes. Per-run evidence in ops/v7-resource-audit.json. Account usage remains unverified.",
@@ -47,6 +48,8 @@
       "status": "PARTIAL",
       "verified": [
         "SHA/stale/rollback gate and bounded verified transport failover",
+        "Jan 1, 22:27 UTC. Verified full payload SHA-256 for JEV 01141d8100eb168392a7ec66b98efafce0fdd927, radar 14af705833bdf2ace289240f9794fea0cc79760b, broad b69b7b1713841e7f5743e3837fc4d2a02c09cc30, news 766787acfd6b4c4c693cb2a87aeb31f93894ea91 and V6.1 17d707af836526f5b4f301cf34ac4e2a1a5967fb. At sample 507 BTC, ETH and SOL had 22:00 hourly, 20:00 four-hour and 250 daily bars. GRAM remained at 198. All 50 prices and seven direct plus three computed rates were current at publication.",
+        "Replayed all 25 service and Forward transitions from 482 (f7383e3b7e57e20bf2d0413e0be6c6a748e79c9a) through 507 with a matching final sidecar. Market clocks passed 23 and radar 21 of the 25 new observations. Eight gaps exceeded 1800 seconds, longest 5832.97375 seconds. No uptime extrapolation.",
         "Jan 1 UTC. Recomputed full payload SHA-256 for JEV 6400ed2549bc7cb13bd251c79910d81de39d39a0, radar d0d28da6b740aa85ed9686f8945353dfb5552788, broad b9cee5c4ee97d472a5531c00241f2d5339b01e38, news 918c2a0e374f610de2fc672abd5f6f2dc6a972ab and V6.1 1a4263489208d82d7481ba3fb6b693d9c382593f. At sample 481, BTC/ETH/SOL closed 11:00 hourly and 08:00 four-hour bars with 250 daily bars each. GRAM had 198. The 50 ranks had 49 fresh quotes. FIGR_HELOC retained rank 8 with a stale price. Seven direct and three computed rates were current at publication.",
         "Replayed 12 service and Forward transitions from 469 (ab3496a5e2b497e6785b76ecd6c8f2b5b5b75298) through 481. The final sidecar matched. The first interval was 11652.821184 seconds. Across 12 sampled UTC days the ledger had 159 gaps over 30 minutes. No continuous uptime inferred.",
         "Dec 31 UTC. Full payload hashes matched for JEV de31b8a9c7d6179cd14342a68f2c9f5f8b939ea4, radar 09bb84821f5344bed3cfdf8f2292abef85ae7dfa, shadow 2bb0c9107f75b3c499924018b08b688a8fc59988, news 8e4c458014b5b004eb265859a0f7d39719db82e4 and desk ddcb97cf4dcee76687f723c5641423df46e8b34f. BTC, ETH and SOL closed at 16:00 UTC on 1H and 4H and had 250 daily bars each. GRAM had 197 of 220 and remained WAIT. Sample 442 had 7 observed and 3 computed effective rates.",
@@ -88,6 +91,7 @@
       "status": "PARTIAL",
       "verified": [
         "Canonical gate checks and reasons",
+        "Sample 507. Retrieved 18648 closed OHLCV rows at the original cutoffs from 70 OKX and two Gate spot or perpetual series, using Gate spot for XRP 1H and BNB 15M. Reproduced 72 input hashes, 704 numerical values and 16 expected unavailable values. Matched 18 selected JEV frames. This is same-venue reproducibility.",
         "Sample 481. Rechecked 72 numerical audit reports, including three reproducible frozen inputs and 18 matching selected JEV frames. This does not establish independent provider accuracy.",
         "Sample 442 at publication. Matched 72 numeric audit reports, reproduced 3 frozen inputs and checked 18 selected JEV frames. Other providers remain outside this result.",
         "Sample 402 at publication had 72 matching numeric audits including 3 reproducible frozen inputs and 18 matching selected JEV frames. No certification of source authority or later freshness.",
@@ -112,6 +116,9 @@
       "phase": 3,
       "status": "PARTIAL",
       "verified": [
+        "Sample 507. Retrieved 1004 matching hourly candles across 14 Forward windows and 139 actual settlement rates for nine swaps. Repriced 18 exit legs at 18 bps round trip. Scenario costs were 8.41566747 USD and realized net before funding was -10.79241457 USD. Gross and net reference RR minima were 2.34990244 and 2.18344091. Five records had stored net reference RR. Eleven closed labels of 125, three open records and zero of three folds. Settlement cash remains unknown.",
+        "Immutable offline replay of 482 through 507. Binding the journal to already collected candles resolved the ADA close at 486 and the DOGE partial exit at 501. The new ADA reference at 492 must await the first eligible settlement cutoff. Original publications and cash assumptions were preserved.",
+        "Checked legacy run 52285257459, artifact 18045228182, SHA-256 0436c58d40b08b37b522300a63d01933a07f75fe472d223919f4148a61baae3f. Verified the strategy fingerprint against commit 2ac8e216360d48bfbda47abf528ace842770df5c. Recomputed 35, 39 and 32 trades in the three test windows. The scalar oos_start of 2026-06-28 omits the first two windows and 74 trades. All 106 rows use scenario funding. Excluded from V7 independent holdout evidence.",
         "Sample 481. Recomputed gross and net reference RR minima 2.34990244 and 2.18344091 for 13 paper records from their levels. Four had stored net reference RR. The 16 exit legs including partial exits reproduced 7.66164003 USD of modeled costs and -19.14666486 USD realized before funding. Verified 137 rate events and no settlement cash amounts. Ten closed labels out of 125 required, zero of three folds and no independent OOS acceptance.",
         "2026-12-29 feed 60ed7ba24370373dacd557d85db0c160fd4ac7cb: replayed paper scenario metrics, 7 closed samples, 3 open records, 0 folds of 3 required, 114 settlement-rate observations across 10 record windows. Funding cash and independent holdout remain unverified.",
         "Persistent prospective Forward Paper journal without historical backfill",

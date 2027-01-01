@@ -71,6 +71,25 @@ class BarObservations(unittest.TestCase):
   self.assertTrue({'SERVICE_HISTORY_NOT_VERIFIED','CLOSED_BARS_NOT_CURRENT','REVIEW_EVIDENCE_INVALID'}<=codes(N))
 
 class ServiceObservations(unittest.TestCase):
+ def test_resealed_latest_must_match_source_clocks_day_and_scope(self):
+  from atlas.v61.service_observations import digest
+  for mutation in ('ttl','age','status','duration','channel','gap','permission','parent'):
+   with self.subTest(mutation=mutation):
+    x=advance(None,snapshot(),N);x.pop('sha256')
+    point=x['latest'];row=point['channels']['market']
+    if mutation=='ttl':row['sla_seconds']+=1
+    elif mutation=='age':row['age_seconds']+=1
+    elif mutation=='status':row['status']='UNAVAILABLE'
+    elif mutation=='duration':point['collector_duration_seconds']=-1
+    elif mutation=='channel':del point['channels']['news']
+    elif mutation=='gap':
+     x['days'][0]['max_gap_seconds']=1801
+     x['summary']['max_gap_seconds']=1801
+    elif mutation=='permission':x['execution_authorized']=True
+    else:x['parent_state_sha256']='bad-digest'
+    point.pop('observation_sha256')
+    point['observation_sha256']=digest(point)
+    with self.assertRaisesRegex(ValueError,'SERVICE_'):verify(seal(x))
  def test_first_real_sample_never_backfills_past_days_or_approves_mission(self):
   x=advance(None,snapshot(),N);m=summarize(x)
   self.assertEqual(x['started_at'],N.isoformat());self.assertEqual(m['retained_cycles'],1);self.assertEqual(len(x['days']),1);self.assertFalse(x['full_mission_approved']);self.assertFalse(x['execution_authorized'])

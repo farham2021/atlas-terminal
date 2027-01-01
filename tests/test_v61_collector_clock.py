@@ -38,7 +38,11 @@ class CollectorClock(unittest.TestCase):
             mock(patch.object(collector, 'recover_fx', return_value=({'rows': []}, {})))
             mock(patch.object(collector, 'confirm_hour_rollover', return_value=({}, {})))
             request_calendar = mock(patch.object(collector, 'economic_events', side_effect=calendar))
+            funding = mock(patch.object(collector, 'collect_funding', wraps=collector.collect_funding))
             snapshot = collector.run(before, selection=['!'])
+            funding.assert_called_once()
+            self.assertIs(funding.call_args.args[0], snapshot['forward'])
+            self.assertEqual(funding.call_args.args[3].isoformat(), snapshot['forward']['generated_at'])
             request.assert_not_called()
             request_calendar.assert_called_once()
             return snapshot, after

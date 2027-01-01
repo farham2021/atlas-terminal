@@ -118,6 +118,7 @@ def fetch_history(instrument,start,end,now,read,budget):
     return {'venue':'OKX_SWAP','instrument':instrument,'bars':selected,'received_at':max(now,dt.datetime.now(dt.timezone.utc)).isoformat(),'provider_url':URL,'timeframe':'1H','timestamp_basis':'UTC candle open; only provider-confirmed closed candles'}
 
 def collect(journal,previous,legacy,now,read):
+    """Fetch once, or evaluate only the supplied archive when read is None."""
     previous=previous if isinstance(previous,dict) else {};legacy=legacy if isinstance(legacy,dict) else {}
     old=previous.get('results');old=old if isinstance(old,dict) else {}
     old_inputs=previous.get('inputs');old_inputs=old_inputs if isinstance(old_inputs,dict) else {}
@@ -133,6 +134,8 @@ def collect(journal,previous,legacy,now,read):
                 covered=cached_input and cached_input.get('bars') and cached_input['bars'][0][0]==start and cached_input['bars'][-1][0]+HOUR==end
                 if cached.get('version') in (VERSION,LEGACY_VERSION) and covered and digest(cached_input)==input_hash:
                     # Revalidate clocks, coverage and identity even when no network is needed.
+                    if read is None and not stamp(cached_input.get('received_at'))<=stamp(previous['generated_at'])<=now:
+                        raise ValueError('INPUT_RECEIVE_CLOCK')
                     result=audit(record,cached_input,provenance,now,max(now,dt.datetime.now(dt.timezone.utc)))
                     result.update(base,provenance=provenance,record_sha256=fingerprint,cache_used=True)
                     results[rid]=result;inputs[input_hash]=copy.deepcopy(cached_input);continue
@@ -140,6 +143,10 @@ def collect(journal,previous,legacy,now,read):
             if end<=int(stamp(record['entered_at']).timestamp()*1000):
                 results[rid]={**base,'status':'AWAITING_FIRST_CLOSE'};continue
             if (end-start)//HOUR>300:raise ValueError('EXPOSURE_EXCEEDS_BOUNDED_HISTORY_WINDOW')
+            if read is None:
+                # The decision already happened. Missing bars must wait for a later collection.
+                if cached.get('status')=='DEFERRED':raise ValueError('REQUEST_BUDGET_DEFERRED')
+                raise ValueError('PREDECISION_CANDLES_UNAVAILABLE')
             evidence=fetch_history(provenance['instrument'],start,end,now,read,budget)
             result=audit(record,evidence,provenance,now,max(now,dt.datetime.now(dt.timezone.utc)))
             result.update(base,provenance=provenance,record_sha256=fingerprint,cache_used=False)
@@ -149,11 +156,27 @@ def collect(journal,previous,legacy,now,read):
             results[rid]={**base,'status':'DEFERRED' if reason=='REQUEST_BUDGET_DEFERRED' else 'UNAVAILABLE','reason':reason}
     return {'schema':VERSION,'generated_at':max(now,dt.datetime.now(dt.timezone.utc)).isoformat(),'as_of':now.isoformat(),'journal_observed_at':journal.get('generated_at'),'scope':SCOPE,'mode':'READ_ONLY_RESEARCH','execution_authorized':False,'max_recent_records':20,'requests_used':8-budget['remaining'],'results':results,'inputs':inputs,'funding':'NOT_OBSERVED; separate scenario PnL excludes funding, original journal PnL is unchanged','original_journal_mutated':False}
 
+def bind_journal(frozen,journal,legacy,decision):
+    """Recompute a changed paper reference from pre-decision inputs without fetching again."""
+    records=journal.get('records',[])[-20:]
+    results=frozen['results']
+    if all(r['id'] in results and record_fingerprint(r)==record_fingerprint(results[r['id']]['reference_record'])
+           for r in records):
+        return frozen
+    result=collect(journal,frozen,legacy,decision,None)
+    result['inputs_collected_at']=frozen['generated_at']
+    result['requests_used']=frozen['requests_used']
+    return result
+
 def reproduce(bundle,record_id):
     """Recompute a stored observation using only its frozen inputs; no network."""
     if bundle.get('schema') not in (VERSION,LEGACY_VERSION):raise ValueError('REPLAY_SCHEMA')
     result=bundle['results'][record_id];evidence=bundle['inputs'][result['input_sha256']]
     if digest(evidence)!=result['input_sha256']:raise ValueError('REPLAY_INPUT_HASH')
+    if 'inputs_collected_at' in bundle:
+        if not (stamp(evidence['received_at'])<=stamp(bundle['inputs_collected_at'])
+                <=stamp(bundle['as_of'])==stamp(bundle['journal_observed_at'])<=stamp(bundle['generated_at'])):
+            raise ValueError('INPUT_RECEIVE_CLOCK')
     identity(result['reference_record'],{'schema':'ATLAS_V7_REPLAY_SOURCE_PROVENANCE_V1','records':{record_id:result['provenance']}})
     if bundle['schema']==VERSION and record_fingerprint(result['reference_record'])!=result['record_sha256']:raise ValueError('REPLAY_RECORD_HASH')
     calculated=audit(result['reference_record'],evidence,result['provenance'],stamp(bundle['as_of']),stamp(bundle['generated_at']))

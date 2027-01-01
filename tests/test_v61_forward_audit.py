@@ -98,6 +98,58 @@ class ReferenceReplay(unittest.TestCase):
             next(iter(payload['replay_audit']['inputs'].values()))[field] = value
             self.assertIn(code, forward_blockers(payload))
 
+    def test_bind_current_exit_uses_only_predecision_archives(self):
+        from atlas.v61 import replay_audit
+        from atlas.v61.forward_audit import verify_hourly_closes
+        from test_v61_replay_audit import reader
+        from unittest.mock import patch, Mock
+        from types import SimpleNamespace
+
+        bars = [[int(N.timestamp()*1000), 100., 124., 99., 121.],
+                [int(self.next.timestamp()*1000), 121., 123., 95., 98.]]
+        for i, (prior, current, decision) in enumerate((
+                (self.entry, self.partial, self.next), (self.partial, self.closed, self.end))):
+            previous = copy.deepcopy(prior['forward'])
+            journal = copy.deepcopy(current['forward'])
+            for state in (previous, journal):
+                state['records'][0]['entry_evidence']['instrument'] = 'ETH-USDT-SWAP'
+            read = Mock(side_effect=reader(bars[:i+1]))
+            published = decision + dt.timedelta(seconds=3)
+            class Clock(dt.datetime):
+                current = decision
+                @classmethod
+                def now(cls, tz=None):
+                    return cls.current
+
+            clock = SimpleNamespace(datetime=Clock, timezone=dt.timezone)
+            with patch.object(replay_audit, 'dt', clock):
+                frozen = replay_audit.collect(previous, {}, {}, decision, read)
+                before = copy.deepcopy((frozen, journal))
+                Clock.current = published
+                updated = replay_audit.bind_journal(frozen, journal, {}, decision)
+            self.assertEqual((frozen, journal), before)
+            self.assertEqual(updated['inputs'], frozen['inputs'])
+            self.assertEqual(updated['requests_used'], read.call_count)
+            self.assertEqual(updated['generated_at'], published.isoformat())
+            self.assertEqual(updated['inputs_collected_at'], decision.isoformat())
+            self.assertEqual(updated['journal_observed_at'], journal['generated_at'])
+            with self.assertRaises(ValueError):
+                verify_hourly_closes(journal['records'], frozen, decision)
+            verify_hourly_closes(journal['records'], updated, decision, published)
+            for change in (dict(inputs_collected_at=published.isoformat()), dict(as_of=published.isoformat()),
+                           dict(journal_observed_at=published.isoformat()),
+                           dict(generated_at=(published+dt.timedelta(seconds=1)).isoformat())):
+                with self.assertRaises(ValueError):
+                    verify_hourly_closes(journal['records'], {**updated, **change}, decision, published)
+            for receipt in (published, decision-dt.timedelta(seconds=1)):
+                altered = copy.deepcopy(updated)
+                next(iter(altered['inputs'].values()))['received_at'] = receipt.isoformat()
+                with self.assertRaises(ValueError):
+                    verify_hourly_closes(journal['records'], altered, decision, published)
+            with patch.object(replay_audit, 'fetch_history', side_effect=AssertionError('second fetch')):
+                missing = replay_audit.bind_journal({**frozen, 'inputs': {}}, journal, {}, decision)
+            self.assertEqual(missing['results'][journal['records'][0]['id']]['status'], 'UNAVAILABLE')
+
     def test_publication_rejects_coordinated_false_cash_and_unobserved_exits(self):
         for change in (dict(costs=0.), dict(realized_pnl=0.), dict(tp1_taken=False),
                        dict(sl=90.), dict(remaining_qty=0.), dict(unrealized_pnl=True),
