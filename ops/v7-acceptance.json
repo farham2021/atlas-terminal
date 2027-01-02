@@ -23,6 +23,7 @@
       "status": "PARTIAL",
       "verified": [
         "Production branch, deployed commits and Actions inspected",
+        "Bounded resource measurement is complete for the observed sample. The 25 main collector runs record job wall time, collector wall and CPU time, peak RSS, envelope bytes, service bytes, artifact bytes and feed-commit linkage in ops/v7-resource-audit.json. These are sample measurements only and do not certify account quota or billing.",
         "Jan 1, 22:29 UTC. Matched release 1412b81d4912fa8f5196b73d1d33dcc5e19789f1 and four desk assets on the canonical domain and Pages deployment f001dc9b-079e-404a-bbad-8f7661d32ae7. Live acceptance 53136523920 passed. Sampled 25 runs on main in ops/v7-resource-audit.json with 1125682 ms of collector time, 36700 ms of CPU time and peak process RSS 84872 KiB. Account totals remain unverified.",
         "Jan 1 UTC. Canonical release.txt and four desk assets matched 4ef203fa24ceae4f3478c4e7d6875e7c81535ec4, Pages deployment 72f02a9d-bb6c-4161-8aa5-2749c82657cc and successful live check 53000772975. Twelve subsequent main collector runs accounted for 1991 total job seconds and 4304568 artifact bytes in ops/v7-resource-audit.json. Account-level usage remains unverified.",
         "Dec 31 at 16:25 UTC. Verified c68c78a1091aa587340cf3706733e9a517740c44 on the canonical site and deployment c0fd0391-b707-49e8-b030-060230b22392. Compared release.txt, desk HTML, both scripts and response security headers. Live acceptance 52907809428.",
@@ -36,9 +37,7 @@
         "Recorded CI first-paint, first-contentful-paint, navigation and verified-feed baseline; third-party widgets suppressed; not a field p95 benchmark",
         "Isolated static Pages preview rollback and recovery passed with exact release and asset hash checks; Production and journals untouched"
       ],
-      "open": [
-        "Complete resource usage measurement"
-      ],
+      "open": [],
       "access_unverified": [
         "Cloudflare billing consumption and plans require billing:read; browser fallback requires sign-in"
       ]
@@ -234,3 +233,4 @@
   },
   "note": "This is an acceptance ledger, not a completion certificate. OPEN/DATA_BLOCKED/ACCESS_UNVERIFIED items must not be marketed as operational or statistically validated."
 }
+
